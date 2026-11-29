@@ -55,6 +55,10 @@ FLIGHTS = {
                + looks(14, 45.0, -8.0, [(2 if (i // 26) % 2 == 0 else -2, 0) for i in range(208)])),
     # a stone wall 30 blocks ahead: the rocket keeps pushing a player who can't move, so ticks go unsent
     'wall': (0.0, 0.0, 3, 90, GLIDE + fire(14)),
+    # the straight flight with slow falling: the player hovers at about -0.02 a tick until the first rocket, and that
+    # rocket takes them from falling to rising in one tick. Client 1 used to fly like this by accident, with the slow
+    # falling its warm-up scenario leaves behind for 120 s, and that is how a first build of the firework fix was caught
+    'slowfall': (0.0, -5.0, 1, 150, GLIDE + fire(14) + fire(60) + fire(106)),
 }
 
 
@@ -84,12 +88,15 @@ def fly(rc, tail, client, version, name, rep):
     marker = 800_000_000 + next(_marks)
     duration = FLIGHTS[name][2]
     crowd, mid = CROWDS[rep % len(CROWDS)], name == 'multi8' and rep % 2 == 1
-    before = [f'clear {p}', 'kill @e[type=minecraft:firework_rocket]', 'kill @e[tag=rk]',
+    # effect clear: a flight has the effects it names and no others (the warm-up scenario's last 120 s)
+    before = [f'clear {p}', 'kill @e[type=minecraft:firework_rocket]', 'kill @e[tag=rk]', f'effect clear {p}',
               f'effect give {p} minecraft:resistance 600 4 true', f'item replace entity {p} armor.chest with minecraft:elytra',
               f'item replace entity {p} weapon.mainhand with minecraft:firework_rocket[minecraft:fireworks={{flight_duration:{duration}}}] 64']
     before += [f'summon minecraft:armor_stand {ox - 5 + k % 10}.5 {fuzz.FLOOR_Y + 1} {oz - 5 + k // 10}.5 {STAND}' for k in range(crowd)]
     if name == 'wall':
         before.append(f'fill {wall(client, y)} minecraft:stone')
+    if name == 'slowfall':
+        before.append(f'effect give {p} minecraft:slow_falling 600 0 true')
     for cmd in before:
         rc(cmd)
     time.sleep(0.7)                                     # the elytra and the stands have to reach the client first
