@@ -4,9 +4,13 @@
 # the client ticked the player and each rocket in, and the player's velocity as each one found it. rig/rocket_report.py
 # turns the traces into: does a rocket tick before or after the player, does that change mid flight, and is every boost
 # the one vanilla step v = 0.5 v + 0.85 look. Nothing here expects a flag; Grim's flags on these flights are only counted.
+# One client flies at a time: a second player's rockets would be more stops for the tracer and nothing for the answer.
+# Each flight also puts 0, 10, 30 or 70 armour stands on the plot first, and every other eight rocket flight summons 12
+# more under the player half way: old clients tick entities out of a hash map, so how many the client knows of, and that
+# number changing mid flight, is what can move a rocket to the other side of the player.
 #   python3 -I fuzz/rocket.py <label> [--clients 1,2] [--client-versions 1=1.14.4,2=1.21.8] [--reps 3] [--multi 6] [--only a,b]
 #   traces and rocket-<label>.json go to /out/rocket when /out exists (the CI container), else fuzz/out/rocket
-import argparse, itertools, json, os, subprocess, sys, threading, time
+import argparse, itertools, json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fuzz
 from drive import Rcon, JAVA, HERE as COBWEB
@@ -14,6 +18,8 @@ from drive import Rcon, JAVA, HERE as COBWEB
 ALT = 100                           # blocks over the plot floor: y 40 on the 26.3 plots, y 200 on the old clients' (0-255)
 OUT = '/out/rocket' if os.path.isdir('/out') else os.path.join(fuzz.OUT, 'rocket')
 GLIDE = [(4, 'down', 'jump'), (6, 'up', 'jump')]      # three ticks of falling after the teleport, then the jump key
+CROWDS = [0, 10, 30, 70]
+STAND = '{NoGravity:1b,Marker:1b,Invisible:1b,Tags:["rk"]}'
 
 
 def fire(t, hold=1):
@@ -36,12 +42,13 @@ def wall(client, y):
 
 
 FLIGHTS = {
-    # name: (start yaw, start pitch, rocket flight_duration, ticks, events)
+    # name: (start yaw, start pitch, rocket flight_duration, ticks, events). Start yaws stay inside -180..180: the server
+    # sends 180 back as -180 and the first look would then be a 360 degree step in one tick (AimModulo360, first run)
     'straight': (0.0, -5.0, 1, 150, GLIDE + fire(14) + fire(60) + fire(106)),
     'turn': (0.0, -5.0, 2, 130, GLIDE + fire(14) + looks(16, 0.0, -5.0, [(12, 3 if i % 2 else -3) for i in range(24)])
              + fire(50) + looks(52, 288.0, -5.0, [(-25, 0)] * 24) + fire(90) + looks(92, -312.0, -5.0, [(30, -2)] * 10)),
     'two': (90.0, -10.0, 3, 90, GLIDE + fire(14, hold=5) + looks(20, 90.0, -10.0, [(8, 0)] * 20)),
-    'climb': (180.0, -5.0, 3, 110, GLIDE + looks(8, 180.0, -5.0, [(0, -5)] * 9) + fire(18) + fire(60)),
+    'climb': (135.0, -5.0, 3, 110, GLIDE + looks(8, 135.0, -5.0, [(0, -5)] * 9) + fire(18) + fire(60)),
     'dive': (-90.0, 0.0, 1, 80, GLIDE + looks(8, -90.0, 0.0, [(0, 5)] * 8) + fire(18) + looks(40, -90.0, 40.0, [(0, -5)] * 12)),
     # eight rockets in one flight: the one that says how often a rocket lands before or after the player
     'multi8': (45.0, -8.0, 1, 242, GLIDE + [e for k in range(8) for e in fire(14 + 26 * k)]
@@ -51,13 +58,15 @@ FLIGHTS = {
 }
 
 
-def schedule(client, name, marker, y):
+def schedule(client, name, marker, y, mid):
     ox, oz = fuzz.origin(client)
     p = f'AidanFuzz{client}'
     yaw, pitch, _, ticks, events = FLIGHTS[name]
     lines = [(0, f'0 rcon tp {p} {ox + 0.5} {y} {oz + 0.5} {yaw} {pitch}'), (1, f'1 sync {ox + 0.5} {y}.0 {oz + 0.5}'),
              (2, f'2 rcon say FUZZ c{client} s{marker} start')]
     lines += [(t, f'{t} {action} {arg}') for t, action, arg in events]
+    # 12 more entities in view while a rocket is burning (the fifth rocket fires at 118)
+    lines += [(120, f'120 rcon execute at {p} run summon minecraft:armor_stand ~ ~-6 ~ {STAND}')] * (12 if mid else 0)
     end = ticks + 10
     # back on the plot before the end marker's wait, so the next flight never starts from a fall
     lines += [(end, f'{end} rcon say FUZZ c{client} s{marker} end'),
@@ -70,28 +79,34 @@ _marks = itertools.count(1)
 
 def fly(rc, tail, client, version, name, rep):
     p = f'AidanFuzz{client}'
+    ox, oz = fuzz.origin(client)
     y = fuzz.FLOOR_Y + 1 + ALT
     marker = 800_000_000 + next(_marks)
     duration = FLIGHTS[name][2]
-    before = [f'clear {p}', 'kill @e[type=minecraft:firework_rocket]', f'effect give {p} minecraft:resistance 600 4 true',
-              f'item replace entity {p} armor.chest with minecraft:elytra',
+    crowd, mid = CROWDS[rep % len(CROWDS)], name == 'multi8' and rep % 2 == 1
+    before = [f'clear {p}', 'kill @e[type=minecraft:firework_rocket]', 'kill @e[tag=rk]',
+              f'effect give {p} minecraft:resistance 600 4 true', f'item replace entity {p} armor.chest with minecraft:elytra',
               f'item replace entity {p} weapon.mainhand with minecraft:firework_rocket[minecraft:fireworks={{flight_duration:{duration}}}] 64']
+    before += [f'summon minecraft:armor_stand {ox - 5 + k % 10}.5 {fuzz.FLOOR_Y + 1} {oz - 5 + k // 10}.5 {STAND}' for k in range(crowd)]
     if name == 'wall':
         before.append(f'fill {wall(client, y)} minecraft:stone')
     for cmd in before:
         rc(cmd)
-    time.sleep(0.5)                                     # the elytra has to reach the client before it can glide
+    time.sleep(0.7)                                     # the elytra and the stands have to reach the client first
     path = os.path.join(fuzz.OUT, f'rocket-sched-c{client}.txt')
     with open(path, 'w') as f:
-        f.write(schedule(client, name, marker, y))
+        f.write(schedule(client, name, marker, y, mid))
     trace = f'{version}-c{client}-{name}-{rep}.txt'
     env = dict(os.environ, JDWP_PORT=str(5005 + client), ROCKET_TRACE=os.path.join(OUT, trace))
     nm = os.environ.get(f'NAMES_{client}') or os.environ.get('NAMES')
     names = [os.path.join(COBWEB, nm)] if nm else []
-    rec = {'version': version, 'client': client, 'flight': name, 'rep': rep, 'marker': marker, 'trace': trace}
+    rec = {'version': version, 'client': client, 'flight': name, 'rep': rep, 'marker': marker, 'trace': trace,
+           'crowd': crowd, 'mid': mid, 'ticks': FLIGHTS[name][3] + 16}
+    t0 = time.time()
     try:
         r = subprocess.run([JAVA, '-cp', COBWEB, 'KeyDriver', path] + names, env=env, capture_output=True, text=True,
                            timeout=FLIGHTS[name][3] / 20 + 120)
+        rec['seconds'] = round(time.time() - t0, 1)
         rec['driver'] = (r.stdout + r.stderr).strip().splitlines()[-3:]
         rec['flags'] = [['DriverError', '']] if r.returncode else [list(f) for f in tail.result(client, marker)]
     except subprocess.TimeoutExpired:
@@ -99,6 +114,7 @@ def fly(rc, tail, client, version, name, rep):
     finally:
         if name == 'wall':
             rc(f'fill {wall(client, y)} minecraft:air')
+        rc('kill @e[tag=rk]')
         rc(f'clear {p}')
     return rec
 
@@ -120,27 +136,18 @@ def main():
     work = [(n, k) for n in names for k in range(a.multi if n == 'multi8' else a.reps)]
     tail = fuzz.Tail()
     tail.start()
-    records, lock = [], threading.Lock()
-
-    def run(client):
-        rc = Rcon()
-        version = versions.get(str(client), '26.3')
-        fuzz.play(rc, tail, fuzz.scenario(client * 1_000_000 - 1, ticks=20), client)   # warm-up, like the suite
-        failing = 0
-        for name, rep in work:
-            rec = fly(rc, tail, client, version, name, rep)
-            with lock:
-                records.append(rec)
-            failing = failing + 1 if any(f[0] in ('DriverError', 'DriverTimeout') for f in rec['flags']) else 0
-            if failing >= 4:                            # a client that is gone: stop instead of timing out 20 more times
-                return
-
+    rc = Rcon()
     t0 = time.time()
-    threads = [threading.Thread(target=run, args=(c,)) for c in clients]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
+    records, failing = [], {c: 0 for c in clients}
+    for c in clients:
+        fuzz.play(rc, tail, fuzz.scenario(c * 1_000_000 - 1, ticks=20), c)              # warm-up, like the suite
+    for name, rep in work:
+        for c in clients:
+            if failing[c] >= 4:                         # a client that is gone: no point timing out 20 more times
+                continue
+            rec = fly(rc, tail, c, versions.get(str(c), '26.3'), name, rep)
+            records.append(rec)
+            failing[c] = failing[c] + 1 if any(f[0] in ('DriverError', 'DriverTimeout') for f in rec['flags']) else 0
     json.dump({'label': a.label, 'minutes': round((time.time() - t0) / 60, 1), 'flights': records},
               open(os.path.join(OUT, f'rocket-{a.label}.json'), 'w'), indent=1)
     errors = sum(1 for r in records if any(f[0] in ('DriverError', 'DriverTimeout') for f in r['flags']))

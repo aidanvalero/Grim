@@ -2,8 +2,11 @@
 #   1. does a rocket attached to the player tick before or after the player in a client tick
 #   2. does that ever change while a rocket is alive
 #   3. between two player ticks, how many times does each rocket tick (vanilla's boost runs once per rocket tick)
-#   4. is every boost exactly the vanilla step, new velocity = 0.5 x old + 0.85 x look, with the look of that moment
-# Trace lines (KeyDriver.rocketLine): T = top of a client tick, P = top of the player's tick, R = top of a rocket's tick,
+#   4. what did each rocket tick do to the player's velocity: exactly the vanilla step (0.5 x old + 0.85 x look, with the
+#      look of that moment), nothing (not gliding), or something else
+# and two checks on the recording itself: how fast the client really ticked, and how often the server moved the player
+# back mid flight. A client that ticks too slowly gets its packets late, and the first run (11-29) showed what that does.
+# Trace lines (KeyDriver.RocketTrace): T = top of a client tick, P = top of the player's tick, R = top of a rocket's tick,
 # each with the player's velocity as that moment found it. So the velocity on the line after an R is what that rocket's
 # tick left behind.
 #   python3 rig/rocket_report.py <dir with rocket/*.txt and rocket/rocket-*.json> [more dirs]   -> markdown on stdout
@@ -41,7 +44,7 @@ def parse(path):
     events = []
     for line in open(path, encoding='utf-8', errors='replace'):
         p = line.split()
-        if len(p) < 3 or p[0] not in 'TPR' or 'dm=' not in line:
+        if len(p) < 3 or p[0] not in ('T', 'P', 'R') or 'dm=' not in line:
             continue
         ev = {'kind': p[0], 'tick': int(p[1])}
         for tok in p[2:]:
@@ -49,20 +52,35 @@ def parse(path):
                 k, v = tok.split('=', 1)
                 ev[k] = v
         ev['dm'] = [float(x) for x in ev['dm'].split(',')]
+        if 'pos' in ev:
+            ev['pos'] = [float(x) for x in ev['pos'].split(',')]
         events.append(ev)
     return events
 
 
+def tick_slice(events, i, step):
+    """The other P and R lines of the client tick events[i] is in, walking back (step -1) or forward (+1) to its T."""
+    j = i + step
+    while 0 <= j < len(events) and events[j]['kind'] != 'T':
+        yield events[j]
+        j += step
+
+
+def blank():
+    return {'flights': 0, 'rockets': 0, 'ticks': 0, 'after': 0, 'before': 0, 'alone': 0, 'changed': 0, 'first_before': 0,
+            'gaps': collections.Counter(), 'did': collections.Counter(), 'miss': [], 'empty': 0, 'gaps_ms': [],
+            'moved_back': 0, 'glide_ticks': 0}
+
+
 def analyse(events):
     ours = {e['id'] for e in events if e['kind'] == 'R' and e.get('mine') == '1'}
-    out = {'rockets': len(ours), 'ticks': 0, 'after': 0, 'before': 0, 'alone': 0, 'changed': 0,
-           'gaps': collections.Counter(), 'boosts': 0, 'resid': [], 'noglide': 0, 'noglide_moved': 0, 'first_before': 0}
+    out = blank()
+    out['rockets'] = len(ours)
     per_rocket = collections.defaultdict(list)
     for i, e in enumerate(events):
         if e['kind'] != 'R' or e['id'] not in ours:
             continue
         out['ticks'] += 1
-        # where the player's tick sits in this same client tick
         seen_p = any(x['kind'] == 'P' for x in tick_slice(events, i, -1))
         later_p = any(x['kind'] == 'P' for x in tick_slice(events, i, +1))
         order = 'after' if seen_p else 'before' if later_p else 'alone'
@@ -71,14 +89,15 @@ def analyse(events):
         if i + 1 >= len(events):
             continue
         v, w = e['dm'], events[i + 1]['dm']
-        if e.get('gliding') == '1':
-            out['boosts'] += 1
-            best = min(max(abs(w[a] - (0.5 * v[a] + 0.85 * look[a])) for a in range(3))
-                       for look in look_variants(float(e['yaw']), float(e['pitch'])))
-            out['resid'].append(best)
+        step = min(max(abs(w[a] - (0.5 * v[a] + 0.85 * look[a])) for a in range(3))
+                   for look in look_variants(float(e['yaw']), float(e['pitch'])))
+        if step <= 1e-6:
+            out['did']['step'] += 1
+            out['miss'].append(step)
+        elif max(abs(w[a] - v[a]) for a in range(3)) <= 1e-12:
+            out['did']['nothing'] += 1
         else:
-            out['noglide'] += 1
-            out['noglide_moved'] += any(abs(w[a] - v[a]) > 1e-12 for a in range(3))
+            out['did']['other'] += 1
     for rid, orders in per_rocket.items():
         kinds = [o for o in orders if o != 'alone']
         out['changed'] += len(set(kinds)) > 1
@@ -94,23 +113,30 @@ def analyse(events):
                 n, started = 0, True
             else:
                 n += 1
+    # the recording itself: real time between client ticks, and moves that go against the velocity (a teleport back)
+    ts = [e for e in events if e['kind'] == 'T' and 'pos' in e]
+    for a, b in zip(ts, ts[1:]):
+        if 'ms' in a and 'ms' in b:
+            out['gaps_ms'].append(int(b['ms']) - int(a['ms']))
+        speed2 = sum(x * x for x in a['dm'])
+        if speed2 > 0.64:
+            out['glide_ticks'] += 1
+            moved = [b['pos'][i] - a['pos'][i] for i in range(3)]
+            out['moved_back'] += sum(moved[i] * a['dm'][i] for i in range(3)) < 0.25 * speed2
     return out
 
 
-def tick_slice(events, i, step):
-    """The other P and R lines of the client tick events[i] is in, walking back (step -1) or forward (+1) to its T."""
-    j = i + step
-    while 0 <= j < len(events) and events[j]['kind'] != 'T':
-        yield events[j]
-        j += step
-
-
 def main():
-    by_version = collections.defaultdict(lambda: {'flights': 0, 'rockets': 0, 'ticks': 0, 'after': 0, 'before': 0, 'alone': 0,
-                                                  'changed': 0, 'gaps': collections.Counter(), 'boosts': 0, 'resid': [],
-                                                  'noglide': 0, 'noglide_moved': 0, 'first_before': 0, 'empty': 0})
-    flags = collections.defaultdict(collections.Counter)
-    flown = collections.Counter()
+    by_version = collections.defaultdict(blank)
+    by_crowd = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0, 0]))   # rockets, first before, changed
+    flags, flown, meta = collections.defaultdict(collections.Counter), collections.Counter(), {}
+    for d in sys.argv[1:]:
+        for path in glob.glob(os.path.join(d, '**', 'rocket-*.json'), recursive=True):
+            for r in json.load(open(path))['flights']:
+                flown[r['version']] += 1
+                meta[r.get('trace')] = r
+                for check, _ in r['flags']:
+                    flags[r['version']][check] += 1
     for d in sys.argv[1:]:
         for path in sorted(glob.glob(os.path.join(d, '**', '*.txt'), recursive=True)):
             name = os.path.basename(path)
@@ -118,47 +144,58 @@ def main():
                 continue
             version = name.split('-c')[0]
             a = analyse(parse(path))
+            if name.split('-')[2] == 'wall':               # a player pressed against the wall looks like one moved back
+                a['moved_back'] = a['glide_ticks'] = 0
             s = by_version[version]
             s['flights'] += 1
             s['empty'] += a['rockets'] == 0
-            for k in ('rockets', 'ticks', 'after', 'before', 'alone', 'changed', 'boosts', 'noglide', 'noglide_moved', 'first_before'):
+            for k in ('rockets', 'ticks', 'after', 'before', 'alone', 'changed', 'first_before', 'moved_back', 'glide_ticks'):
                 s[k] += a[k]
             s['gaps'].update(a['gaps'])
-            s['resid'] += a['resid']
-        for path in glob.glob(os.path.join(d, '**', 'rocket-*.json'), recursive=True):
-            for r in json.load(open(path))['flights']:
-                flown[r['version']] += 1
-                for check, _ in r['flags']:
-                    flags[r['version']][check] += 1
+            s['did'].update(a['did'])
+            s['miss'] += a['miss']
+            s['gaps_ms'] += a['gaps_ms']
+            m = meta.get(name, {})
+            key = f'{m.get("crowd", "?")} stands' + (', 12 more mid flight' if m.get('mid') else '')
+            c = by_crowd[version][key]
+            c[0] += a['rockets']; c[1] += a['first_before']; c[2] += a['changed']
+    order = sorted(by_version, key=lambda x: [int(n) for n in x.split('.')])
     print('### Rocket flights on real vanilla clients, read from the client\'s own ticks\n')
     print('| client | flights | rockets | rocket ticks | after the player | before the player | rockets whose order changed '
-          '| rocket ticks between two player ticks | boosts checked | worst miss vs one vanilla step |')
-    print('|---|---|---|---|---|---|---|---|---|---|')
-    for v in sorted(by_version, key=lambda x: [int(n) for n in x.split('.')]):
+          '| rocket ticks between two player ticks | did exactly one vanilla step | did nothing | did something else |')
+    print('|---|---|---|---|---|---|---|---|---|---|---|')
+    for v in order:
         s = by_version[v]
         ordered = s['after'] + s['before']
         pct = lambda n: f'{n} ({100 * n / ordered:.1f}%)' if ordered else str(n)
         gaps = ', '.join(f'{k}: {n}' for k, n in sorted(s['gaps'].items())) or '-'
-        worst = f'{max(s["resid"]):.2e}' if s['resid'] else '-'
         print(f'| {v} | {s["flights"]} | {s["rockets"]} | {s["ticks"]} | {pct(s["after"])} | {pct(s["before"])} | {s["changed"]} '
-              f'| {gaps} | {s["boosts"]} | {worst} |')
-    print()
-    for v in sorted(by_version, key=lambda x: [int(n) for n in x.split('.')]):
+              f'| {gaps} | {s["did"]["step"]} | {s["did"]["nothing"]} | {s["did"]["other"]} |')
+    print('\n**The recording itself**\n')
+    print('| client | ms between client ticks, median | 99th percentile | over 75 ms | fast ticks checked (wall flight left out) | moved back by the server | Grim flags |')
+    print('|---|---|---|---|---|---|---|')
+    for v in order:
         s = by_version[v]
-        r = sorted(s['resid'])
+        g = sorted(s['gaps_ms'])
+        med, p99 = (g[len(g) // 2], g[int(len(g) * 0.99)]) if g else ('-', '-')
+        slow = f'{sum(1 for x in g if x > 75)} of {len(g)}' if g else '-'
+        f = ', '.join(f'{k} {n}' for k, n in sorted(flags[v].items())) or 'none'
+        print(f'| {v} | {med} | {p99} | {slow} | {s["glide_ticks"]} | {s["moved_back"]} | {f} in {flown[v]} flights |')
+    print()
+    for v in order:
+        s = by_version[v]
         notes = [f'{s["first_before"]} of {s["rockets"]} rockets started out ticking before the player']
-        if r:
-            notes.append(f'boost miss median {r[len(r) // 2]:.2e}, 99th percentile {r[int(len(r) * 0.99)]:.2e}')
-        notes.append(f'{s["noglide"]} rocket ticks with the player not gliding, {s["noglide_moved"]} of them changed the velocity')
+        if s['miss']:
+            notes.append(f'worst miss on a matched step {max(s["miss"]):.1e}')
         notes.append(f'{s["alone"]} rocket ticks in a client tick with no player tick')
         if s['empty']:
             notes.append(f'{s["empty"]} flights recorded no rocket attached to the player')
-        f = {k: n for k, n in flags[v].items()}
-        notes.append(f'Grim on the server: {flown[v]} flights, flags {f if f else "none"}')
         print(f'- **{v}**: ' + '; '.join(notes))
-    json.dump({v: {**{k: (dict(x) if isinstance(x, collections.Counter) else x) for k, x in s.items() if k != 'resid'},
-                   'worst': max(s['resid']) if s['resid'] else None, 'flags': dict(flags[v])} for v, s in by_version.items()},
-              open('rocket-report.json', 'w'), indent=1)
+        for key, (n, first, changed) in sorted(by_crowd[v].items(), key=lambda kv: (len(kv[0]), kv[0])):
+            print(f'  - {key}: {n} rockets, {first} started before the player, {changed} changed order mid flight')
+    json.dump({v: {**{k: (dict(x) if isinstance(x, collections.Counter) else x) for k, x in s.items() if k not in ('miss', 'gaps_ms')},
+                   'flags': dict(flags[v]), 'by_crowd': {k: list(x) for k, x in by_crowd[v].items()}}
+               for v, s in by_version.items()}, open('rocket-report.json', 'w'), indent=1)
 
 
 if __name__ == '__main__':
