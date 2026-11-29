@@ -116,8 +116,11 @@ def fly(rc, tail, client, version, name, rep):
         rec['seconds'] = round(time.time() - t0, 1)
         rec['driver'] = (r.stdout + r.stderr).strip().splitlines()[-3:]
         rec['flags'] = [['DriverError', '']] if r.returncode else [list(f) for f in tail.result(client, marker)]
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as e:
         rec['flags'] = [['DriverTimeout', '']]
+        # what the driver had printed by then says where it stopped: before or after "attached; running"
+        said = [x.decode(errors='replace') if isinstance(x, bytes) else (x or '') for x in (e.stdout, e.stderr)]
+        rec['driver'] = ''.join(said).strip().splitlines()[-3:]
     finally:
         if name == 'wall':
             rc(f'fill {wall(client, y)} minecraft:air')
