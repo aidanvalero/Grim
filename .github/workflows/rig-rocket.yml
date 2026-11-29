@@ -78,9 +78,18 @@ jobs:
       # ("Invalid move player packet received", once in one flight, not looked into)
       - name: 1.14.4 through ViaBackwards
         run: |
-          mkdir -p mc-cache-old out/rocket
-          docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
-            bash /run_old.sh stock.jar rocket-old - 'python3 -I fuzz/rocket.py old --clients 1 --client-versions $PAIRS --reps '"$REPS"' --multi '"$((MULTI * 2))"
+          # the 1.14.4 client sometimes drops its connection while it is held in the login phase (second run, 11-29):
+          # a fresh server and client up to three times, until one of them has flown
+          mkdir -p mc-cache-old
+          for try in 1 2 3; do
+            mkdir -p out/rocket
+            docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+              bash /run_old.sh stock.jar rocket-old - 'python3 -I fuzz/rocket.py old --clients 1 --client-versions $PAIRS --reps '"$((REPS + 1))"' --multi '"$((MULTI * 2 + 4))"
+            if grep -q -s "^R " out/rocket/1.14.4-*.txt; then break; fi
+            echo "attempt $try: the 1.14.4 client never flew" | tee -a "$GITHUB_STEP_SUMMARY"
+            mkdir -p failed && mv out "failed/$try"
+          done
+          mkdir -p out
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: rocket-old, path: out/}

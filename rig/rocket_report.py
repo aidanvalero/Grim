@@ -47,6 +47,8 @@ def parse(path):
         if len(p) < 3 or p[0] not in ('T', 'P', 'R') or 'dm=' not in line:
             continue
         ev = {'kind': p[0], 'tick': int(p[1])}
+        if p[0] == 'T':
+            ev['st'] = int(p[2])                        # the schedule tick, which stands still during a sync
         for tok in p[2:]:
             if '=' in tok:
                 k, v = tok.split('=', 1)
@@ -72,7 +74,11 @@ def blank():
             'moved_back': 0, 'glide_ticks': 0}
 
 
-def analyse(events):
+def analyse(events, cutoff=None):
+    # nothing after the flight's end marker counts: the next thing in the schedule is the teleport home
+    if cutoff is not None:
+        stop = next((i for i, e in enumerate(events) if e['kind'] == 'T' and e['st'] > cutoff), len(events))
+        events = events[:stop]
     ours = {e['id'] for e in events if e['kind'] == 'R' and e.get('mine') == '1'}
     out = blank()
     out['rockets'] = len(ours)
@@ -143,7 +149,8 @@ def main():
             if '-c' not in name or os.path.basename(os.path.dirname(path)) != 'rocket':
                 continue
             version = name.split('-c')[0]
-            a = analyse(parse(path))
+            m = meta.get(name, {})
+            a = analyse(parse(path), m['ticks'] - 6 if 'ticks' in m else None)
             if name.split('-')[2] == 'wall':               # a player pressed against the wall looks like one moved back
                 a['moved_back'] = a['glide_ticks'] = 0
             s = by_version[version]
@@ -155,7 +162,6 @@ def main():
             s['did'].update(a['did'])
             s['miss'] += a['miss']
             s['gaps_ms'] += a['gaps_ms']
-            m = meta.get(name, {})
             key = f'{m.get("crowd", "?")} stands' + (', 12 more mid flight' if m.get('mid') else '')
             c = by_crowd[version][key]
             c[0] += a['rockets']; c[1] += a['first_before']; c[2] += a['changed']

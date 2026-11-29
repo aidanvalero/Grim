@@ -48,7 +48,12 @@ for i in $(seq 1 $N); do
   PAIRS="$PAIRS${PAIRS:+,}$i=$v"
   sleep 2
 done
-for i in $(seq 1 420); do [ "$(grep -c 'joined the game' /rig/repro263/console.log)" -ge $N ] && break; sleep 1; done
+# a hold that died (the client reset its connection while held, 11-29) never lets its client in: no point waiting it out
+for i in $(seq 1 420); do
+  [ "$(grep -c 'joined the game' /rig/repro263/console.log)" -ge $N ] && break
+  grep -q -s -E "Traceback|client left" /out/hold*.log && break
+  sleep 1
+done
 stamp "clients joined: $(grep -c 'joined the game' /rig/repro263/console.log) ($PAIRS); held: $(cat /out/hold*.log 2>/dev/null | grep -o 'released after.*' | tr '\n' ' ')"
 export FUZZ_FLOOR_Y=99
 cd /rig && python3 -I fuzz/fuzz.py setup $N > /out/setup.log 2>&1
