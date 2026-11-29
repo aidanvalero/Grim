@@ -365,6 +365,11 @@ public class GrimPlayer implements GrimUser {
         Set<VectorData> possibleMovements = new HashSet<>();
         possibleMovements.add(new VectorData(clientVelocity, VectorData.VectorType.Normal));
 
+        // A firework that may or may not have ticked after the last movement
+        for (Vector3dm start : fireworks.getUncertainStarts()) {
+            possibleMovements.add(new VectorData(start.clone(), VectorData.VectorType.Firework));
+        }
+
         // A player cannot swim hop (> 0 y vel) and be on the ground
         // Fixes bug with underwater stepping movement being confused with swim hopping movement
         if (canSwimHop && !onGround) {

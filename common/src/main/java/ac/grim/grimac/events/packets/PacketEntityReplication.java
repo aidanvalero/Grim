@@ -438,6 +438,12 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             }
 
             final int destroyTransaction = player.lastTransactionSent.get() + 1;
+            // From here on the client may have this packet, so a firework in it may have stopped boosting
+            player.latencyUtils.addRealTimeTask(destroyTransaction - 1, () -> {
+                for (int entityId : destroyEntityIds) {
+                    player.fireworks.possiblyRemoveFirework(entityId);
+                }
+            });
             player.latencyUtils.addRealTimeTask(destroyTransaction, () -> {
                 for (int entityId : destroyEntityIds) {
                     player.compensatedEntities.removeEntity(entityId);

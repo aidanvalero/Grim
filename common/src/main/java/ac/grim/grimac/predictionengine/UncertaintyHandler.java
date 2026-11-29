@@ -181,6 +181,11 @@ public class UncertaintyHandler {
             return;
         }
 
+        // The boost is already in the velocity this tick starts from
+        if (player.fireworks.isBoostSimulated()) {
+            return;
+        }
+
         fireworksBox = new SimpleCollisionBox();
 
         Vector3dm currentLook = ReachUtils.getLook(player, player.yaw, player.pitch);
