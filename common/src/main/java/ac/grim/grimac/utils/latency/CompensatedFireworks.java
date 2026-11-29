@@ -42,6 +42,13 @@ public class CompensatedFireworks extends GrimProcessor implements PostPredictio
 
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
+        // FWLOG, debug branch only, never for a PR: how far the prediction was off on every tick with a firework around.
+        // "uncertain" is how many extra starts that tick was offered
+        if (!fireworks.isEmpty()) {
+            ac.grim.grimac.utils.anticheat.LogUtil.info("FW " + player.getName() + " off=" + predictionComplete.getOffset()
+                    + " n=" + fireworks.size() + " glide=" + player.isGliding + " sim=" + isBoostSimulated()
+                    + " uncertain=" + getUncertainStarts().size() + " checked=" + predictionComplete.isChecked());
+        }
         uncertainStarts.clear();
 
         // The player has moved, now the fireworks tick. One counts for certain if the client has answered a
