@@ -14,6 +14,7 @@
 //                     "<tick> grab on|off": treat the mouse as grabbed, so a held attack key digs like a real held click (26.x names)
 //     EXACT_TRACE=<path>: every tick, the state the previous tick left, full precision (see exactLine)
 //     ROCKET_TRACE=<path>: which ticks first, the player or a firework rocket, and the player's velocity as each found it
+//       (with mapLevel and entitiesById in the names file, also the client's entity hash map whenever it changes)
 //                          (see RocketTrace). Read only: two more breakpoints, nothing in the client is set
 //     names.properties: obfuscated names for pre-26.1 clients (see mappings.py); Mojang names otherwise
 import com.sun.jdi.*;
@@ -353,6 +354,8 @@ public class KeyDriver {
                 if (rocket != null) {
                     rt.player = (ObjectReference) mc.getValue(rt.playerField);
                     rocket.println("T " + clientTick + " " + t + " ms=" + (System.nanoTime() - rocketT0) / 1_000_000 + rt.line((BreakpointEvent) e, false, true));
+                    String entityMap = rt.mapLine(mc, clientTick);
+                    if (entityMap != null) rocket.println(entityMap);
                 }
                 clientTick++;
                 if (!holding) t++;
@@ -466,6 +469,11 @@ public class KeyDriver {
         final Field[] motion, xyz, vec;
         Field attached;                 // FireworkRocketEntity's own field, set once that class has loaded
         ObjectReference player;         // as of this client tick's T line
+        final Field levelField;         // Minecraft.level, only when the names file has mapLevel (1.14 to 1.16.5 clients)
+        final String mapName;           // the level's Int2ObjectMap of entities by id
+        ObjectReference entityMap;
+        Field keyField;
+        String lastKeys = "";
 
         RocketTrace(VirtualMachine vm, ClassType mcClass, Properties n) {
             ReferenceType entity = vm.classesByName(n.getProperty("entity")).get(0);
@@ -482,6 +490,35 @@ public class KeyDriver {
                     entity.fieldByName(n.getProperty("posY")), entity.fieldByName(n.getProperty("posZ"))};
             dm = motion != null ? null : entity.fieldByName(n.getProperty("deltaMovement"));
             pos = xyz != null ? null : entity.fieldByName(n.getProperty("position"));
+            levelField = n.getProperty("mapLevel") == null ? null : mcClass.fieldByName(n.getProperty("mapLevel"));
+            mapName = n.getProperty("entitiesById");
+        }
+
+        // "M <client tick> n=<slots> keys=<slot>:<entity id>,..." = the hash map a 1.14 to 1.16.5 client keeps its entities
+        // in, slot by slot, as this tick's entity loop is about to walk it (from the last slot down). Written when it
+        // differs from the last one written. fastutil's own fields are not obfuscated. Two round trips a tick.
+        String mapLine(ObjectReference mc, long clientTick) {
+            if (levelField == null) return null;
+            try {
+                if (entityMap == null) {
+                    ObjectReference level = (ObjectReference) mc.getValue(levelField);
+                    if (level == null) return null;
+                    entityMap = (ObjectReference) level.getValue(level.referenceType().fieldByName(mapName));
+                    keyField = entityMap.referenceType().fieldByName("key");
+                }
+                List<Value> v = ((ArrayReference) entityMap.getValue(keyField)).getValues();
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < v.size(); i++) {
+                    int k = ((IntegerValue) v.get(i)).value();
+                    if (k != 0) sb.append(sb.length() == 0 ? "" : ",").append(i).append(":").append(k);
+                }
+                String keys = "n=" + (v.size() - 1) + " keys=" + sb;
+                if (keys.equals(lastKeys)) return null;
+                lastKeys = keys;
+                return "M " + clientTick + " " + keys;
+            } catch (Exception ex) {
+                return "M " + clientTick + " map-error " + ex;
+            }
         }
 
         String line(BreakpointEvent e, boolean isRocket, boolean withPos) {
