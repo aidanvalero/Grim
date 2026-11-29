@@ -60,6 +60,11 @@ FLIGHTS = {
     # rocket takes them from falling to rising in one tick. Client 1 used to fly like this by accident, with the slow
     # falling its warm-up scenario leaves behind for 120 s, and that is how a first build of the firework fix was caught
     'slowfall': (0.0, -5.0, 1, 150, GLIDE + fire(14) + fire(60) + fire(106)),
+    # no rockets: TNT going off three blocks under a glider. The knockback takes the velocity from falling to rising
+    # between two ticks, the other way a tick can start from a Y the last one did not end on. 'slowblast' is the same
+    # with slow falling: does the glide pick slow falling's gravity from the Y the tick starts from? (11-29)
+    'blast': (0.0, -5.0, 1, 90, GLIDE + [(40, 'rcon', 'execute at @P run summon minecraft:tnt ~ ~-3 ~ {fuse:0}')]),
+    'slowblast': (0.0, -5.0, 1, 90, GLIDE + [(40, 'rcon', 'execute at @P run summon minecraft:tnt ~ ~-3 ~ {fuse:0}')]),
 }
 
 
@@ -69,7 +74,7 @@ def schedule(client, name, marker, y, mid):
     yaw, pitch, _, ticks, events = FLIGHTS[name]
     lines = [(0, f'0 rcon tp {p} {ox + 0.5} {y} {oz + 0.5} {yaw} {pitch}'), (1, f'1 sync {ox + 0.5} {y}.0 {oz + 0.5}'),
              (2, f'2 rcon say FUZZ c{client} s{marker} start')]
-    lines += [(t, f'{t} {action} {arg}') for t, action, arg in events]
+    lines += [(t, f'{t} {action} {arg.replace("@P", p)}') for t, action, arg in events]
     # 12 more entities in view while a rocket is burning (the fifth rocket fires at 118)
     lines += [(120, f'120 rcon execute at {p} run summon minecraft:armor_stand ~ ~-6 ~ {STAND}')] * (12 if mid else 0)
     end = ticks + 10
@@ -96,7 +101,7 @@ def fly(rc, tail, client, version, name, rep):
     before += [f'summon minecraft:armor_stand {ox - 5 + k % 10}.5 {fuzz.FLOOR_Y + 1} {oz - 5 + k // 10}.5 {STAND}' for k in range(crowd)]
     if name == 'wall':
         before.append(f'fill {wall(client, y)} minecraft:stone')
-    if name == 'slowfall':
+    if name in ('slowfall', 'slowblast'):
         before.append(f'effect give {p} minecraft:slow_falling 600 0 true')
     for cmd in before:
         rc(cmd)
