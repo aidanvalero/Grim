@@ -5,6 +5,7 @@ import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
 import ac.grim.grimac.checks.type.PrePredictionPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.anticheat.LogUtil;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
@@ -55,18 +56,45 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
         super(player);
     }
 
+    // JOINLOG, debug branch only, never for a PR: what the timer sees in the first 10 seconds of a connection.
+    // Times are microseconds; bal and lmc are relative to now (negative = behind real time).
+    private final long joinLogStart = System.nanoTime();
+
+    private void joinLog(String what, PacketReceiveEvent event) {
+        long now = System.nanoTime();
+        if (now - joinLogStart > 10e9) return;
+        if (getClass() != Timer.class && getClass() != TimerLimit.class) return;
+        if (getClass() == TimerLimit.class && !what.startsWith("TICK")) return;
+        LogUtil.info("JT " + player.getName() + " " + getClass().getSimpleName() + " t=" + (now - joinLogStart) / 1000
+                + " " + what + " " + event.getPacketType()
+                + " bal=" + (timerBalanceRealTime - now) / 1000 + " lmc=" + (lastMovementPlayerClock - now) / 1000
+                + " sent=" + player.lastTransactionSent.get() + " recv=" + player.lastTransactionReceived.get());
+    }
+
     @Override
     public void onPrePredictionPacketReceive(final PacketReceiveEvent event) {
-        if (hasGottenMovementAfterTransaction && checkForTransaction(event.getPacketType())) {
-            knownPlayerClockTime = lastMovementPlayerClock;
-            lastMovementPlayerClock = player.getPlayerClockAtLeast();
-            hasGottenMovementAfterTransaction = false;
+        if (checkForTransaction(event.getPacketType())) {
+            boolean used = hasGottenMovementAfterTransaction;
+            if (used) {
+                knownPlayerClockTime = lastMovementPlayerClock;
+                lastMovementPlayerClock = player.getPlayerClockAtLeast();
+                hasGottenMovementAfterTransaction = false;
+            }
+            joinLog(used ? "PONG-used" : "PONG-skip", event);
         }
 
-        if (!shouldCountPacketForTimer(event.getPacketType())) return;
+        if (!shouldCountPacketForTimer(event.getPacketType())) {
+            String name = String.valueOf(event.getPacketType());
+            if (name.contains("POSITION") || name.contains("FLYING") || name.contains("ROTATION")
+                    || name.contains("TICK_END") || name.contains("TELEPORT")) {
+                joinLog("NOTICK", event);
+            }
+            return;
+        }
 
         hasGottenMovementAfterTransaction = true;
         timerBalanceRealTime += 50e6;
+        joinLog(timerBalanceRealTime > System.nanoTime() ? "TICK-OVER" : "TICK", event);
 
         doCheck(event);
     }
