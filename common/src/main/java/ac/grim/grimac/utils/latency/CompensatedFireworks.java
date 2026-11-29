@@ -47,7 +47,10 @@ public class CompensatedFireworks extends GrimProcessor implements PostPredictio
         if (!fireworks.isEmpty()) {
             ac.grim.grimac.utils.anticheat.LogUtil.info("FW " + player.getName() + " off=" + predictionComplete.getOffset()
                     + " n=" + fireworks.size() + " glide=" + player.isGliding + " sim=" + isBoostSimulated()
-                    + " uncertain=" + getUncertainStarts().size() + " checked=" + predictionComplete.isChecked());
+                    + " uncertain=" + uncertainStarts.size() + " checked=" + predictionComplete.isChecked()
+                    + " type=" + player.predictedVelocity.vectorType + " skip=" + player.couldSkipTick
+                    + " yaw=" + player.yaw + " pitch=" + player.pitch
+                    + " am=" + fmt(player.actualMovement) + " pv=" + fmt(player.predictedVelocity.vector) + " cv=" + fmt(player.clientVelocity));
         }
         uncertainStarts.clear();
 
@@ -84,6 +87,12 @@ public class CompensatedFireworks extends GrimProcessor implements PostPredictio
             }
         }
         startOfUncertainStarts = player.clientVelocity.clone();
+        ac.grim.grimac.utils.anticheat.LogUtil.info("FWB " + player.getName() + " certain=" + certain + " possible=" + possible
+                + " look=" + fmt(look) + " to=" + fmt(player.clientVelocity));
+    }
+
+    private static String fmt(Vector3dm v) {
+        return v == null ? "null" : v.getX() + "," + v.getY() + "," + v.getZ();
     }
 
     /**
