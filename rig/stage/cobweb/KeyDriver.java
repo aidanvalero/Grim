@@ -490,7 +490,9 @@ public class KeyDriver {
                     entity.fieldByName(n.getProperty("posY")), entity.fieldByName(n.getProperty("posZ"))};
             dm = motion != null ? null : entity.fieldByName(n.getProperty("deltaMovement"));
             pos = xyz != null ? null : entity.fieldByName(n.getProperty("position"));
-            levelField = n.getProperty("mapLevel") == null ? null : mcClass.fieldByName(n.getProperty("mapLevel"));
+            // only with ROCKET_MAP set: 2 of the first 4 sessions that read the map lost their client part way (it stopped
+            // ticking as a driver attached; 2 of 107 flights, none in about 190 before), not explained
+            levelField = n.getProperty("mapLevel") == null || System.getenv("ROCKET_MAP") == null ? null : mcClass.fieldByName(n.getProperty("mapLevel"));
             mapName = n.getProperty("entitiesById");
         }
 

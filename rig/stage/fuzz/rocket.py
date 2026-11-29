@@ -19,6 +19,7 @@ ALT = 100                           # blocks over the plot floor: y 40 on the 26
 OUT = '/out/rocket' if os.path.isdir('/out') else os.path.join(fuzz.OUT, 'rocket')
 GLIDE = [(4, 'down', 'jump'), (6, 'up', 'jump')]      # three ticks of falling after the teleport, then the jump key
 CROWDS = [0, 10, 30, 70]
+MAP = False
 STAND = '{NoGravity:1b,Marker:1b,Invisible:1b,Tags:["rk"]}'
 
 
@@ -105,6 +106,8 @@ def fly(rc, tail, client, version, name, rep):
         f.write(schedule(client, name, marker, y, mid))
     trace = f'{version}-c{client}-{name}-{rep}.txt'
     env = dict(os.environ, JDWP_PORT=str(5005 + client), ROCKET_TRACE=os.path.join(OUT, trace))
+    if MAP:
+        env['ROCKET_MAP'] = '1'                          # the old client's entity hash map, slot by slot (KeyDriver.mapLine)
     nm = os.environ.get(f'NAMES_{client}') or os.environ.get('NAMES')
     names = [os.path.join(COBWEB, nm)] if nm else []
     rec = {'version': version, 'client': client, 'flight': name, 'rep': rep, 'marker': marker, 'trace': trace,
@@ -137,7 +140,10 @@ def main():
     ap.add_argument('--reps', type=int, default=3)
     ap.add_argument('--multi', type=int, default=6, help='runs of the eight rocket flight')
     ap.add_argument('--only', default='', help='comma-separated flight names')
+    ap.add_argument("--map", default="", help="anything but empty: also record the old client entity hash map")
     a = ap.parse_args()
+    global MAP
+    MAP = bool(a.map)
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(fuzz.OUT, exist_ok=True)
     clients = [int(c) for c in a.clients.split(',')]

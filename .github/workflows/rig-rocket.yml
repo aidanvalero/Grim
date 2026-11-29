@@ -19,7 +19,8 @@ on:
       pr: {description: 'PR number or owner/repo:branch to fly next to stock (blank = stock only)', default: ''}
       reps: {description: 'runs of each flight per client', default: '3'}
       multi: {description: 'runs of the eight rocket flight per client', default: '6'}
-      only: {description: 'only these flights, comma-separated (blank = all seven)', default: ''}
+      only: {description: 'only these flights, comma-separated (blank = all eight)', default: ''}
+      map: {description: 'anything here: also record the 1.14.4 client entity hash map (has cost sessions their client)', default: ''}
 permissions:
   contents: read
 env:
@@ -28,6 +29,7 @@ env:
   REPS: ${{ inputs.reps || '1' }}
   MULTI: ${{ inputs.multi || '2' }}
   ONLY: ${{ inputs.only || '' }}
+  MAP: ${{ inputs.map || '' }}
   PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
 jobs:
   jars:
@@ -103,7 +105,7 @@ jobs:
           for try in 1 2 3; do
             mkdir -p out/rocket
             docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
-              bash /run_old.sh ${{ matrix.build }}.jar rocket-old - 'python3 -I fuzz/rocket.py old --clients 1 --client-versions $PAIRS --reps '"$((REPS + 1))"' --multi '"$((MULTI * 2 + 4))"' --only='"$ONLY"
+              bash /run_old.sh ${{ matrix.build }}.jar rocket-old - 'python3 -I fuzz/rocket.py old --clients 1 --client-versions $PAIRS --reps '"$((REPS + 1))"' --multi '"$((MULTI * 2 + 4))"' --only='"$ONLY"' --map='"$MAP"
             if grep -q -s "^R " out/rocket/1.14.4-*.txt; then break; fi
             echo "attempt $try: the 1.14.4 client never flew" | tee -a "$GITHUB_STEP_SUMMARY"
             mkdir -p failed && mv out "failed/$try"
