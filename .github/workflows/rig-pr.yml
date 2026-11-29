@@ -17,6 +17,7 @@ on:
       base: {description: 'Grim commit or branch to apply it on', default: '2.0'}
       pr_sha: {description: 'pin the PR head (blank = its current head)', default: ''}
       runs: {description: 'runs per seed', default: '2'}
+      seeds: {description: 'only these seeds, comma-separated: every shard flies them, so one seed gets 10 x runs on each build', default: ''}
       gate: {description: 'true = fail the run when a check flags more on the newer build and holds up in the reruns', default: 'false'}
 permissions:
   contents: read
@@ -26,6 +27,7 @@ env:
   BASE: ${{ github.event_name == 'push' && 'eb4c657ca17f60ae89c84c6c13ff6eb2505e4917' || inputs.base }}
   PR_SHA: ${{ github.event_name == 'push' && '085ac5e89df0751cd039021b4b5ad6682a8e2fbd' || inputs.pr_sha }}
   RUNS: ${{ inputs.runs || '2' }}
+  ONLY: ${{ inputs.seeds || '' }}
   GATE: ${{ inputs.gate || 'false' }}
   PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
 jobs:
@@ -74,7 +76,7 @@ jobs:
         with: {name: jars, path: rig/stage/grim-jars}
       - name: this shard's seeds and known-bug cases
         run: |
-          SEEDS=$(python3 -c "k = ${{ matrix.shard }}; print(','.join(str(7000000 + i) for i in range(120) if i % 10 == k))")
+          SEEDS=$(python3 -c "k = ${{ matrix.shard }}; print('$ONLY' or ','.join(str(7000000 + i) for i in range(120) if i % 10 == k))")
           docker run --rm -e FUZZ_RETRY_TIMER=3 -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds $SEEDS --cases shard:${{ matrix.shard }}/10 --runs $RUNS --clients 1,2"
       - name: no kept result may come from a client hitch
