@@ -4,9 +4,10 @@
 # on (fuzz/launch.ps1: 1.14.4 on 8, 1.21.8 on 25), then suite.py on the cases fuzz/cases.py marks for those versions.
 # Plots go up at y 99, 1.14.4 only has y 0-255. 1.18.1 (on 17, it crashes on 25) was a third client until 11-07: it
 # dropped right after joining in one of its two sessions with no error on either side, and 1.21.8 guards the same fix
-#   run_old.sh <grim jar> <label> "<suite args>"
+#   run_old.sh <grim jar> <label> "<suite args>" ["<extra command run from /rig>"]
+#   suite args "-" skips the suite, for a job that only runs the extra command (the rocket flights, fuzz/rocket.py)
 set -u
-JAR=$1; LABEL=$2; SUITE=$3
+JAR=$1; LABEL=$2; SUITE=$3; EXTRA=${4:-}
 VERSIONS=(1.14.4 1.21.8)
 N=${#VERSIONS[@]}
 declare -A JVM=([1.14.4]=/opt/jre8/bin/java [1.18.1]=/opt/jre17/bin/java [1.21.8]=/opt/jdk/bin/java)
@@ -51,8 +52,14 @@ for i in $(seq 1 420); do [ "$(grep -c 'joined the game' /rig/repro263/console.l
 stamp "clients joined: $(grep -c 'joined the game' /rig/repro263/console.log) ($PAIRS); held: $(cat /out/hold*.log 2>/dev/null | grep -o 'released after.*' | tr '\n' ' ')"
 export FUZZ_FLOOR_Y=99
 cd /rig && python3 -I fuzz/fuzz.py setup $N > /out/setup.log 2>&1
-stamp "suite: $SUITE"
-python3 -I fuzz/suite.py $LABEL $SUITE --clients $(seq -s, 1 $N) --client-versions $PAIRS 2>&1 | tail -3 | tee -a /out/timing.txt
+if [ "$SUITE" != "-" ]; then
+  stamp "suite: $SUITE"
+  python3 -I fuzz/suite.py $LABEL $SUITE --clients $(seq -s, 1 $N) --client-versions $PAIRS 2>&1 | tail -3 | tee -a /out/timing.txt
+fi
+if [ -n "$EXTRA" ]; then
+  stamp "extra: $EXTRA"
+  PAIRS=$PAIRS bash -c "$EXTRA" 2>&1 | tail -5 | tee -a /out/timing.txt
+fi
 stamp "done"
 cp /rig/fuzz/out/suite-*.json /rig/fuzz/out/voided.jsonl /out/ 2>/dev/null
 cp /rig/repro263/console.log /out/console.log

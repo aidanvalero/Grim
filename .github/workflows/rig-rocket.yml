@@ -1,0 +1,99 @@
+# Legit rocket flights on real vanilla clients, recorded tick by tick (11-29, Grim's firework box). Two 26.3 clients on one
+# runner and a 1.14.4 plus a 1.21.8 client through ViaBackwards on another fly rig/stage/fuzz/rocket.py's flights (elytra,
+# jump key, use key) against the 2.0 head, and KeyDriver's ROCKET_TRACE writes the order each client ticked the player and
+# the rockets in. rig/rocket_report.py puts the answer in the run summary: before or after the player, per client version,
+# and whether every boost is the one vanilla step. Nothing here expects a flag.
+#   gh workflow run rig-rocket.yml --repo aidanvalero/Grim --ref rig [-f reps=3] [-f multi=6] [-f base=2.0]
+# The push that adds or changes this file runs it once at 1 and 2.
+name: rig-rocket
+on:
+  push:
+    branches: [rig]
+    paths: ['.github/workflows/rig-rocket.yml']
+  workflow_dispatch:
+    inputs:
+      base: {description: 'Grim commit or branch on the server', default: '2.0'}
+      reps: {description: 'runs of each flight per client', default: '3'}
+      multi: {description: 'runs of the eight rocket flight per client', default: '6'}
+permissions:
+  contents: read
+env:
+  BASE: ${{ inputs.base || '2.0' }}
+  REPS: ${{ inputs.reps || '1' }}
+  MULTI: ${{ inputs.multi || '2' }}
+  PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
+jobs:
+  jars:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: GrimAnticheat/Grim, ref: '2.0', path: grim, fetch-depth: 0, persist-credentials: false}
+      - uses: actions/cache@v4
+        with: {path: gradle-home, key: 'gradle-${{ github.run_id }}', restore-keys: gradle-}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
+      - name: build the server's Grim with the PC's JDKs
+        run: |
+          set -o pipefail
+          mkdir -p jars gradle-home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
+            -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
+            bash /build_grim.sh /grim /out "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: {name: jars, path: jars/}
+
+  new:
+    needs: jars
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rig-setup
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: rig/stage/grim-jars}
+      - name: two 26.3 clients
+        run: |
+          mkdir -p out/rocket
+          docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            bash /run.sh stock.jar rocket - "" "python3 -I fuzz/rocket.py new --clients 1,2 --reps $REPS --multi $MULTI"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: rocket-new, path: out/}
+
+  old:
+    needs: jars
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rig-setup
+      - uses: actions/cache@v4
+        with: {path: mc-cache-old, key: mc-1.14.4-1.21.8-1.18.1-portablemc-5.0.6-v1}
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: rig/stage/grim-jars}
+      - name: 1.14.4 and 1.21.8 through ViaBackwards
+        run: |
+          mkdir -p mc-cache-old out/rocket
+          docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            bash /run_old.sh stock.jar rocket-old - 'python3 -I fuzz/rocket.py old --clients 1,2 --client-versions $PAIRS --reps '"$REPS"' --multi '"$MULTI"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: rocket-old, path: out/}
+
+  report:
+    needs: [new, old]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'rocket-*', path: shards}
+      - name: before or after the player, per client version
+        run: |
+          python3 rig/rocket_report.py shards/* | tee -a "$GITHUB_STEP_SUMMARY"
+          for f in shards/*/timing.txt; do echo; echo "$f"; grep -E "rocket |clients joined|extra:" "$f" || true; done | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: {name: rocket-report, path: rocket-report.json}

@@ -13,6 +13,8 @@
 //                     "<tick> click <containerId> <slot> <button> <PICKUP|QUICK_MOVE|...>", "<tick> close": inventory click / close (26.x names)
 //                     "<tick> grab on|off": treat the mouse as grabbed, so a held attack key digs like a real held click (26.x names)
 //     EXACT_TRACE=<path>: every tick, the state the previous tick left, full precision (see exactLine)
+//     ROCKET_TRACE=<path>: which ticks first, the player or a firework rocket, and the player's velocity as each found it
+//                          (see rocketLine). Read only: two more breakpoints, nothing in the client is set
 //     names.properties: obfuscated names for pre-26.1 clients (see mappings.py); Mojang names otherwise
 import com.sun.jdi.*;
 import com.sun.jdi.connect.AttachingConnector;
@@ -59,7 +61,10 @@ public class KeyDriver {
                 "vx", "x", "vy", "y", "vz", "z", "onGround", "onGround", "bb", "bb", "aabbMinY", "minY", "aabbMaxY", "maxY",
                 "localPlayer", "net.minecraft.client.player.LocalPlayer", "crouching", "crouching", "positionReminder", "positionReminder",
                 "respawn", "respawn", "showScreen", "setScreen", "showScreenSig", "(Lnet/minecraft/client/gui/screens/Screen;)V",
-                "vehicle", "vehicle", "horseJumpPending", "playerJumpPendingScale"};
+                "vehicle", "vehicle", "horseJumpPending", "playerJumpPendingScale",
+                "rocket", "net.minecraft.world.entity.projectile.FireworkRocketEntity", "rocketTick", "tick",
+                "attached", "attachedToEntity", "entityId", "id", "playerTick", "tick",
+                "livingEntity", "net.minecraft.world.entity.LivingEntity", "isFallFlying", "isFallFlying"};
         for (int d = 0; d < defaults.length; d += 2) n.setProperty(defaults[d], defaults[d + 1]);
         if (args.length > 1) try (var r = Files.newBufferedReader(Path.of(args[1]))) { n.load(r); }
 
@@ -129,6 +134,21 @@ public class KeyDriver {
         // start of that tick, so Grim's per-tick guesses can be lined up against what vanilla actually did
         String traceFile = System.getenv("TRACE_FILE");
         java.io.PrintWriter trace = traceFile == null ? null : new java.io.PrintWriter(Files.newBufferedWriter(Path.of(traceFile)), true);
+        // ROCKET_TRACE (11-29, Grim's firework box): a breakpoint at the top of LocalPlayer.tick and one at the top of
+        // FireworkRocketEntity.tick. Each hit prints a line, so the file has the order the client really ticked them in.
+        // The rocket class only loads when the first rocket spawns, so its breakpoint goes in on the tick after that
+        String rocketFile = System.getenv("ROCKET_TRACE");
+        java.io.PrintWriter rocket = rocketFile == null ? null : new java.io.PrintWriter(Files.newBufferedWriter(Path.of(rocketFile)), true);
+        BreakpointRequest playerBp = null, rocketBp = null;
+        if (rocket != null) {
+            ClassType lp = (ClassType) vm.classesByName(n.getProperty("localPlayer")).get(0);
+            Method pt = lp.concreteMethodByName(n.getProperty("playerTick"), "()V");
+            // an inherited tick() would stop on every entity in the world, not just the player
+            if (pt == null || !pt.declaringType().equals(lp)) throw new IllegalStateException("LocalPlayer has no tick() of its own under the name " + n.getProperty("playerTick"));
+            playerBp = vm.eventRequestManager().createBreakpointRequest(pt.location());
+            playerBp.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+            playerBp.enable();
+        }
         System.out.println("attached; running " + steps.size() + " steps");
         // Any failure below must still release the client: a breakpoint left behind freezes the game
         try {
@@ -136,6 +156,22 @@ public class KeyDriver {
             EventSet set = vm.eventQueue().remove();
             for (Event e : set) {
                 if (!(e instanceof BreakpointEvent)) continue;
+                if (((BreakpointEvent) e).request() != bp) {
+                    // a player or rocket tick inside the client tick that started at the last Minecraft.tick stop
+                    if (rocket != null) rocket.println((((BreakpointEvent) e).request() == playerBp ? "P " : "R ") + (clientTick - 1)
+                            + rocketLine(vm, mc, mcClass, n, (BreakpointEvent) e, ((BreakpointEvent) e).request() != playerBp));
+                    continue;
+                }
+                if (rocket != null && rocketBp == null) {
+                    List<ReferenceType> rt = vm.classesByName(n.getProperty("rocket"));
+                    if (!rt.isEmpty()) {
+                        Method rtick = ((ClassType) rt.get(0)).concreteMethodByName(n.getProperty("rocketTick"), "()V");
+                        if (rtick == null || !rtick.declaringType().equals(rt.get(0))) throw new IllegalStateException("no rocket tick() under the name " + n.getProperty("rocketTick"));
+                        rocketBp = vm.eventRequestManager().createBreakpointRequest(rtick.location());
+                        rocketBp.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+                        rocketBp.enable();
+                    }
+                }
                 boolean holding = false;
                 steps:
                 while (i < steps.size() && steps.get(i).tick() <= t) {
@@ -311,6 +347,7 @@ public class KeyDriver {
                 if (trace != null) trace.println(t + " " + traceLine(vm, mc, mcClass) + " keys shift=" + (want.get("sneak") ? 1 : 0));
                 if (exact != null) exact.println(t + " " + clientTick + (holding ? " hold " : " run ") + exactLine(vm, mc, mcClass, n) + " keys="
                         + String.join(",", want.entrySet().stream().filter(Map.Entry::getValue).map(Map.Entry::getKey).sorted().toList()));
+                if (rocket != null) rocket.println("T " + clientTick + " " + t + rocketLine(vm, mc, mcClass, n, (BreakpointEvent) e, false));
                 clientTick++;
                 if (!holding) t++;
             }
@@ -324,6 +361,7 @@ public class KeyDriver {
                 vm.dispose();   // resumes anything still suspended
                 if (trace != null) trace.close();
                 if (exact != null) exact.close();
+                if (rocket != null) rocket.close();
             }
             rconQueue.add("\0");
             rconThread.join(2000);
@@ -406,6 +444,39 @@ public class KeyDriver {
                     + " g=" + (ground ? 1 : 0) + " bb=" + minY + "," + maxY + " crouching=" + crouch + sprintLine(vm, p, entity) + vehicleLine(p, entity, n);
         } catch (Exception ex) {
             return "trace-error " + ex;
+        }
+    }
+
+    // One ROCKET_TRACE line, all of it read from the stopped client thread: the player's position, velocity (every double
+    // exact), yaw, pitch and whether they are gliding, as this stop found them. On a rocket's stop it also has the rocket's
+    // entity id and whether it is attached to this player ("?" on a rocket's first tick: vanilla only looks the player up
+    // inside that tick). T = top of the client tick, P = top of the player's tick, R = top of a rocket's tick
+    static String rocketLine(VirtualMachine vm, ObjectReference mc, ClassType mcClass, Properties n, BreakpointEvent e, boolean isRocket) {
+        try {
+            ObjectReference p = (ObjectReference) mc.getValue(mcClass.fieldByName(n.getProperty("player")));
+            if (p == null) return " no-player";
+            ReferenceType entity = vm.classesByName(n.getProperty("entity")).get(0);
+            String head = "";
+            if (isRocket) {
+                ObjectReference r = e.thread().frame(0).thisObject();
+                ObjectReference to = (ObjectReference) r.getValue(r.referenceType().fieldByName(n.getProperty("attached")));
+                head = " id=" + ((IntegerValue) r.getValue(entity.fieldByName(n.getProperty("entityId")))).value()
+                        + " mine=" + (to == null ? "?" : to.equals(p) ? "1" : "0");
+            }
+            double[] pos = readPos(vm, mc, mcClass, n), dm = readVel(vm, mc, mcClass, n);
+            float yaw = ((FloatValue) p.getValue(entity.fieldByName(n.getProperty("yaw")))).value();
+            float pitch = ((FloatValue) p.getValue(entity.fieldByName(n.getProperty("pitch")))).value();
+            String gliding = "-";
+            List<ReferenceType> le = vm.classesByName(n.getProperty("livingEntity"));
+            if (!le.isEmpty()) {
+                List<Method> m = le.get(0).methodsByName(n.getProperty("isFallFlying"), "()Z");
+                // last: an invoke drops the thread's frames, and the rocket was read from frame 0 above
+                if (!m.isEmpty()) gliding = ((BooleanValue) p.invokeMethod(e.thread(), m.get(0), List.of(), ObjectReference.INVOKE_SINGLE_THREADED)).value() ? "1" : "0";
+            }
+            return head + " pos=" + pos[0] + "," + pos[1] + "," + pos[2] + " dm=" + dm[0] + "," + dm[1] + "," + dm[2]
+                    + " yaw=" + yaw + " pitch=" + pitch + " gliding=" + gliding;
+        } catch (Exception ex) {
+            return " trace-error " + ex;
         }
     }
 

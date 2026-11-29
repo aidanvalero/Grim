@@ -1,0 +1,153 @@
+# Legit rocket flights on real vanilla clients, recorded tick by tick (11-29, Grim's firework box, issue 3047).
+# A vanilla client wears an elytra, drops from height, starts gliding with the jump key and fires rockets with the use
+# key, all through KeyDriver's ordinary key presses. KeyDriver's ROCKET_TRACE writes, for every client tick, the order
+# the client ticked the player and each rocket in, and the player's velocity as each one found it. rig/rocket_report.py
+# turns the traces into: does a rocket tick before or after the player, does that change mid flight, and is every boost
+# the one vanilla step v = 0.5 v + 0.85 look. Nothing here expects a flag; Grim's flags on these flights are only counted.
+#   python3 -I fuzz/rocket.py <label> [--clients 1,2] [--client-versions 1=1.14.4,2=1.21.8] [--reps 3] [--multi 6] [--only a,b]
+#   traces and rocket-<label>.json go to /out/rocket when /out exists (the CI container), else fuzz/out/rocket
+import argparse, itertools, json, os, subprocess, sys, threading, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fuzz
+from drive import Rcon, JAVA, HERE as COBWEB
+
+ALT = 100                           # blocks over the plot floor: y 40 on the 26.3 plots, y 200 on the old clients' (0-255)
+OUT = '/out/rocket' if os.path.isdir('/out') else os.path.join(fuzz.OUT, 'rocket')
+GLIDE = [(4, 'down', 'jump'), (6, 'up', 'jump')]      # three ticks of falling after the teleport, then the jump key
+
+
+def fire(t, hold=1):
+    # the use key for `hold` ticks: one rocket, or two with hold=5 (the client's 4 tick right click delay)
+    return [(t, 'down', 'use'), (t + hold, 'up', 'use')]
+
+
+def looks(t0, yaw, pitch, steps):
+    # one camera step per tick, each (yaw change, pitch change); never over fuzz.MAX_TURN a tick
+    ev = []
+    for i, (dy, dp) in enumerate(steps):
+        yaw, pitch = round(yaw + dy, 5), max(-89.0, min(89.0, round(pitch + dp, 5)))
+        ev.append((t0 + i, 'look', f'{yaw} {pitch}'))
+    return ev
+
+
+def wall(client, y):
+    ox, oz = fuzz.origin(client)
+    return f'{ox - 4} {y - 25} {oz + 30} {ox + 4} {y + 6} {oz + 30}'
+
+
+FLIGHTS = {
+    # name: (start yaw, start pitch, rocket flight_duration, ticks, events)
+    'straight': (0.0, -5.0, 1, 150, GLIDE + fire(14) + fire(60) + fire(106)),
+    'turn': (0.0, -5.0, 2, 130, GLIDE + fire(14) + looks(16, 0.0, -5.0, [(12, 3 if i % 2 else -3) for i in range(24)])
+             + fire(50) + looks(52, 288.0, -5.0, [(-25, 0)] * 24) + fire(90) + looks(92, -312.0, -5.0, [(30, -2)] * 10)),
+    'two': (90.0, -10.0, 3, 90, GLIDE + fire(14, hold=5) + looks(20, 90.0, -10.0, [(8, 0)] * 20)),
+    'climb': (180.0, -5.0, 3, 110, GLIDE + looks(8, 180.0, -5.0, [(0, -5)] * 9) + fire(18) + fire(60)),
+    'dive': (-90.0, 0.0, 1, 80, GLIDE + looks(8, -90.0, 0.0, [(0, 5)] * 8) + fire(18) + looks(40, -90.0, 40.0, [(0, -5)] * 12)),
+    # eight rockets in one flight: the one that says how often a rocket lands before or after the player
+    'multi8': (45.0, -8.0, 1, 242, GLIDE + [e for k in range(8) for e in fire(14 + 26 * k)]
+               + looks(14, 45.0, -8.0, [(2 if (i // 26) % 2 == 0 else -2, 0) for i in range(208)])),
+    # a stone wall 30 blocks ahead: the rocket keeps pushing a player who can't move, so ticks go unsent
+    'wall': (0.0, 0.0, 3, 90, GLIDE + fire(14)),
+}
+
+
+def schedule(client, name, marker, y):
+    ox, oz = fuzz.origin(client)
+    p = f'AidanFuzz{client}'
+    yaw, pitch, _, ticks, events = FLIGHTS[name]
+    lines = [(0, f'0 rcon tp {p} {ox + 0.5} {y} {oz + 0.5} {yaw} {pitch}'), (1, f'1 sync {ox + 0.5} {y}.0 {oz + 0.5}'),
+             (2, f'2 rcon say FUZZ c{client} s{marker} start')]
+    lines += [(t, f'{t} {action} {arg}') for t, action, arg in events]
+    end = ticks + 10
+    # back on the plot before the end marker's wait, so the next flight never starts from a fall
+    lines += [(end, f'{end} rcon say FUZZ c{client} s{marker} end'),
+              (end + 1, f'{end + 1} rcon tp {p} {ox + 0.5} {fuzz.FLOOR_Y + 1} {oz + 0.5} 0 0'), (end + 6, f'{end + 6} end')]
+    return '\n'.join(line for _, line in sorted(lines, key=lambda x: x[0])) + '\n'
+
+
+_marks = itertools.count(1)
+
+
+def fly(rc, tail, client, version, name, rep):
+    p = f'AidanFuzz{client}'
+    y = fuzz.FLOOR_Y + 1 + ALT
+    marker = 800_000_000 + next(_marks)
+    duration = FLIGHTS[name][2]
+    before = [f'clear {p}', 'kill @e[type=minecraft:firework_rocket]', f'effect give {p} minecraft:resistance 600 4 true',
+              f'item replace entity {p} armor.chest with minecraft:elytra',
+              f'item replace entity {p} weapon.mainhand with minecraft:firework_rocket[minecraft:fireworks={{flight_duration:{duration}}}] 64']
+    if name == 'wall':
+        before.append(f'fill {wall(client, y)} minecraft:stone')
+    for cmd in before:
+        rc(cmd)
+    time.sleep(0.5)                                     # the elytra has to reach the client before it can glide
+    path = os.path.join(fuzz.OUT, f'rocket-sched-c{client}.txt')
+    with open(path, 'w') as f:
+        f.write(schedule(client, name, marker, y))
+    trace = f'{version}-c{client}-{name}-{rep}.txt'
+    env = dict(os.environ, JDWP_PORT=str(5005 + client), ROCKET_TRACE=os.path.join(OUT, trace))
+    nm = os.environ.get(f'NAMES_{client}') or os.environ.get('NAMES')
+    names = [os.path.join(COBWEB, nm)] if nm else []
+    rec = {'version': version, 'client': client, 'flight': name, 'rep': rep, 'marker': marker, 'trace': trace}
+    try:
+        r = subprocess.run([JAVA, '-cp', COBWEB, 'KeyDriver', path] + names, env=env, capture_output=True, text=True,
+                           timeout=FLIGHTS[name][3] / 20 + 120)
+        rec['driver'] = (r.stdout + r.stderr).strip().splitlines()[-3:]
+        rec['flags'] = [['DriverError', '']] if r.returncode else [list(f) for f in tail.result(client, marker)]
+    except subprocess.TimeoutExpired:
+        rec['flags'] = [['DriverTimeout', '']]
+    finally:
+        if name == 'wall':
+            rc(f'fill {wall(client, y)} minecraft:air')
+        rc(f'clear {p}')
+    return rec
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('label')
+    ap.add_argument('--clients', default='1,2')
+    ap.add_argument('--client-versions', default='', help='e.g. 1=1.14.4,2=1.21.8 (a client left out is 26.3)')
+    ap.add_argument('--reps', type=int, default=3)
+    ap.add_argument('--multi', type=int, default=6, help='runs of the eight rocket flight')
+    ap.add_argument('--only', default='', help='comma-separated flight names')
+    a = ap.parse_args()
+    os.makedirs(OUT, exist_ok=True)
+    os.makedirs(fuzz.OUT, exist_ok=True)
+    clients = [int(c) for c in a.clients.split(',')]
+    versions = dict(x.split('=') for x in a.client_versions.split(',') if x)
+    names = [n for n in FLIGHTS if not a.only or n in a.only.split(',')]
+    work = [(n, k) for n in names for k in range(a.multi if n == 'multi8' else a.reps)]
+    tail = fuzz.Tail()
+    tail.start()
+    records, lock = [], threading.Lock()
+
+    def run(client):
+        rc = Rcon()
+        version = versions.get(str(client), '26.3')
+        fuzz.play(rc, tail, fuzz.scenario(client * 1_000_000 - 1, ticks=20), client)   # warm-up, like the suite
+        failing = 0
+        for name, rep in work:
+            rec = fly(rc, tail, client, version, name, rep)
+            with lock:
+                records.append(rec)
+            failing = failing + 1 if any(f[0] in ('DriverError', 'DriverTimeout') for f in rec['flags']) else 0
+            if failing >= 4:                            # a client that is gone: stop instead of timing out 20 more times
+                return
+
+    t0 = time.time()
+    threads = [threading.Thread(target=run, args=(c,)) for c in clients]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    json.dump({'label': a.label, 'minutes': round((time.time() - t0) / 60, 1), 'flights': records},
+              open(os.path.join(OUT, f'rocket-{a.label}.json'), 'w'), indent=1)
+    errors = sum(1 for r in records if any(f[0] in ('DriverError', 'DriverTimeout') for f in r['flags']))
+    flagged = sum(1 for r in records if fuzz.real([tuple(f) for f in r['flags']]))
+    print(f'rocket {a.label}: {len(records)} flights in {round((time.time() - t0) / 60, 1)} min, '
+          f'{flagged} with a Grim flag, driver errors {errors}')
+
+
+if __name__ == '__main__':
+    main()
