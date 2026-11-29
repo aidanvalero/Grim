@@ -9,8 +9,10 @@
 # Trace lines (KeyDriver.RocketTrace): T = top of a client tick, P = top of the player's tick, R = top of a rocket's tick,
 # each with the player's velocity as that moment found it. So the velocity on the line after an R is what that rocket's
 # tick left behind.
+# A debug build of Grim may print "FW <player> off=<offset> n=<fireworks> glide=.. sim=.. uncertain=<extra starts> checked=.."
+# for every tick with a firework around: its own prediction error on that tick. Those get a table too (console.log).
 #   python3 rig/rocket_report.py <dir with rocket/*.txt and rocket/rocket-*.json> [more dirs]   -> markdown on stdout
-import collections, glob, json, math, os, struct, sys
+import collections, glob, json, math, os, re, struct, sys
 
 
 def f32(x):
@@ -132,6 +134,34 @@ def analyse(events, cutoff=None):
     return out
 
 
+def offsets(dirs):
+    """Grim's own prediction offset on the ticks a gliding player had a firework, from a debug build's FW lines."""
+    rows = []
+    for d in dirs:
+        path = os.path.join(d, 'console.log')
+        if not os.path.exists(path):
+            continue
+        got = collections.defaultdict(list)
+        for line in open(path, encoding='utf-8', errors='replace'):
+            i = line.find('FW AidanFuzz')
+            if i < 0:
+                continue
+            f = dict(x.split('=', 1) for x in re.sub(r'\x1b\[[0-9;]*m', '', line[i:]).split()[2:] if '=' in x)
+            if f.get('glide') != 'true' or f.get('checked') != 'true':
+                continue
+            got[('boost simulated' if f.get('sim') == 'true' else 'box',
+                 'one start' if f.get('uncertain') == '0' else 'extra starts offered')].append(float(f['off']))
+        for (how, kind), v in sorted(got.items()):
+            v.sort()
+            rows.append(f'| {os.path.basename(os.path.normpath(d))} | {how} | {kind} | {len(v)} | {v[len(v) // 2]:.1e} '
+                        f'| {v[int(len(v) * 0.99)]:.1e} | {v[-1]:.1e} | {sum(1 for x in v if x > 1e-3)} |')
+    if rows:
+        print('\n**Grim\'s own prediction offset on gliding ticks with a firework** (blocks; 0.001 is where Simulation starts counting)\n')
+        print('| job | how | tick | ticks | median | 99th percentile | worst | over 0.001 |')
+        print('|---|---|---|---|---|---|---|---|')
+        print('\n'.join(rows))
+
+
 def main():
     by_version = collections.defaultdict(blank)
     by_crowd = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0, 0]))   # rockets, first before, changed
@@ -199,6 +229,7 @@ def main():
         print(f'- **{v}**: ' + '; '.join(notes))
         for key, (n, first, changed) in sorted(by_crowd[v].items(), key=lambda kv: (len(kv[0]), kv[0])):
             print(f'  - {key}: {n} rockets, {first} started before the player, {changed} changed order mid flight')
+    offsets(sys.argv[1:])
     json.dump({v: {**{k: (dict(x) if isinstance(x, collections.Counter) else x) for k, x in s.items() if k not in ('miss', 'gaps_ms')},
                    'flags': dict(flags[v]), 'by_crowd': {k: list(x) for k, x in by_crowd[v].items()}}
                for v, s in by_version.items()}, open('rocket-report.json', 'w'), indent=1)

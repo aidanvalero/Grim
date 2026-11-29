@@ -3,8 +3,11 @@
 # jump key, use key) against the 2.0 head, and KeyDriver's ROCKET_TRACE writes the order each client ticked the player and
 # the rockets in. rig/rocket_report.py puts the answer in the run summary: before or after the player, per client version,
 # and whether every boost is the one vanilla step. Nothing here expects a flag.
-#   gh workflow run rig-rocket.yml --repo aidanvalero/Grim --ref rig [-f reps=3] [-f multi=6] [-f base=2.0]
-# The push that adds or changes this file runs it once at 1 and 2.
+#   gh workflow run rig-rocket.yml --repo aidanvalero/Grim --ref rig [-f reps=3] [-f multi=6] [-f base=2.0] [-f pr=...]
+# With pr (a PR number or owner/repo:branch, built on base like rig-pr does) the same flights run on both builds, and the
+# report counts each build's flags. A build that prints "FW <player> off=..." lines (a debug branch) gets its prediction
+# offsets on firework ticks summed up too.
+# The push that adds or changes this file runs it once at 1 and 2, stock only.
 name: rig-rocket
 on:
   push:
@@ -13,12 +16,14 @@ on:
   workflow_dispatch:
     inputs:
       base: {description: 'Grim commit or branch on the server', default: '2.0'}
+      pr: {description: 'PR number or owner/repo:branch to fly next to stock (blank = stock only)', default: ''}
       reps: {description: 'runs of each flight per client', default: '3'}
       multi: {description: 'runs of the eight rocket flight per client', default: '6'}
 permissions:
   contents: read
 env:
   BASE: ${{ inputs.base || '2.0' }}
+  PR: ${{ inputs.pr || '' }}
   REPS: ${{ inputs.reps || '1' }}
   MULTI: ${{ inputs.multi || '2' }}
   PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
@@ -26,6 +31,8 @@ jobs:
   jars:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      builds: ${{ steps.plan.outputs.builds }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -41,7 +48,9 @@ jobs:
           mkdir -p jars gradle-home
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
             -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
-            bash /build_grim.sh /grim /out "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
+            bash /build_grim.sh /grim /out "$BASE" "$PR" | tee -a "$GITHUB_STEP_SUMMARY"
+      - id: plan
+        run: echo "builds=$([ -n "$PR" ] && echo '["stock","pr"]' || echo '["stock"]')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with: {name: jars, path: jars/}
 
@@ -49,6 +58,10 @@ jobs:
     needs: jars
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.jars.outputs.builds) }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rig-setup
@@ -58,15 +71,19 @@ jobs:
         run: |
           mkdir -p out/rocket
           docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
-            bash /run.sh stock.jar rocket - "" "python3 -I fuzz/rocket.py new --clients 1,2 --reps $REPS --multi $MULTI"
+            bash /run.sh ${{ matrix.build }}.jar rocket - "" "python3 -I fuzz/rocket.py new --clients 1,2 --reps $REPS --multi $MULTI"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: rocket-new, path: out/}
+        with: {name: 'rocket-${{ matrix.build }}-new', path: out/}
 
   old:
     needs: jars
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.jars.outputs.builds) }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rig-setup
@@ -84,7 +101,7 @@ jobs:
           for try in 1 2 3; do
             mkdir -p out/rocket
             docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
-              bash /run_old.sh stock.jar rocket-old - 'python3 -I fuzz/rocket.py old --clients 1 --client-versions $PAIRS --reps '"$((REPS + 1))"' --multi '"$((MULTI * 2 + 4))"
+              bash /run_old.sh ${{ matrix.build }}.jar rocket-old - 'python3 -I fuzz/rocket.py old --clients 1 --client-versions $PAIRS --reps '"$((REPS + 1))"' --multi '"$((MULTI * 2 + 4))"
             if grep -q -s "^R " out/rocket/1.14.4-*.txt; then break; fi
             echo "attempt $try: the 1.14.4 client never flew" | tee -a "$GITHUB_STEP_SUMMARY"
             mkdir -p failed && mv out "failed/$try"
@@ -92,19 +109,24 @@ jobs:
           mkdir -p out
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: rocket-old, path: out/}
+        with: {name: 'rocket-${{ matrix.build }}-old', path: out/}
 
   report:
-    needs: [new, old]
+    needs: [jars, new, old]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {pattern: 'rocket-*', path: shards}
-      - name: before or after the player, per client version
+      - name: before or after the player, per client version and build
         run: |
-          python3 rig/rocket_report.py shards/* | tee -a "$GITHUB_STEP_SUMMARY"
+          for build in stock pr; do
+            ls -d shards/rocket-$build-* > /dev/null 2>&1 || continue
+            { echo; echo "## $build"; echo; } | tee -a "$GITHUB_STEP_SUMMARY"
+            python3 rig/rocket_report.py shards/rocket-$build-* | tee -a "$GITHUB_STEP_SUMMARY"
+            mv rocket-report.json rocket-report-$build.json
+          done
           for f in shards/*/timing.txt; do echo; echo "$f"; grep -E "rocket |clients joined|extra:" "$f" || true; done | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        with: {name: rocket-report, path: rocket-report.json}
+        with: {name: rocket-report, path: 'rocket-report-*.json'}
