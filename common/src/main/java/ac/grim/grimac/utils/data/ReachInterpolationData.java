@@ -47,6 +47,8 @@ public class ReachInterpolationData {
     private static final long TICK_NANOS = 50_000_000L;
     // when the server sent the update this interpolation is heading for; 0 when not known (spawn, riding, reset)
     private final long sentNanos;
+    // when the client answered the transaction after this update: it had applied the update by then (0 = not yet)
+    private long confirmedNanos;
     private boolean expandNonRelative = false;
 
     public ReachInterpolationData(GrimPlayer player, SimpleCollisionBox startingLocation, TrackedPosition position, PacketEntity entity) {
@@ -208,9 +210,29 @@ public class ReachInterpolationData {
         return (int) Math.max(interpolationStepsLowBound, Math.min(interpolationStepsHighBound, ticks));
     }
 
+    /**
+     * The low bound, raised by the clock for clients that can tick without telling us. The client had applied this
+     * update when it answered the transaction after it, and a client that keeps answering is running frames, each of
+     * which runs the ticks that have come due. So if it never went quiet for longer than {@code quiet} since then, every
+     * tick due before {@code now - quiet} has run: at least {@code (now - confirmed - quiet) / 50 ms} ticks have moved the
+     * entity. A client that goes quiet only loses this, back to the ticks we saw.
+     */
+    private int effectiveLowBound(int highBound) {
+        if (confirmedNanos == 0 || sentNanos == 0 || player.inVehicle() || !player.canSkipTicks()) return interpolationStepsLowBound;
+        long now = System.nanoTime();
+        long quiet = player.longestInboundSilenceSince(confirmedNanos, now);
+        long ticks = (now - confirmedNanos - quiet) / TICK_NANOS;
+        return (int) Math.max(interpolationStepsLowBound, Math.min(highBound, ticks));
+    }
+
+    public void markConfirmed(long nanos) {
+        if (confirmedNanos == 0) confirmedNanos = nanos;
+    }
+
     public SimpleCollisionBox getPossibleLocationCombined() {
         int interpSteps = getInterpolationSteps();
         int highBound = effectiveHighBound();
+        int lowBound = effectiveLowBound(highBound);
 
         double stepMinX = (targetLocation.minX - startingLocation.minX) / (double) interpSteps;
         double stepMaxX = (targetLocation.maxX - startingLocation.maxX) / (double) interpSteps;
@@ -224,12 +246,12 @@ public class ReachInterpolationData {
         // its extremes at the endpoints. So the axis-wise union of B(s) for all s in that range
         // equals the axis-wise union of just B(low) and B(high).
 
-        double loMinX = startingLocation.minX + interpolationStepsLowBound * stepMinX;
-        double loMinY = startingLocation.minY + interpolationStepsLowBound * stepMinY;
-        double loMinZ = startingLocation.minZ + interpolationStepsLowBound * stepMinZ;
-        double loMaxX = startingLocation.maxX + interpolationStepsLowBound * stepMaxX;
-        double loMaxY = startingLocation.maxY + interpolationStepsLowBound * stepMaxY;
-        double loMaxZ = startingLocation.maxZ + interpolationStepsLowBound * stepMaxZ;
+        double loMinX = startingLocation.minX + lowBound * stepMinX;
+        double loMinY = startingLocation.minY + lowBound * stepMinY;
+        double loMinZ = startingLocation.minZ + lowBound * stepMinZ;
+        double loMaxX = startingLocation.maxX + lowBound * stepMaxX;
+        double loMaxY = startingLocation.maxY + lowBound * stepMaxY;
+        double loMaxZ = startingLocation.maxZ + lowBound * stepMaxZ;
 
         double hiMinX = startingLocation.minX + highBound * stepMinX;
         double hiMinY = startingLocation.minY + highBound * stepMinY;
