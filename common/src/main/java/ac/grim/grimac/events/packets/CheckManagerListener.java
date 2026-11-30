@@ -61,6 +61,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
         Objects.requireNonNull(hand, "hand");
 
         HitData data = WorldRayTrace.getNearestBlockHitResult(player, StateTypes.AIR, false, true, true);
+        // where Grim's copy of the client's bucket ray lands: W ns player what hit= at= yaw= pitch=
+        if (data == null && ac.grim.grimac.utils.debug.RtLog.on(player))
+            ac.grim.grimac.utils.debug.RtLog.log("W " + System.nanoTime() + " " + player.getName() + " " + toPlace.getName() + " miss yaw=" + player.yaw + " pitch=" + player.pitch);
         if (data != null) {
             BlockPlace blockPlace = new BlockPlace(player, hand, data.position(), data.closestDirection().getFaceValue(), data.closestDirection(), held, data, sequence);
 
@@ -82,6 +85,12 @@ public class CheckManagerListener extends PacketListenerAbstract {
                 // Powder snow, lava, and water all behave like placing normal blocks after checking for waterlogging (replace clicked always false though)
                 blockPlace.replaceClicked = false;
                 blockPlace.set(toPlace);
+            }
+
+            if (ac.grim.grimac.utils.debug.RtLog.on(player)) {
+                var at = blockPlace.getPlacedBlockPos();
+                ac.grim.grimac.utils.debug.RtLog.log("W " + System.nanoTime() + " " + player.getName() + " " + toPlace.getName() + " hit=" + data.position().getX() + "," + data.position().getY() + "," + data.position().getZ()
+                        + " at=" + (didPlace ? "waterlogged" : at.getX() + "," + at.getY() + "," + at.getZ()) + " yaw=" + player.yaw + " pitch=" + player.pitch);
             }
 
             if (player.gamemode != GameMode.CREATIVE) {
