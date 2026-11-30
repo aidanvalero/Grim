@@ -12,6 +12,8 @@
 #            goes out, only the use item) and inside the bucket ray's 5. Then it walks forward through that block
 #   steady   looks down at its feet for ten ticks first, then right-clicks and holds jump: the server puts the water
 #            there too
+#   farsteady  far without the turn: it looks at that spot for ten ticks first. Tells a stale rotation apart from the
+#            two sides simply reaching different distances (a 1.20.5+ server's bucket ray is 4.5, an old client's is 5)
 # Its KeyDriver writes, every client tick, where it is and whether the client has it in water (HIT_TRACE, water=). The
 # server is asked twice whether the block the client's ray chose is water and says so in its log, and Grim's
 # debug/ghost-water branch logs where its own copy of the bucket landed (rt.log, W). Nothing here expects a flag.
@@ -24,7 +26,7 @@ import fuzz
 from drive import Rcon, JAVA, HERE as COBWEB, SERVER_LOG
 
 OUT = '/out/water' if os.path.isdir('/out') else os.path.join(fuzz.OUT, 'water')
-MODES = ['flick', 'far', 'steady']
+MODES = ['flick', 'far', 'steady', 'farsteady']
 LAGS = [(0, 0), (15, 25), (60, 90)]
 LAG_FILE = os.environ.get('HOLD_LAG_FILE')
 USE = 18                                # the tick it right-clicks on
@@ -32,7 +34,7 @@ HOLD = USE + 4                          # holds jump (or forward) from here
 END = HOLD + 40
 LANES = (-6, -4, -2, 0, 2, 4, 6)        # a fresh strip of floor every round, the actor starts at its -z end
 # name: (pitch it clicks at, blocks ahead of the actor the client's ray puts the water, key held afterwards)
-STYLE = {'flick': (80, 0, 'jump'), 'far': (20.5, 4, 'forward'), 'steady': (80, 0, 'jump')}
+STYLE = {'flick': (80, 0, 'jump'), 'far': (20.5, 4, 'forward'), 'steady': (80, 0, 'jump'), 'farsteady': (20.5, 4, 'forward')}
 
 
 def schedule(a, marker, x, y, z, mode):
@@ -48,7 +50,7 @@ def schedule(a, marker, x, y, z, mode):
     ev = [(0, f'rcon tp {p} {x} {y} {z} 0 -60'), (1, f'sync {x} {y}.0 {z}'), (2, 'press hotbar 0'),
           (3, f'rcon say FUZZ c{a} s{marker} start')]
     # the rotation the server uses for the bucket is whatever went out before the click
-    ev.append((USE - 10 if mode == 'steady' else USE, f'look 0 {pitch}'))
+    ev.append((USE - 10 if mode in ('steady', 'farsteady') else USE, f'look 0 {pitch}'))
     ev += [(USE, 'down use'), (USE + 1, 'up use')]
     ev += [(USE + 3, c) for c in ask('early')]
     ev += [(HOLD, f'down {key}'), (END, f'up {key}')]
@@ -72,7 +74,7 @@ def main():
     ap.add_argument('label')
     ap.add_argument('--actor', type=int, default=1)
     ap.add_argument('--rounds', type=int, default=27)
-    ap.add_argument('--modes', default=','.join(MODES))
+    ap.add_argument('--modes', default='flick,far,steady')
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(fuzz.OUT, exist_ok=True)
