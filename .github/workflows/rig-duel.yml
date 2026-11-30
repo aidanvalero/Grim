@@ -19,6 +19,7 @@ on:
       rounds: {description: 'rounds per job (each about 6 s of clicking)', default: '30'}
       seed: {description: 'schedule seed', default: '1'}
       modes: {description: 'attacker styles, cycled round by round (still, wiggle, freeze, move, stop)', default: 'still,wiggle,freeze'}
+      post: {description: 'anything here: Reach.enable-post-packet on in the rig config (a transaction just before each flush)', default: ''}
 permissions:
   contents: read
 env:
@@ -27,6 +28,7 @@ env:
   ROUNDS: ${{ inputs.rounds || '30' }}
   SEED: ${{ inputs.seed || '1' }}
   MODES: ${{ inputs.modes || 'still,wiggle,freeze' }}
+  POST: ${{ inputs.post || '' }}
   PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
 jobs:
   jars:
@@ -64,6 +66,8 @@ jobs:
         with: {name: jars, path: rig/stage/grim-jars}
       - name: 1.14.4 attacker, 1.21.8 target, through ViaBackwards
         run: |
+          if [ -n "$POST" ]; then sed -i 's/enable-post-packet: false/enable-post-packet: true/' rig/stage/repro263/plugins/GrimAC/config.yml; fi
+          grep -n "enable-post-packet" rig/stage/repro263/plugins/GrimAC/config.yml | tee -a "$GITHUB_STEP_SUMMARY"
           # the 1.14.4 client sometimes drops while it is held in the login phase: a fresh server and clients up to three times
           mkdir -p mc-cache-old
           for try in 1 2 3; do
@@ -90,6 +94,7 @@ jobs:
         with: {name: jars, path: rig/stage/grim-jars}
       - name: two 26.3 clients
         run: |
+          if [ -n "$POST" ]; then sed -i 's/enable-post-packet: false/enable-post-packet: true/' rig/stage/repro263/plugins/GrimAC/config.yml; fi
           mkdir -p out/duel
           docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run.sh pr.jar duel - "" "python3 -I fuzz/duel.py new --attacker 1 --target 2 --rounds $ROUNDS --seed $SEED --modes $MODES"
