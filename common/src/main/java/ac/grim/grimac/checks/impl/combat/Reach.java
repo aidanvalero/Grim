@@ -190,6 +190,7 @@ public class Reach extends Check implements PacketReceiveListener {
         }
 
         boolean knownInvalid = attackRangeMovement == null && isKnownInvalid(entity, hasRange, maxReach, hitboxMargin);
+        if (ac.grim.grimac.utils.debug.RtLog.on(player)) ac.grim.grimac.utils.debug.RtLog.log("X " + System.nanoTime() + " " + player.getName() + " " + entityId + " " + knownInvalid + " " + tooManyAttacks);
 
         if ((shouldModifyPackets() && cancelImpossibleHits && knownInvalid) || tooManyAttacks) {
             event.setCancelled(true);

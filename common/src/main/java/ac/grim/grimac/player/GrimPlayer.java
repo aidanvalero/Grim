@@ -154,6 +154,32 @@ public class GrimPlayer implements GrimUser {
     public double x;
     public double y;
     public double z;
+    // Arrival times of tick packets, transaction answers and attacks, newest last (a ring). How long the client went
+    // silent says how late its ticks may have run (ReachInterpolationData's clock bound)
+    private final long[] inbound = new long[128];
+    private int inboundHead, inboundSize;
+
+    public synchronized void markInbound(long nanos) {
+        inbound[inboundHead] = nanos;
+        inboundHead = (inboundHead + 1) % inbound.length;
+        if (inboundSize < inbound.length) inboundSize++;
+    }
+
+    /**
+     * The longest gap between the client's packets from just before {@code from} up to {@code now}, counting the gap
+     * from the last packet to now. If the ring doesn't reach back to {@code from}, the span it doesn't cover counts as
+     * silence.
+     */
+    public synchronized long longestInboundSilenceSince(long from, long now) {
+        long longest = 0, later = now;
+        for (int i = 1; i <= inboundSize; i++) {
+            long t = inbound[(inboundHead - i + inbound.length) % inbound.length];
+            longest = Math.max(longest, later - t);
+            if (t < from) return longest;
+            later = t;
+        }
+        return Math.max(longest, later - from);
+    }
     public double lastX;
     public double lastY;
     public double lastZ;

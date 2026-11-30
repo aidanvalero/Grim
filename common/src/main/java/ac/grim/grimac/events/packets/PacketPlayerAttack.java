@@ -86,6 +86,7 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
     }
 
     private static void onAttack(@NotNull PacketReceiveEvent event, @NotNull GrimPlayer player, int entityId) {
+        player.markInbound(System.nanoTime());
         if (RtLog.on(player)) {
             PacketEntity target = player.compensatedEntities.getEntity(entityId);
             RtLog.log("A " + System.nanoTime() + " " + player.getName() + " " + entityId + " " + player.x + "," + player.y + "," + player.z

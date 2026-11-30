@@ -49,6 +49,8 @@ import java.util.UUID;
 public class PacketEntity extends TypedPacketEntity {
 
     public final TrackedPosition trackedServerPosition;
+    // when the server sent the update being applied now (0: none, e.g. the spawn); read by ReachInterpolationData
+    public long pendingUpdateSentNanos;
     protected final Map<Attribute, ValuedAttribute> attributeMap = new IdentityHashMap<>();
     // TODO in what cases is UUID null in 1.9+?
     @Getter

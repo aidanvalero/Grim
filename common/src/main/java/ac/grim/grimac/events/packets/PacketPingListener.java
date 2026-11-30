@@ -70,6 +70,7 @@ public class PacketPingListener extends PacketListenerAbstract {
                 || !player.addTransactionResponse(shortId)) return;
 
         player.packetStateData.lastTransactionPacketWasValid = true;
+        player.markInbound(System.nanoTime());
         if (RtLog.on(player)) RtLog.log("P " + System.nanoTime() + " " + player.getName() + " " + player.lastTransactionReceived.get());
         boolean shouldCancel = !GrimAPI.INSTANCE.getConfigManager().isDisablePongCancelling();
         if (shouldCancel) {
