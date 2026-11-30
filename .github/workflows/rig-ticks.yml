@@ -28,6 +28,7 @@ env:
   ROUNDS: ${{ inputs.rounds || '54' }}
   SEED: ${{ inputs.seed || '1' }}
   MODES: ${{ inputs.modes || 'turn,walk,strafe,sprintjump,place,dig,eat,swap,mix' }}
+  PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
 jobs:
   jars:
     runs-on: ubuntu-latest
