@@ -41,7 +41,14 @@ public final class RtLog {
     /** A check at its "ticking reliably" gate holding flags it collected this tick: G ns player check count reliable */
     public static void gate(GrimPlayer player, String check, int count) {
         if (count > 0 && on(player))
-            log("G " + System.nanoTime() + " " + player.getName() + " " + check + " " + count + " " + player.isTickingReliablyFor(3));
+            log("G " + System.nanoTime() + " " + player.getName() + " " + check + " " + count + " " + player.isTickingReliablyFor(3) + " " + waits(player));
+    }
+
+    /** What the test would say with a wait of 0, 1, 2 and 3 ticks (3 is what the checks use): w=1100 is yes, yes, no, no */
+    public static String waits(GrimPlayer player) {
+        StringBuilder sb = new StringBuilder("w=");
+        for (int ticks = 0; ticks <= 3; ticks++) sb.append(player.isTickingReliablyFor(ticks) ? '1' : '0');
+        return sb.toString();
     }
 
     /** Why the "a tick could have been hidden" timer was just reset: R ns player reason */
