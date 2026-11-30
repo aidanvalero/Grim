@@ -73,6 +73,7 @@ public class MultiPlace extends BlockPlaceCheck implements PacketReceiveListener
     public void onPredictionComplete(PredictionComplete predictionComplete) {
         if (!player.canSkipTicks()) return;
 
+        ac.grim.grimac.utils.debug.RtLog.gate(player, "MultiPlace", flags.size());
         if (player.isTickingReliablyFor(3)) {
             for (FlagData data : flags) {
                 flag(V.write(verbose()).uint(data.face()).uint(data.lastFace())

@@ -758,6 +758,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         if (!hasPosition) {
             // This may need to be secured later, although nothing that is very important relies on this
             // 1.8 ghost clients can't abuse this anyway
+            ac.grim.grimac.utils.debug.RtLog.reset(player, "nopos");
             player.uncertaintyHandler.lastPointThree.reset();
         }
 

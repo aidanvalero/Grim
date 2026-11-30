@@ -95,6 +95,7 @@ public class MultiActionsF extends BlockPlaceCheck implements PacketReceiveListe
     public void onPredictionComplete(PredictionComplete predictionComplete) {
         if (!player.canSkipTicks()) return;
 
+        ac.grim.grimac.utils.debug.RtLog.gate(player, "MultiActionsF", flags.size());
         if (player.isTickingReliablyFor(3)) {
             for (FlagData data : flags) {
                 flag(writeAction(data.action()));

@@ -178,6 +178,7 @@ public class PacketOrderI extends Check implements PacketReceiveListener, PostPr
             return;
         }
 
+        ac.grim.grimac.utils.debug.RtLog.gate(player, "PacketOrderI", flags.size());
         if (player.isTickingReliablyFor(3)) {
             for (FlagData data : flags) {
                 if (flag(write(data.type(), data.attacking(), data.rightClicking(), data.picking(),

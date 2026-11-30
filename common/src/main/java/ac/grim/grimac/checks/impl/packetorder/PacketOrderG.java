@@ -89,6 +89,7 @@ public class PacketOrderG extends Check implements PacketReceiveListener, PostPr
     public void onPredictionComplete(PredictionComplete predictionComplete) {
         if (!player.canSkipTicks()) return;
 
+        ac.grim.grimac.utils.debug.RtLog.gate(player, "PacketOrderG", flags.size());
         if (player.isTickingReliablyFor(3)) {
             for (FlagData data : flags) {
                 flag(V.write(verbose())

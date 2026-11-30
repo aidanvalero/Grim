@@ -650,6 +650,7 @@ public class GrimPlayer implements GrimUser {
         checkManager.getExplosionHandler().setPointThree(explosionPointThree);
 
         if (kbPointThree || explosionPointThree) {
+            ac.grim.grimac.utils.debug.RtLog.reset(this, kbPointThree ? "knockback" : "explosion");
             uncertaintyHandler.lastPointThree.reset();
         }
     }

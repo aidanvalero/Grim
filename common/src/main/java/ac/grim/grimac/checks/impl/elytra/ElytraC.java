@@ -58,6 +58,7 @@ public class ElytraC extends Check implements PacketReceiveListener, PostPredict
     @Override
     public void onPredictionComplete(PredictionComplete predictionComplete) {
         if (player.canSkipTicks()) {
+            ac.grim.grimac.utils.debug.RtLog.gate(player, "ElytraC", flags);
             if (player.isTickingReliablyFor(3)) {
                 for (; flags > 0; flags--) {
                     flag();

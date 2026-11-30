@@ -38,6 +38,17 @@ public final class RtLog {
         }
     }
 
+    /** A check at its "ticking reliably" gate holding flags it collected this tick: G ns player check count reliable */
+    public static void gate(GrimPlayer player, String check, int count) {
+        if (count > 0 && on(player))
+            log("G " + System.nanoTime() + " " + player.getName() + " " + check + " " + count + " " + player.isTickingReliablyFor(3));
+    }
+
+    /** Why the "a tick could have been hidden" timer was just reset: R ns player reason */
+    public static void reset(GrimPlayer player, String reason) {
+        if (on(player)) log("R " + System.nanoTime() + " " + player.getName() + " " + reason);
+    }
+
     public static String box(SimpleCollisionBox b) {
         if (b == null) return "null";
         return String.format(Locale.ROOT, "%.6f,%.6f,%.6f,%.6f,%.6f,%.6f", b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ);

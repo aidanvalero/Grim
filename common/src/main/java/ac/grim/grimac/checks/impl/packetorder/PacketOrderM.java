@@ -58,6 +58,7 @@ public class PacketOrderM extends Check implements PacketReceiveListener, PostPr
     public void onPredictionComplete(PredictionComplete predictionComplete) {
         if (!player.canSkipTicks()) return;
 
+        ac.grim.grimac.utils.debug.RtLog.gate(player, "PacketOrderM", invalid);
         if (player.isTickingReliablyFor(3)) {
             for (; invalid >= 1; invalid--) {
                 flag();

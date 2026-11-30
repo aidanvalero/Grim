@@ -609,7 +609,15 @@ public class MovementCheckRunner extends GrimProcessor {
         if (player.getSetbackTeleportUtil().blockOffsets) offset = 0;
 
         if (player.skippedTickInActualMovement || !wasChecked)
+        {
+            ac.grim.grimac.utils.debug.RtLog.reset(player, player.skippedTickInActualMovement ? "skipped" : "unchecked");
             player.uncertaintyHandler.lastPointThree.reset();
+        }
+
+        // what every check behind isTickingReliablyFor sees this tick: V ns player reliable ground checked offset
+        if (ac.grim.grimac.utils.debug.RtLog.on(player))
+            ac.grim.grimac.utils.debug.RtLog.log("V " + System.nanoTime() + " " + player.getName() + " " + player.isTickingReliablyFor(3)
+                    + " ground=" + player.onGround + " checked=" + wasChecked + " off=" + offset);
 
         // We shouldn't attempt to send this prediction analysis into checks if we didn't predict anything
         player.checkManager.onPredictionFinish(new PredictionComplete(offset, update, wasChecked));

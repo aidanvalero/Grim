@@ -50,6 +50,7 @@ public class Post extends Check implements PacketReceiveListener, PacketSendList
         // Okay, the user might be cheating, let's double check
         // 1.8 clients have the idle packet, and this shouldn't false on 1.8 clients
         // 1.9+ clients have predictions, which will determine if hidden tick skipping occurred
+        ac.grim.grimac.utils.debug.RtLog.gate(player, "Post", flags.size());
         if (player.isTickingReliablyFor(3)) {
             for (String flag : flags) {
                 flag(V.write(verbose()).str(flag));

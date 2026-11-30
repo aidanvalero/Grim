@@ -182,6 +182,7 @@ public class PointThreeEstimator {
             player.updateVelocityMovementSkipping();
 
             if (player.couldSkipTick) {
+                ac.grim.grimac.utils.debug.RtLog.reset(player, "could");
                 player.uncertaintyHandler.lastPointThree.reset();
             } else {
                 // Player could not skip this tick, so restore the old values (mimics what happens in CheckManagerListener)
