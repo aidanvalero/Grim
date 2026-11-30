@@ -8,9 +8,12 @@
 # updates started and was confirmed, and at every attack the box it accepts the target in. Lined up on one clock
 # (System.nanoTime is shared by every process on the machine), the two say how wide that box is next to where the
 # target really was, and what the server could have known. Nothing here expects a flag.
-# Rounds cycle through three attackers: 'still' (no tick packets but the attacks), 'wiggle' (a quarter degree of yaw
-# back and forth every tick, so a rotation packet every tick, like a player who moves) and 'freeze' (still, plus two
-# frames of 70-260 ms where the attacker's client stops and then runs the ticks it owes back to back).
+# Rounds cycle through the attackers in --modes: 'still' (no tick packets but the attacks), 'wiggle' (a quarter degree
+# of yaw back and forth every tick, so a rotation packet every tick), 'freeze' (still, plus two frames of 70-260 ms where
+# the attacker's client stops and then runs the ticks it owes back to back), 'move' (taps back and forward along the
+# line to the target, the way a player trading hits does) and 'stop' (the same, but it stands still after each tap and
+# clicks 1-3 ticks into the stop: the ticks a client can go without sending anything, right after it was sending
+# every tick).
 #   python3 -I fuzz/duel.py <label> --attacker 1 --target 2 [--rounds 30] [--seed 1]
 #   traces, rt-<label>.log and duel-<label>.json go to /out/duel when /out exists (the CI container), else fuzz/out/duel
 import argparse, json, os, random, shutil, subprocess, sys, time
@@ -19,7 +22,7 @@ import fuzz
 from drive import Rcon, JAVA, HERE as COBWEB, SERVER_LOG
 
 OUT = '/out/duel' if os.path.isdir('/out') else os.path.join(fuzz.OUT, 'duel')
-MODES = ['still', 'wiggle', 'freeze']
+MODES = ['still', 'wiggle', 'freeze', 'move', 'stop']
 ACT = 96                            # ticks of clicking and walking per round, after both clients are in place
 GAP = 2.1                           # blocks between the two at the start of a round, the target facing the attacker
 
@@ -29,11 +32,25 @@ def attacker_schedule(rng, a, mode, marker, ox, oz, y):
     ev = [(0, f'rcon tp {p} {ox + 0.5} {y} {oz + 0.5} 0 0'), (1, f'sync {ox + 0.5} {y}.0 {oz + 0.5}'),
           (2, f'rcon say FUZZ c{a} s{marker} start')]
     t = 6
-    while True:
-        t += rng.randint(3, 9)
-        if t >= 6 + ACT:
-            break
-        ev.append((t, 'lclick'))
+    if mode in ('move', 'stop'):
+        # away from the target first and back by the same amount, so the attacker is never closer than at the start
+        k, stops = 6, []
+        while k < 2 + ACT:
+            n = rng.randint(3, 5)
+            ev += [(k, 'down back'), (k + n, 'up back'), (k + n, 'down forward'), (k + 2 * n, 'up forward')]
+            if mode == 'stop':
+                stops.append(k + 2 * n)
+                k += 2 * n + rng.randint(5, 8)
+            else:
+                k += 2 * n
+        if mode == 'stop':
+            ev += [(s0 + rng.randint(1, 3), 'lclick') for s0 in stops]
+    if mode != 'stop':
+        while True:
+            t += rng.randint(3, 9)
+            if t >= 6 + ACT:
+                break
+            ev.append((t, 'lclick'))
     if mode == 'wiggle':
         ev += [(k, f'look {0.25 if k % 2 else -0.25} 0') for k in range(4, 6 + ACT)]
     if mode == 'freeze':
@@ -81,6 +98,7 @@ def main():
     ap.add_argument('--target', type=int, default=2)
     ap.add_argument('--rounds', type=int, default=30)
     ap.add_argument('--seed', type=int, default=1)
+    ap.add_argument('--modes', default='still,wiggle,freeze', help='comma-separated, cycled through round by round')
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(fuzz.OUT, exist_ok=True)
@@ -107,7 +125,8 @@ def main():
     records, t0 = [], time.time()
     for r in range(a.rounds):
         rng = random.Random(a.seed * 100_003 + r)
-        mode = MODES[r % len(MODES)]
+        modes = [m for m in a.modes.split(',') if m in MODES]
+        mode = modes[r % len(modes)]
         marker = 810_000_000 + a.seed * 1000 + r
         sa, sb = os.path.join(fuzz.OUT, f'duel-a{A}.txt'), os.path.join(fuzz.OUT, f'duel-t{B}.txt')
         with open(sa, 'w') as f:
