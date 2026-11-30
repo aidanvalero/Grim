@@ -209,17 +209,32 @@ public class CheckManagerListener extends PacketListenerAbstract {
         // Lilypads are USE_ITEM (THIS CAN DESYNC, WTF MOJANG)
         if (placedWith.getType() == ItemTypes.LILY_PAD) {
             placeLilypad(player, hand, sequence); // Pass a block place because lily pads have a hitbox
+            resyncUseItemReach(player);
             return;
         }
 
         StateType toBucketMat = Materials.transformBucketMaterial(placedWith.getType());
         if (toBucketMat != null) {
             placeWaterLavaSnowBucket(player, placedWith, toBucketMat, hand, sequence);
+            resyncUseItemReach(player);
         }
 
         if (placedWith.getType() == ItemTypes.BUCKET) {
             placeBucket(player, hand, sequence);
+            resyncUseItemReach(player);
         }
+    }
+
+    // A client before 1.19 keeps a block it predicted until the server sends that position again, and for a use item the
+    // server only updates the block its own ray hit, from the rotation it had (a tick old before 1.17). So a bucket the
+    // server put somewhere else, or nowhere, stays in the client's world and in ours. Send everything the client's ray
+    // could have reached again from the server's world: 5 blocks from the eye, and a fluid goes in the block next to that
+    private static void resyncUseItemReach(@NotNull GrimPlayer player) {
+        if (player.getClientVersion().isNewerThan(ClientVersion.V_1_18_2)) return;
+        final int reach = 6;
+        int x = GrimMath.floor(player.x), y = GrimMath.floor(player.y + player.getEyeHeight()), z = GrimMath.floor(player.z);
+        if (ac.grim.grimac.utils.debug.RtLog.on(player)) ac.grim.grimac.utils.debug.RtLog.log("Q " + System.nanoTime() + " " + player.getName() + " resync " + x + "," + y + "," + z + " +-" + reach);
+        player.getResyncHandler().resync(x - reach, y - reach, z - reach, x + reach, y + reach, z + reach);
     }
 
     private static void handleBlockPlaceOrUseItem(@NotNull GrimPlayer player, @NotNull PacketWrapper<?> packet) {
