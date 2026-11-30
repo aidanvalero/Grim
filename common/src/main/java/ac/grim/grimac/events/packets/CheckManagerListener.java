@@ -200,17 +200,32 @@ public class CheckManagerListener extends PacketListenerAbstract {
         // Lilypads are USE_ITEM (THIS CAN DESYNC, WTF MOJANG)
         if (placedWith.getType() == ItemTypes.LILY_PAD) {
             placeLilypad(player, hand, sequence); // Pass a block place because lily pads have a hitbox
+            resyncItemRayReach(player);
             return;
         }
 
         StateType toBucketMat = Materials.transformBucketMaterial(placedWith.getType());
         if (toBucketMat != null) {
             placeWaterLavaSnowBucket(player, placedWith, toBucketMat, hand, sequence);
+            resyncItemRayReach(player);
         }
 
         if (placedWith.getType() == ItemTypes.BUCKET) {
             placeBucket(player, hand, sequence);
+            resyncItemRayReach(player);
         }
+    }
+
+    // A client before 1.19 keeps a block it predicted until the server sends that position again, and for a use item the
+    // server only updates the block its own ray hit. Its ray can end somewhere else: a 1.20.5+ server stops at the block
+    // interaction range (4.5) where these clients go 5, and before 1.17 it runs from a rotation a tick old. The water is
+    // then in the client's world and in ours and never on the server. So send everything the client's ray could have
+    // touched again from the server's world: 5 blocks from the eye, plus the block next to the one it hit
+    private static void resyncItemRayReach(@NotNull GrimPlayer player) {
+        if (player.getClientVersion().isNewerThan(ClientVersion.V_1_18_2)) return;
+        final int reach = 6;
+        int x = GrimMath.floor(player.x), y = GrimMath.floor(player.y + player.getEyeHeight()), z = GrimMath.floor(player.z);
+        player.getResyncHandler().resync(x - reach, y - reach, z - reach, x + reach, y + reach, z + reach);
     }
 
     private static void handleBlockPlaceOrUseItem(@NotNull GrimPlayer player, @NotNull PacketWrapper<?> packet) {
