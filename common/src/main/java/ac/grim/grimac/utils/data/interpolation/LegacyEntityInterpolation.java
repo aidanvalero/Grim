@@ -151,4 +151,8 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
         return ReachInterpolationData.combineCollisionBox(oldPacketLocation.getPossibleHitboxCombined(), newPacketLocation.getPossibleHitboxCombined());
     }
 
+    @Override
+    public String toString() {
+        return "new=" + newPacketLocation + "|old=" + oldPacketLocation;
+    }
 }

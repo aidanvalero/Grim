@@ -1,5 +1,6 @@
 package ac.grim.grimac.utils.data.interpolation;
 
+import ac.grim.grimac.utils.debug.RtLog;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityTrackXRot;
@@ -27,6 +28,7 @@ public final class EntityMovementTransaction implements Runnable {
         PacketEntity receiver = player.compensatedEntities.getEntity(entityId);
         if (started) {
             if (receiver != null) receiver.onSecondTransaction(transaction);
+            if (RtLog.on(player)) RtLog.log("C " + System.nanoTime() + " " + player.getName() + " " + entityId + " " + transaction);
             return;
         }
 
@@ -41,5 +43,7 @@ public final class EntityMovementTransaction implements Runnable {
         }
 
         receiver.onFirstTransaction(relative, hasPos, x, y, z, yaw, pitch, player, path, positionSync, transaction);
+        if (RtLog.on(player)) RtLog.log("B " + System.nanoTime() + " " + player.getName() + " " + entityId + " " + transaction
+                + " " + receiver.trackedServerPosition.getPos().x + "," + receiver.trackedServerPosition.getPos().y + "," + receiver.trackedServerPosition.getPos().z);
     }
 }

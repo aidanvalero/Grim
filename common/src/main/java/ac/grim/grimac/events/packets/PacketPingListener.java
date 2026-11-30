@@ -1,5 +1,6 @@
 package ac.grim.grimac.events.packets;
 
+import ac.grim.grimac.utils.debug.RtLog;
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.api.event.events.GrimTransactionReceivedEvent;
 import ac.grim.grimac.api.event.events.GrimTransactionSendEvent;
@@ -69,6 +70,7 @@ public class PacketPingListener extends PacketListenerAbstract {
                 || !player.addTransactionResponse(shortId)) return;
 
         player.packetStateData.lastTransactionPacketWasValid = true;
+        if (RtLog.on(player)) RtLog.log("P " + System.nanoTime() + " " + player.getName() + " " + player.lastTransactionReceived.get());
         boolean shouldCancel = !GrimAPI.INSTANCE.getConfigManager().isDisablePongCancelling();
         if (shouldCancel) {
             // Not needed for vanilla as vanilla ignores this packet, needed for packet limiters
@@ -91,6 +93,7 @@ public class PacketPingListener extends PacketListenerAbstract {
             player.getPlayerClockAtLeast(); // update clock
         }
         player.lastTransactionSent.getAndIncrement();
+        if (RtLog.on(player)) RtLog.log("T " + System.nanoTime() + " " + player.getName() + " " + player.lastTransactionSent.get());
         SEND_CHANNEL.fire(player, id, event.getTimestamp());
     }
 }
