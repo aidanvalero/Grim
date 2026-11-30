@@ -383,6 +383,7 @@ public class KeyDriver {
                                 default -> throw new IllegalArgumentException("press " + s.arg());
                             };
                             Field f = optionsType.fieldByName(n.getProperty(field, field));
+                            if (f == null && field.equals("keySwapHands")) f = optionsType.fieldByName("keySwapOffhand");   // its name since 1.16
                             if (f == null) throw new IllegalArgumentException("no " + field + " in this names file");
                             Value v = options.getValue(f);
                             ObjectReference key = v instanceof ArrayReference arr ? (ObjectReference) arr.getValue(Integer.parseInt(k[1])) : (ObjectReference) v;

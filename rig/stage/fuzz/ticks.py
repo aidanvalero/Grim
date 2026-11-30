@@ -18,9 +18,11 @@
 #   eat         eats golden apples with the use key held while walking
 #   swap        switches hotbar slots, swaps hands, taps use and clicks while walking
 #   mix         all of the above keys at random
+#   kb          taps back and forward and clicks while it takes a hit with knockback every second or so
+# Half the rounds also get one or two frames of 70-200 ms where the actor's client stops and then runs the ticks it owes.
 # With HOLD_LAG_FILE set (the 1.14.4 client's relay, fuzz/hold_join.py) the actor's ping changes every len(modes)
 # rounds through LAGS, so each style gets every ping.
-#   python3 -I fuzz/ticks.py <label> --actor 1 --target 2 [--rounds 54] [--seed 1] [--modes ...]
+#   python3 -I fuzz/ticks.py <label> --actor 1 --target 2 [--rounds 60] [--seed 1] [--modes ...]
 #   traces, rt-<label>.log and ticks-<label>.json go to /out/ticks when /out exists (the CI container), else fuzz/out/ticks
 import argparse, json, os, random, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -28,7 +30,7 @@ import fuzz
 from drive import Rcon, JAVA, HERE as COBWEB, SERVER_LOG
 
 OUT = '/out/ticks' if os.path.isdir('/out') else os.path.join(fuzz.OUT, 'ticks')
-MODES = ['turn', 'walk', 'strafe', 'sprintjump', 'place', 'dig', 'eat', 'swap', 'mix']
+MODES = ['turn', 'walk', 'strafe', 'sprintjump', 'place', 'dig', 'eat', 'swap', 'mix', 'kb']
 LAGS = [(0, 0), (15, 25), (60, 90)]     # one-way ms range per direction: round trips of about 0, 40 and 150 ms
 LAG_FILE = os.environ.get('HOLD_LAG_FILE')
 START = 12                              # first tick of the style itself, after the teleport has landed
@@ -57,7 +59,7 @@ def taps(rng, a, b, lo, hi, pause=(0, 0)):
     return out
 
 
-def style(rng, mode):
+def style(rng, mode, a=1, b=2):
     """where the actor starts (dx, dz from the plot origin, yaw, pitch), what it holds, blocks to set, and its key events"""
     spot, items, blocks, ev = (0.5, 0.5, 0, 0), ['hotbar.0 with minecraft:iron_sword'], [], []
     if mode == 'turn':
@@ -142,6 +144,15 @@ def style(rng, mode):
                 ev.append((t, f'press hotbar {rng.randint(0, 2)}'))
             if rng.random() < 0.02:
                 ev.append((t, 'press swap'))
+    elif mode == 'kb':
+        ev += taps(rng, 'back', 'forward', 3, 5, (0, 3)) + clicks(rng)
+        t = START + rng.randint(4, 12)
+        while t + 4 < END:
+            # a hit from the client standing in front: knockback away from it, no damage (resistance)
+            ev.append((t, f'rcon damage AidanFuzz{a} 1 minecraft:player_attack by AidanFuzz{b}'))
+            t += rng.randint(14, 24)
+    if rng.random() < 0.5:
+        ev += [(k, f'freeze {rng.randint(70, 200)}') for k in rng.sample(range(START + 6, END - 10), rng.randint(1, 2))]
     return spot, items, blocks, ev
 
 
@@ -175,7 +186,7 @@ def main():
     ap.add_argument('label')
     ap.add_argument('--actor', type=int, default=1)
     ap.add_argument('--target', type=int, default=2)
-    ap.add_argument('--rounds', type=int, default=54)
+    ap.add_argument('--rounds', type=int, default=60)
     ap.add_argument('--seed', type=int, default=1)
     ap.add_argument('--modes', default=','.join(MODES), help='comma-separated, cycled through round by round')
     a = ap.parse_args()
@@ -206,7 +217,8 @@ def main():
             with open(LAG_FILE, 'w') as f:
                 f.write(f'{lag[0]} {lag[1]}\n')
         marker = 820_000_000 + a.seed * 1000 + r
-        spot, items, blocks, ev = style(rng, mode)
+        spot, items, blocks, ev = style(rng, mode, A, B)
+        rc(f'attribute {pa} minecraft:knockback_resistance base set {0 if mode == "kb" else 1}')
         # a flat stone floor with nothing on it but this round's blocks, and nothing left lying around from the last one
         rc(f'fill {ox - 9} {fuzz.FLOOR_Y} {oz - 9} {ox + 9} {fuzz.FLOOR_Y} {oz + 9} minecraft:stone')
         rc(f'fill {ox - 9} {y} {oz - 9} {ox + 9} {y + 5} {oz + 9} minecraft:air')

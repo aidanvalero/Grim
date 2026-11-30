@@ -17,17 +17,17 @@ on:
     inputs:
       base: {description: 'Grim commit or branch the debug branch goes on', default: '2.0'}
       debug: {description: 'owner/repo:branch with the rt.log lines', default: 'aidanvalero/Grim:debug/tick-truth'}
-      rounds: {description: 'rounds per job (each about 6 s of play)', default: '54'}
+      rounds: {description: 'rounds per job (each about 6 s of play)', default: '60'}
       seed: {description: 'schedule seed', default: '1'}
-      modes: {description: 'styles, cycled round by round', default: 'turn,walk,strafe,sprintjump,place,dig,eat,swap,mix'}
+      modes: {description: 'styles, cycled round by round', default: 'turn,walk,strafe,sprintjump,place,dig,eat,swap,mix,kb'}
 permissions:
   contents: read
 env:
   BASE: ${{ inputs.base || '2.0' }}
   DEBUG: ${{ inputs.debug || 'aidanvalero/Grim:debug/tick-truth' }}
-  ROUNDS: ${{ inputs.rounds || '54' }}
+  ROUNDS: ${{ inputs.rounds || '60' }}
   SEED: ${{ inputs.seed || '1' }}
-  MODES: ${{ inputs.modes || 'turn,walk,strafe,sprintjump,place,dig,eat,swap,mix' }}
+  MODES: ${{ inputs.modes || 'turn,walk,strafe,sprintjump,place,dig,eat,swap,mix,kb' }}
   PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
 jobs:
   jars:
