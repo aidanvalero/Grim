@@ -1,0 +1,98 @@
+# Ghost water from a bucket on a client before 1.19 (11-30).
+# rig/stage/fuzz/water.py has one client turn and right-click a water bucket on the same tick, with real key presses,
+# then swim or walk where its own ray put the water. Its KeyDriver writes whether the client has it in water every tick,
+# the server says in its log whether that block is water, and Grim's debug/ghost-water branch logs where its own copy of
+# the bucket landed (rt.log).
+#   old: the 1.14.4 client through ViaBackwards, with a ping that changes between rounds (HOLD_LAG_FILE)
+#   new: a 26.3 client, which sends the rotation in the use item packet and takes unconfirmed blocks back by itself
+#   gh workflow run rig-water.yml --repo aidanvalero/Grim --ref rig [-f rounds=27] [-f debug=...]
+# Nothing here expects a flag. A push that changes this file or water.py runs it once.
+name: rig-water
+on:
+  push:
+    branches: [rig]
+    paths: ['.github/workflows/rig-water.yml', 'rig/stage/fuzz/water.py']
+  workflow_dispatch:
+    inputs:
+      base: {description: 'Grim commit or branch the debug branch goes on', default: '2.0'}
+      debug: {description: 'owner/repo:branch with the rt.log lines', default: 'aidanvalero/Grim:debug/ghost-water'}
+      rounds: {description: 'rounds per job (each about 4 s of play)', default: '27'}
+      modes: {description: 'styles, cycled round by round', default: 'flick,far,steady'}
+permissions:
+  contents: read
+env:
+  BASE: ${{ inputs.base || '2.0' }}
+  DEBUG: ${{ inputs.debug || 'aidanvalero/Grim:debug/ghost-water' }}
+  ROUNDS: ${{ inputs.rounds || '27' }}
+  MODES: ${{ inputs.modes || 'flick,far,steady' }}
+  PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
+jobs:
+  jars:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: GrimAnticheat/Grim, ref: '2.0', path: grim, fetch-depth: 0, persist-credentials: false}
+      - uses: actions/cache@v4
+        with: {path: gradle-home, key: 'gradle-${{ github.run_id }}', restore-keys: gradle-}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
+      - name: build the debug branch on base
+        run: |
+          set -o pipefail
+          mkdir -p jars gradle-home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
+            -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
+            bash /build_grim.sh /grim /out "$BASE" "$DEBUG" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: {name: jars, path: jars/}
+
+  old:
+    needs: jars
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rig-setup
+      - uses: actions/cache@v4
+        with: {path: mc-cache-old, key: mc-1.14.4-1.21.8-1.18.1-portablemc-5.0.6-v1}
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: rig/stage/grim-jars}
+      - name: 1.14.4 actor with ping, through ViaBackwards
+        run: |
+          # the 1.14.4 client sometimes drops while it is held in the login phase: a fresh server and clients up to three times
+          mkdir -p mc-cache-old
+          for try in 1 2 3; do
+            mkdir -p out/water
+            docker run --rm -e HOLD_LAG_FILE=/tmp/lag-actor.txt -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+              bash /run_old.sh pr.jar water-old - "python3 -I fuzz/water.py old --actor 1 --rounds $ROUNDS --modes $MODES"
+            if grep -q -s "^T .* water=" out/water/old-r*.txt; then break; fi
+            echo "attempt $try: no tick with a water= in the actor's trace" | tee -a "$GITHUB_STEP_SUMMARY"
+            mkdir -p failed && mv out "failed/$try"
+          done
+          mkdir -p out
+          tail -3 out/timing.txt | tee -a "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: water-old, path: 'out/'}
+
+  new:
+    needs: jars
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rig-setup
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: rig/stage/grim-jars}
+      - name: two 26.3 clients
+        run: |
+          mkdir -p out/water
+          docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            bash /run.sh pr.jar water - "" "python3 -I fuzz/water.py new --actor 1 --rounds $ROUNDS --modes $MODES"
+          tail -3 out/timing.txt | tee -a "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: water-new, path: 'out/'}
