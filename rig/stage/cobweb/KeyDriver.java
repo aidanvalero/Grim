@@ -16,6 +16,11 @@
 //     ROCKET_TRACE=<path>: which ticks first, the player or a firework rocket, and the player's velocity as each found it
 //       (with mapLevel and entitiesById in the names file, also the client's entity hash map whenever it changes)
 //                          (see RocketTrace). Read only: two more breakpoints, nothing in the client is set
+//     HIT_TRACE=<path>: where the other player really is on this client every tick, and when this client applied each
+//       position update to a living entity (see HitTrace). With it, "<tick> lclick": one more press of the attack key,
+//       so this tick's handleKeybinds runs the client's own startAttack (crosshair, cooldown and all), and
+//       "<tick> freeze <ms>": the client thread stays stopped this long in this tick, a frame that long; the ticks it
+//       owes then run back to back, as after any lag spike
 //     names.properties: obfuscated names for pre-26.1 clients (see mappings.py); Mojang names otherwise
 import com.sun.jdi.*;
 import com.sun.jdi.connect.AttachingConnector;
@@ -152,6 +157,16 @@ public class KeyDriver {
             playerBp.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
             playerBp.enable();
         }
+        // HIT_TRACE (11-30, Grim's reach box on 1.9-1.21.1 clients, issue 2802): read only, one more breakpoint (lerpTo)
+        String hitFile = System.getenv("HIT_TRACE");
+        java.io.PrintWriter hitOut = hitFile == null ? null : new java.io.PrintWriter(Files.newBufferedWriter(Path.of(hitFile)), true);
+        HitTrace ht = hitOut == null ? null : new HitTrace(vm, mcClass, n);
+        BreakpointRequest lerpBp = null;
+        if (ht != null && ht.lerpTo != null) {
+            lerpBp = vm.eventRequestManager().createBreakpointRequest(ht.lerpTo.location());
+            lerpBp.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+            lerpBp.enable();
+        }
         System.out.println("attached; running " + steps.size() + " steps");
         // Any failure below must still release the client: a breakpoint left behind freezes the game
         try {
@@ -159,6 +174,10 @@ public class KeyDriver {
             EventSet set = vm.eventQueue().remove();
             for (Event e : set) {
                 if (!(e instanceof BreakpointEvent)) continue;
+                if (hitOut != null && ((BreakpointEvent) e).request() == lerpBp) {
+                    hitOut.println("U " + clientTick + " " + System.nanoTime() + ht.lerpLine((BreakpointEvent) e));
+                    continue;
+                }
                 if (((BreakpointEvent) e).request() != bp) {
                     // a player or rocket tick inside the client tick that started at the last Minecraft.tick stop
                     if (rocket != null) rocket.println((((BreakpointEvent) e).request() == playerBp ? "P " : "R ") + (clientTick - 1)
@@ -341,6 +360,19 @@ public class KeyDriver {
                             grab = s.arg().equals("on");
                             if (!grab) mouse.setValue(mouseGrabbed, vm.mirrorOf(false));
                         }
+                        // A real left click: one more press on the attack key, which this tick's handleKeybinds turns
+                        // into the client's own startAttack, exactly as a mouse click would
+                        case "lclick" -> {
+                            ObjectReference key = keys.get("attack");
+                            Field cc = key.referenceType().fieldByName(n.getProperty("clickCount", "clickCount"));
+                            key.setValue(cc, vm.mirrorOf(((IntegerValue) key.getValue(cc)).value() + 1));
+                            if (hitOut != null) hitOut.println("K " + clientTick + " " + System.nanoTime());
+                        }
+                        // A frame this long: the client thread stays stopped here, then runs the ticks it owes back to back
+                        case "freeze" -> {
+                            if (hitOut != null) hitOut.println("Z " + clientTick + " " + System.nanoTime() + " " + s.arg());
+                            Thread.sleep(Long.parseLong(s.arg()));
+                        }
                         case "end" -> done = true;
                         default -> throw new IllegalArgumentException(s.action());
                     }
@@ -357,6 +389,7 @@ public class KeyDriver {
                     String entityMap = rt.mapLine(mc, clientTick);
                     if (entityMap != null) rocket.println(entityMap);
                 }
+                if (hitOut != null) hitOut.println("T " + clientTick + " " + System.nanoTime() + ht.line(mc));
                 clientTick++;
                 if (!holding) t++;
             }
@@ -371,6 +404,7 @@ public class KeyDriver {
                 if (trace != null) trace.close();
                 if (exact != null) exact.close();
                 if (rocket != null) rocket.close();
+                if (hitOut != null) hitOut.close();
             }
             rconQueue.add("\0");
             rconThread.join(2000);
@@ -464,6 +498,101 @@ public class KeyDriver {
     // 26.3 clients fell to 150 ms a tick: every frame ran 10 catch-up ticks with no packets read in between, rockets
     // lived exactly 10 ticks and the player was moved back at the end of each one. So the fields are looked up once
     // here and read several per round trip (getValues): about 10 round trips a tick now
+    // HIT_TRACE: the first player in the client level's player list that isn't this client's own, as this client has it
+    // at the top of a client tick, before the tick picks a target or moves anything: "T <tick> <ns> self=<x,y,z>
+    // tgt=<id> <x,y,z> [lerp=<steps> <x,y,z>] hit=<id under the crosshair or -1>". lerpTo (LivingEntity, names file only)
+    // stops the client each time it applies a position update: "U <tick> <ns> e=<id> to=<x,y,z> steps=<n>"
+    static final class HitTrace {
+        final Field playerField, levelField, hitResultField, idField, posField, xF, yF, zF, lerpSteps, lerpX, lerpY, lerpZ;
+        final Method lerpTo;
+        final Properties n;
+        Field playersField, sizeField, dataField, hitEntityField;
+
+        HitTrace(VirtualMachine vm, ClassType mcClass, Properties n) {
+            this.n = n;
+            playerField = mcClass.fieldByName(n.getProperty("player"));
+            levelField = mcClass.fieldByName(n.getProperty("level", "level"));
+            hitResultField = mcClass.fieldByName(n.getProperty("hitResult", "hitResult"));
+            ReferenceType entity = vm.classesByName(n.getProperty("entity")).get(0);
+            idField = entity.fieldByName(n.getProperty("entityId"));
+            boolean doubles = n.getProperty("posX") != null;
+            posField = doubles ? null : entity.fieldByName(n.getProperty("position"));
+            xF = doubles ? entity.fieldByName(n.getProperty("posX")) : null;
+            yF = doubles ? entity.fieldByName(n.getProperty("posY")) : null;
+            zF = doubles ? entity.fieldByName(n.getProperty("posZ")) : null;
+            ReferenceType living = vm.classesByName(n.getProperty("livingEntity")).get(0);
+            lerpSteps = n.getProperty("lerpSteps") == null ? null : living.fieldByName(n.getProperty("lerpSteps"));
+            lerpX = n.getProperty("lerpX") == null ? null : living.fieldByName(n.getProperty("lerpX"));
+            lerpY = n.getProperty("lerpY") == null ? null : living.fieldByName(n.getProperty("lerpY"));
+            lerpZ = n.getProperty("lerpZ") == null ? null : living.fieldByName(n.getProperty("lerpZ"));
+            List<Method> lt = n.getProperty("lerpTo") == null ? List.of() : living.methodsByName(n.getProperty("lerpTo"), n.getProperty("lerpToSig"));
+            lerpTo = lt.isEmpty() ? null : lt.get(0);
+        }
+
+        String pos(ObjectReference e) {
+            if (xF != null) return String.format(Locale.ROOT, "%.6f,%.6f,%.6f", ((DoubleValue) e.getValue(xF)).value(),
+                    ((DoubleValue) e.getValue(yF)).value(), ((DoubleValue) e.getValue(zF)).value());
+            ObjectReference v = (ObjectReference) e.getValue(posField);
+            ReferenceType vt = v.referenceType();
+            return String.format(Locale.ROOT, "%.6f,%.6f,%.6f", ((DoubleValue) v.getValue(vt.fieldByName(n.getProperty("vx")))).value(),
+                    ((DoubleValue) v.getValue(vt.fieldByName(n.getProperty("vy")))).value(), ((DoubleValue) v.getValue(vt.fieldByName(n.getProperty("vz")))).value());
+        }
+
+        int id(ObjectReference e) {
+            return ((IntegerValue) e.getValue(idField)).value();
+        }
+
+        String line(ObjectReference mc) {
+            try {
+                ObjectReference self = (ObjectReference) mc.getValue(playerField);
+                ObjectReference level = (ObjectReference) mc.getValue(levelField);
+                if (self == null || level == null) return " none";
+                if (playersField == null) playersField = level.referenceType().fieldByName(n.getProperty("levelPlayers", "players"));
+                ObjectReference list = (ObjectReference) level.getValue(playersField);
+                if (sizeField == null) {
+                    sizeField = list.referenceType().fieldByName("size");
+                    dataField = list.referenceType().fieldByName("elementData");
+                }
+                int size = ((IntegerValue) list.getValue(sizeField)).value();
+                List<Value> data = ((ArrayReference) list.getValue(dataField)).getValues(0, size);
+                ObjectReference target = null;
+                for (Value v : data) if (v != null && !v.equals(self)) { target = (ObjectReference) v; break; }
+                StringBuilder sb = new StringBuilder(" self=").append(pos(self));
+                if (target == null) return sb.append(" tgt=none").toString();
+                sb.append(" tgt=").append(id(target)).append(' ').append(pos(target));
+                if (lerpSteps != null) sb.append(String.format(Locale.ROOT, " lerp=%d %.6f,%.6f,%.6f", ((IntegerValue) target.getValue(lerpSteps)).value(),
+                        ((DoubleValue) target.getValue(lerpX)).value(), ((DoubleValue) target.getValue(lerpY)).value(), ((DoubleValue) target.getValue(lerpZ)).value()));
+                int under = -1;
+                try {
+                    ObjectReference hit = (ObjectReference) mc.getValue(hitResultField);
+                    // only an entity hit has an entity; a block hit's fields have the same short names in old clients
+                    if (hit != null && hit.referenceType().name().equals(n.getProperty("entityHitResult", "net.minecraft.world.phys.EntityHitResult"))) {
+                        if (hitEntityField == null) hitEntityField = hit.referenceType().fieldByName(n.getProperty("hitEntity", "entity"));
+                        ObjectReference he = (ObjectReference) hit.getValue(hitEntityField);
+                        if (he != null) under = id(he);
+                    }
+                } catch (Exception ignored) {
+                    under = -2;
+                }
+                return sb.append(" hit=").append(under).toString();
+            } catch (Exception ex) {
+                return " error " + ex;
+            }
+        }
+
+        String lerpLine(BreakpointEvent e) {
+            try {
+                StackFrame f = e.thread().frame(0);
+                ObjectReference self = f.thisObject();
+                List<Value> a = f.getArgumentValues();
+                return String.format(Locale.ROOT, " e=%d to=%.6f,%.6f,%.6f steps=%d", id(self), ((DoubleValue) a.get(0)).value(),
+                        ((DoubleValue) a.get(1)).value(), ((DoubleValue) a.get(2)).value(), ((IntegerValue) a.get(5)).value());
+            } catch (Exception ex) {
+                return " error " + ex;
+            }
+        }
+    }
+
     static final class RocketTrace {
         final Field playerField, dm, yaw, pitch, pos, id;
         final Field[] motion, xyz, vec;

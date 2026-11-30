@@ -1,0 +1,96 @@
+# Legit hits on a moving player, recorded on both sides (11-30, issue 2802: Grim's reach box on 1.9-1.21.1 clients).
+# The server runs Grim with aidanvalero/Grim's debug/reach-timing on top of base, which writes rt.log (every transaction,
+# every tick packet with Grim's own "ticking reliably" verdict, every target update and every attack with the box Grim
+# accepts the target in). rig/stage/fuzz/duel.py has one client stand and left-click at another that walks and sprints
+# towards it and away, and the attacker's KeyDriver writes where the target really was on its screen every tick.
+#   old: the attacker is the 1.14.4 client (no tick end packet), the target the 1.21.8 one, both through ViaBackwards
+#   new: two 26.3 clients (the attacker sends tick end packets), the comparison
+#   gh workflow run rig-duel.yml --repo aidanvalero/Grim --ref rig [-f rounds=30] [-f seed=1] [-f debug=...]
+# rig/duel_report.py lines the two up. Nothing here expects a flag. A push that changes this file or duel.py runs it once.
+name: rig-duel
+on:
+  push:
+    branches: [rig]
+    paths: ['.github/workflows/rig-duel.yml', 'rig/stage/fuzz/duel.py']
+  workflow_dispatch:
+    inputs:
+      base: {description: 'Grim commit or branch the debug branch goes on', default: '2.0'}
+      debug: {description: 'owner/repo:branch with the rt.log lines', default: 'aidanvalero/Grim:debug/reach-timing'}
+      rounds: {description: 'rounds per job (each about 6 s of clicking)', default: '30'}
+      seed: {description: 'schedule seed', default: '1'}
+permissions:
+  contents: read
+env:
+  BASE: ${{ inputs.base || '2.0' }}
+  DEBUG: ${{ inputs.debug || 'aidanvalero/Grim:debug/reach-timing' }}
+  ROUNDS: ${{ inputs.rounds || '30' }}
+  SEED: ${{ inputs.seed || '1' }}
+  PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
+jobs:
+  jars:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: GrimAnticheat/Grim, ref: '2.0', path: grim, fetch-depth: 0, persist-credentials: false}
+      - uses: actions/cache@v4
+        with: {path: gradle-home, key: 'gradle-${{ github.run_id }}', restore-keys: gradle-}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
+      - name: build the debug branch on base
+        run: |
+          set -o pipefail
+          mkdir -p jars gradle-home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
+            -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
+            bash /build_grim.sh /grim /out "$BASE" "$DEBUG" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: {name: jars, path: jars/}
+
+  old:
+    needs: jars
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rig-setup
+      - uses: actions/cache@v4
+        with: {path: mc-cache-old, key: mc-1.14.4-1.21.8-1.18.1-portablemc-5.0.6-v1}
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: rig/stage/grim-jars}
+      - name: 1.14.4 attacker, 1.21.8 target, through ViaBackwards
+        run: |
+          # the 1.14.4 client sometimes drops while it is held in the login phase: a fresh server and clients up to three times
+          mkdir -p mc-cache-old
+          for try in 1 2 3; do
+            mkdir -p out/duel
+            docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+              bash /run_old.sh pr.jar duel-old - "python3 -I fuzz/duel.py old --attacker 1 --target 2 --rounds $ROUNDS --seed $SEED"
+            if grep -q -s "^T .* tgt=[0-9]" out/duel/old-r*.txt; then break; fi
+            echo "attempt $try: no tick with a target in the attacker's trace" | tee -a "$GITHUB_STEP_SUMMARY"
+            mkdir -p failed && mv out "failed/$try"
+          done
+          mkdir -p out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: duel-old, path: 'out/'}
+
+  new:
+    needs: jars
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rig-setup
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: rig/stage/grim-jars}
+      - name: two 26.3 clients
+        run: |
+          mkdir -p out/duel
+          docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            bash /run.sh pr.jar duel - "" "python3 -I fuzz/duel.py new --attacker 1 --target 2 --rounds $ROUNDS --seed $SEED"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: duel-new, path: 'out/'}
