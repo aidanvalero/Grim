@@ -19,7 +19,7 @@
 #   swap        switches hotbar slots, swaps hands, taps use and clicks while walking
 #   mix         all of the above keys at random
 #   kb          taps back and forward and clicks while it takes a hit with knockback every second or so
-#   tapkb       walks at the other client, then steps back and switches hotbar slot on the same tick, and takes a hit
+#   tapkb       walks at the other client, then steps back with a left and a right click on the same tick, and takes a hit
 #               around that tick (the step back moves under 0.03, so that tick sends no tick packet; when the knockback
 #               lands on the very next tick Grim explains the move as knockback alone). Not in the default list
 # Half the rounds also get one or two frames of 70-200 ms where the actor's client stops and then runs the ticks it owes.
@@ -155,15 +155,14 @@ def style(rng, mode, a=1, b=2):
             ev.append((t, f'rcon damage AidanFuzz{a} 1 minecraft:player_attack by AidanFuzz{b}'))
             t += rng.randint(14, 24)
     elif mode == 'tapkb':
-        spot = (0.5, -3.5, 0, 0)
-        items += ['hotbar.1 with minecraft:fishing_rod']
-        t, slot = START, 1
+        spot = (0.5, -1.5, 0, 0)
+        t = START
         while t + 26 < END:
             walk = rng.randint(8, 10)
             r = t + walk                                  # the tick it steps back on
-            ev += [(t, 'down forward'), (r, 'up forward'), (r, 'down back'), (r, f'press hotbar {slot}'), (r + 1, 'up back'),
+            # a slot switch would not do here: the client only sends it at the start of the next tick
+            ev += [(t, 'down forward'), (r, 'up forward'), (r, 'down back'), (r, 'lclick'), (r, 'down use'), (r + 1, 'up use'), (r + 1, 'up back'),
                    (r + rng.randint(-3, 1), f'rcon damage AidanFuzz{a} 1 minecraft:player_attack by AidanFuzz{b}')]
-            slot = 1 - slot
             t = r + rng.randint(14, 18)
         return spot, items, blocks, ev                    # no frame stalls here
     if rng.random() < 0.5:
