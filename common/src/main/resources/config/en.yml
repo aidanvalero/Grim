@@ -186,7 +186,7 @@ Reach:
     # Enabling this will catch more cheaters.
     # Leaving this disabled will still catch cheaters and will not cause false positives
     # Unless you are a 1.8 PvP focused server, this additional packet is not recommended
-    enable-post-packet: false
+    enable-post-packet: true
 
 exploit:
     # You can gain high speeds when sprint jumping with an elytra, this prevents the exploit when set to false
