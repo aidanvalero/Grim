@@ -214,6 +214,9 @@ public class GrimPlayer implements GrimUser {
     public boolean couldSkipTick;
     // This determines if the
     public boolean skippedTickInActualMovement;
+    // debug: a candidate that needs no hidden tick fits this movement within 0.001 / the picked one is a 0.03 one
+    public boolean dbgNormalFit;
+    public boolean dbgBestPointThree;
     // You cannot initialize everything here for some reason
     public final @NotNull LastInstanceManager lastInstanceManager;
     public final @NotNull CompensatedFireworks fireworks;
