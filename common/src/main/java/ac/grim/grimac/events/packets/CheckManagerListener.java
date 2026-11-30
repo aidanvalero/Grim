@@ -352,6 +352,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
             if (!placed) {
                 blockPlace.set(StateTypes.AIR);
             }
+            if (ac.grim.grimac.utils.debug.RtLog.on(player))
+                ac.grim.grimac.utils.debug.RtLog.log("W " + System.nanoTime() + " " + player.getName() + " scoop at=" + data.position().getX() + "," + data.position().getY() + "," + data.position().getZ()
+                        + " yaw=" + player.yaw + " pitch=" + player.pitch);
 
             if (player.gamemode != GameMode.CREATIVE) {
                 player.inventory.markSlotAsResyncing(blockPlace);
@@ -408,6 +411,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
                 pos = pos.add(0, 1, 0);
 
                 blockPlace.set(pos, StateTypes.LILY_PAD.createBlockState(CompensatedWorld.blockVersion));
+                if (ac.grim.grimac.utils.debug.RtLog.on(player))
+                    ac.grim.grimac.utils.debug.RtLog.log("W " + System.nanoTime() + " " + player.getName() + " lily_pad at=" + pos.getX() + "," + pos.getY() + "," + pos.getZ()
+                            + " yaw=" + player.yaw + " pitch=" + player.pitch);
 
                 if (player.gamemode != GameMode.CREATIVE) {
                     player.inventory.markSlotAsResyncing(blockPlace);
