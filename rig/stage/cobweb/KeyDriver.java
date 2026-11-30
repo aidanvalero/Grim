@@ -21,6 +21,11 @@
 //       so this tick's handleKeybinds runs the client's own startAttack (crosshair, cooldown and all), and
 //       "<tick> freeze <ms>": the client thread stays stopped this long in this tick, a frame that long; the ticks it
 //       owes then run back to back, as after any lag spike
+//       With yRotLast, xRotLast and lastOnGround known (Mojang names, or the names file), each T line ends with
+//       sent=<P|R|PR|G|->: the tick packet the PREVIOUS client tick sent (position, rotation, both, on-ground only, none),
+//       read off LocalPlayer.sendPosition's own bookkeeping
+//     "<tick> press swap|drop|hotbar <0-8>": one press of a key that acts on the press (swap hands, drop, a hotbar slot),
+//       which this tick's handleKeybinds picks up like the real key
 //     names.properties: obfuscated names for pre-26.1 clients (see mappings.py); Mojang names otherwise
 import com.sun.jdi.*;
 import com.sun.jdi.connect.AttachingConnector;
@@ -369,6 +374,21 @@ public class KeyDriver {
                             if (hitOut != null) hitOut.println("K " + clientTick + " " + System.nanoTime());
                         }
                         // A frame this long: the client thread stays stopped here, then runs the ticks it owes back to back
+                        case "press" -> {
+                            String[] k = s.arg().split(" ");
+                            String field = switch (k[0]) {
+                                case "swap" -> "keySwapHands";
+                                case "drop" -> "keyDrop";
+                                case "hotbar" -> "keyHotbarSlots";
+                                default -> throw new IllegalArgumentException("press " + s.arg());
+                            };
+                            Field f = optionsType.fieldByName(n.getProperty(field, field));
+                            if (f == null) throw new IllegalArgumentException("no " + field + " in this names file");
+                            Value v = options.getValue(f);
+                            ObjectReference key = v instanceof ArrayReference arr ? (ObjectReference) arr.getValue(Integer.parseInt(k[1])) : (ObjectReference) v;
+                            Field cc = key.referenceType().fieldByName(n.getProperty("clickCount", "clickCount"));
+                            key.setValue(cc, vm.mirrorOf(((IntegerValue) key.getValue(cc)).value() + 1));
+                        }
                         case "freeze" -> {
                             if (hitOut != null) hitOut.println("Z " + clientTick + " " + System.nanoTime() + " " + s.arg());
                             Thread.sleep(Long.parseLong(s.arg()));
@@ -507,6 +527,10 @@ public class KeyDriver {
         final Method lerpTo;
         final Properties n;
         Field playersField, sizeField, dataField, hitEntityField;
+        // LocalPlayer.sendPosition's bookkeeping, to tell which tick packet each client tick sent
+        final Field yRotLast, xRotLast, lastOnGround, positionReminder;
+        float seenYRot, seenXRot;
+        boolean seenGround, seenAny;
 
         HitTrace(VirtualMachine vm, ClassType mcClass, Properties n) {
             this.n = n;
@@ -527,6 +551,28 @@ public class KeyDriver {
             lerpZ = n.getProperty("lerpZ") == null ? null : living.fieldByName(n.getProperty("lerpZ"));
             List<Method> lt = n.getProperty("lerpTo") == null ? List.of() : living.methodsByName(n.getProperty("lerpTo"), n.getProperty("lerpToSig"));
             lerpTo = lt.isEmpty() ? null : lt.get(0);
+            ReferenceType lp = vm.classesByName(n.getProperty("localPlayer")).get(0);
+            yRotLast = lp.fieldByName(n.getProperty("yRotLast", "yRotLast"));
+            xRotLast = lp.fieldByName(n.getProperty("xRotLast", "xRotLast"));
+            lastOnGround = lp.fieldByName(n.getProperty("lastOnGround", "lastOnGround"));
+            positionReminder = lp.fieldByName(n.getProperty("positionReminder"));
+        }
+
+        // What the previous client tick's sendPosition sent: it zeroes positionReminder when it sends a position, copies
+        // the rotation into yRotLast/xRotLast when it sends one, and sends on-ground alone only when neither went out
+        String sent(ObjectReference self) {
+            if (yRotLast == null || xRotLast == null || lastOnGround == null || positionReminder == null) return "";
+            try {
+                float yr = ((FloatValue) self.getValue(yRotLast)).value(), xr = ((FloatValue) self.getValue(xRotLast)).value();
+                boolean g = ((BooleanValue) self.getValue(lastOnGround)).value();
+                boolean pos = ((IntegerValue) self.getValue(positionReminder)).value() == 0;
+                boolean rot = yr != seenYRot || xr != seenXRot;
+                String what = !seenAny ? "?" : pos && rot ? "PR" : pos ? "P" : rot ? "R" : g != seenGround ? "G" : "-";
+                seenYRot = yr; seenXRot = xr; seenGround = g; seenAny = true;
+                return " sent=" + what;
+            } catch (Exception ex) {
+                return " sent=error";
+            }
         }
 
         String pos(ObjectReference e) {
@@ -558,7 +604,7 @@ public class KeyDriver {
                 ObjectReference target = null;
                 for (Value v : data) if (v != null && !v.equals(self)) { target = (ObjectReference) v; break; }
                 StringBuilder sb = new StringBuilder(" self=").append(pos(self));
-                if (target == null) return sb.append(" tgt=none").toString();
+                if (target == null) return sb.append(" tgt=none").append(sent(self)).toString();
                 sb.append(" tgt=").append(id(target)).append(' ').append(pos(target));
                 if (lerpSteps != null) sb.append(String.format(Locale.ROOT, " lerp=%d %.6f,%.6f,%.6f", ((IntegerValue) target.getValue(lerpSteps)).value(),
                         ((DoubleValue) target.getValue(lerpX)).value(), ((DoubleValue) target.getValue(lerpY)).value(), ((DoubleValue) target.getValue(lerpZ)).value()));
@@ -574,7 +620,7 @@ public class KeyDriver {
                 } catch (Exception ignored) {
                     under = -2;
                 }
-                return sb.append(" hit=").append(under).toString();
+                return sb.append(" hit=").append(under).append(sent(self)).toString();
             } catch (Exception ex) {
                 return " error " + ex;
             }

@@ -6,7 +6,10 @@
 # read timeout from firing), and once the client's log shows the mob effect atlas, the last atlas a reload builds and
 # after the block models, it waits 3 s more and hands the connection to the real server.
 #   python3 -I hold_join.py <listen port> <server port> <client latest.log> [max hold seconds]
-import re, socket, sys, threading, time
+# HOLD_LAG_FILE=<path> (11-30): ping for this client. The file holds "<min ms> <max ms>", the one-way delay every chunk
+# gets in each direction, picked evenly in that range (so the round trip is twice that). It is read again a few times a
+# second, so a routine can change the ping between rounds. Chunks never overtake each other. No file, or 0 0: no delay
+import os, queue, random, re, socket, sys, threading, time
 
 LISTEN, SERVER, LOG = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
 MAX_HOLD = float(sys.argv[4]) if len(sys.argv) > 4 else 240
@@ -50,6 +53,58 @@ def loaded():
         return bool(READY.search(open(LOG, encoding='utf-8', errors='replace').read()))
     except OSError:
         return False
+
+
+LAG_FILE = os.environ.get('HOLD_LAG_FILE')
+lag_range, lag_read = (0.0, 0.0), 0.0
+
+
+def lag():
+    global lag_range, lag_read
+    now = time.monotonic()
+    if now - lag_read > 0.2:
+        lag_read = now
+        try:
+            lo, hi = (float(v) for v in open(LAG_FILE).read().split()[:2])
+            lag_range = (lo, hi)
+        except (OSError, ValueError):
+            lag_range = (0.0, 0.0)
+    return random.uniform(*lag_range) / 1000
+
+
+def lagged_pipe(src, dst):
+    chunks = queue.Queue()
+
+    def read():
+        due = 0.0
+        try:
+            while True:
+                b = src.recv(65536)
+                if not b:
+                    break
+                due = max(time.monotonic() + lag(), due)       # in order, whatever the delay does
+                chunks.put((due, b))
+        except OSError:
+            pass
+        chunks.put(None)
+
+    threading.Thread(target=read, daemon=True).start()
+    try:
+        while True:
+            item = chunks.get()
+            if item is None:
+                break
+            wait = item[0] - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            dst.sendall(item[1])
+    except OSError:
+        pass
+    for s in (src, dst):
+        try:
+            s.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
 
 
 def pipe(src, dst):
@@ -105,5 +160,11 @@ server = socket.create_connection(('127.0.0.1', SERVER))
 server.sendall(first)
 client.settimeout(None)
 print(f'released after {time.time() - t0:.1f}s ({why}), {requests} plugin requests', flush=True)
-threading.Thread(target=pipe, args=(client, server), daemon=True).start()
-pipe(server, client)
+relay = pipe
+if LAG_FILE:
+    for s in (client, server):
+        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    relay = lagged_pipe
+    print(f'ping from {LAG_FILE}', flush=True)
+threading.Thread(target=relay, args=(client, server), daemon=True).start()
+relay(server, client)
