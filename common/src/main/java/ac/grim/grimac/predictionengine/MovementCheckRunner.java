@@ -614,6 +614,14 @@ public class MovementCheckRunner extends GrimProcessor {
             player.uncertaintyHandler.lastPointThree.reset();
         }
 
+        // A tick hidden right before knockback lands is folded into the knockback's move: getOffsetHorizontal gives a
+        // knockback candidate the movement threshold of room for exactly that (newVectorPointThree), so the knockback
+        // candidate wins and nothing marks that a tick may have been skipped
+        if (wasChecked && player.couldSkipTick && player.predictedVelocity.isKnockback() && !player.predictedVelocity.isSetbackKb(player)) {
+            ac.grim.grimac.utils.debug.RtLog.reset(player, "kbhidden");
+            player.uncertaintyHandler.lastPointThree.reset();
+        }
+
         // what every check behind isTickingReliablyFor sees this tick: V ns player reliable ground checked offset
         if (ac.grim.grimac.utils.debug.RtLog.on(player))
             ac.grim.grimac.utils.debug.RtLog.log("V " + System.nanoTime() + " " + player.getName() + " " + player.isTickingReliablyFor(3)
