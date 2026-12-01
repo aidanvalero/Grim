@@ -612,7 +612,7 @@ public class MovementCheckRunner extends GrimProcessor {
         // Let's hope this doesn't desync :)
         if (player.getSetbackTeleportUtil().blockOffsets) offset = 0;
 
-        if (ac.grim.grimac.utils.debug.GlideLog.on(player) && (!player.onGround || dbgGlide || dbgWasGlide))
+        if (ac.grim.grimac.utils.debug.GlideLog.on(player))
             ac.grim.grimac.utils.debug.GlideLog.tick(player, dbgStart, dbgGlide, dbgWasGlide, offset, wasChecked);
 
         // A tick hidden right before knockback lands is folded into the knockback's move. getOffsetHorizontal gives a

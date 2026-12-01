@@ -49,7 +49,9 @@ public final class GlideLog {
                 + " pos=" + String.format(Locale.ROOT, "%.6f,%.6f,%.6f", player.x, player.y, player.z)
                 + " rot=" + player.yaw + "," + player.pitch + " lastrot=" + player.lastYaw + "," + player.lastPitch
                 + " pose=" + player.pose + " ctrlY=" + (player.pointThreeEstimator.controlsVerticalMovement() ? 1 : 0)
-                + " ground=" + (player.onGround ? 1 : 0) + " checked=" + (checked ? 1 : 0));
+                + " ground=" + (player.onGround ? 1 : 0) + " lastground=" + (player.lastOnGround ? 1 : 0)
+                + " from=" + String.format(Locale.ROOT, "%.6f,%.6f,%.6f", player.lastX, player.lastY, player.lastZ)
+                + " ver=" + player.getClientVersion() + " checked=" + (checked ? 1 : 0));
     }
 
     public static void event(GrimPlayer player, String what) {
