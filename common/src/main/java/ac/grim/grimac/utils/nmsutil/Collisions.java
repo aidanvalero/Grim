@@ -134,6 +134,8 @@ public final class Collisions {
                 ac.grim.grimac.utils.debug.GlideLog.once(player, "first tick after a teleport, " + (stepsFromABlock(player, clientVelY) ? "may step" : "no step") + ": lastground=" + player.lastOnGround + " velY=" + clientVelY);
             if (stepUpHeight > 0.0F && movingIntoGround && (collisionResult.getX() != desiredX || collisionResult.getZ() != desiredZ)
                     && (!disallowStepping || stepsFromABlock(player, clientVelY))) {
+                final boolean wasStepMovement = player.uncertaintyHandler.isStepMovement;
+                final Vector3dm withoutStep = collisionResult;
                 player.uncertaintyHandler.isStepMovement = true;
                 // 1.21 significantly refactored this
                 if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21)) {
@@ -173,6 +175,9 @@ public final class Collisions {
                         collisionResult = regularStepUp.add(collideBoundingBoxLegacy(new Vector3dm(0, -regularStepUp.getY() + (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14) ? desiredY : 0), 0), player.boundingBox.copy().offset(regularStepUp.getX(), regularStepUp.getY(), regularStepUp.getZ()), desiredMovementCollisionBoxes, order));
                     }
                 }
+
+                // On that tick only a step that was taken counts as one, so the rest of the tick stays as it was
+                if (disallowStepping && collisionResult == withoutStep) player.uncertaintyHandler.isStepMovement = wasStepMovement;
             }
 
             double resultAccuracy = collisionResult.distanceSquared(bestTheoreticalCollisionResult);
