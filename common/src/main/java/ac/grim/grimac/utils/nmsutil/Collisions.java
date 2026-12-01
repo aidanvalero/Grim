@@ -130,6 +130,8 @@ public final class Collisions {
             final boolean disallowStepping = player.getSetbackTeleportUtil().getRequiredSetBack() != null && player.getSetbackTeleportUtil().getRequiredSetBack().getTicksComplete() == 1;
             // That is a setback into the air. A player the teleport left standing on a block steps like anyone standing there, and
             // refusing it flags the first tick after any teleport that ends against a step, then again after each setback
+            if (disallowStepping && stepUpHeight > 0.0F && movingIntoGround && (collisionResult.getX() != desiredX || collisionResult.getZ() != desiredZ))
+                ac.grim.grimac.utils.debug.GlideLog.once(player, "first tick after a teleport, " + (stepsFromABlock(player, clientVelY) ? "may step" : "no step") + ": lastground=" + player.lastOnGround + " velY=" + clientVelY);
             if (stepUpHeight > 0.0F && movingIntoGround && (collisionResult.getX() != desiredX || collisionResult.getZ() != desiredZ)
                     && (!disallowStepping || stepsFromABlock(player, clientVelY))) {
                 player.uncertaintyHandler.isStepMovement = true;
