@@ -128,10 +128,11 @@ public final class Collisions {
 
             // At high ping, if you get setback, then you can reach the ground in time. When you are teleported back up by the setback, the game allows you to step up legitimately. By disallowing stepping we prevent a step exploit.
             final boolean disallowStepping = player.getSetbackTeleportUtil().getRequiredSetBack() != null && player.getSetbackTeleportUtil().getRequiredSetBack().getTicksComplete() == 1;
-            // That is a setback into the air. A player the teleport left standing on a block steps like anyone standing there, and
-            // refusing it flags the first tick after any teleport that ends against a step, then again after each setback
+            // That is our setback. Every teleport the server sends is filed as the required setback too, and a player one of
+            // those left standing on a block steps like anyone standing there. Refusing it flags the first tick after a /tp
+            // that ends against a step
             if (stepUpHeight > 0.0F && movingIntoGround && (collisionResult.getX() != desiredX || collisionResult.getZ() != desiredZ)
-                    && (!disallowStepping || stepsFromABlock(player, clientVelY))) {
+                    && (!disallowStepping || player.getSetbackTeleportUtil().getRequiredSetBack().isPlugin() && stepsFromABlock(player, clientVelY))) {
                 final boolean wasStepMovement = player.uncertaintyHandler.isStepMovement;
                 final Vector3dm withoutStep = collisionResult;
                 player.uncertaintyHandler.isStepMovement = true;
