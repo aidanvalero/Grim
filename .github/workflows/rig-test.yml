@@ -1,11 +1,16 @@
 # Grim's own unit tests for a branch, on a GitHub runner (12-01). The fork's CI job asks for upstream's own runner when it
 # is not a pull request, the rig's jar build runs no tests, and the PC is not for this.
-#   gh workflow run rig-test.yml --repo aidanvalero/Grim --ref rig -f ref=fix/some-branch [-f repo=GrimAnticheat/Grim] [-f task=:common:test]
+#   gh workflow run rig-test.yml --repo aidanvalero/Grim --ref rig -f repo=aidanvalero/Grim -f ref=fix/some-branch [-f task=:common:test]
+# The push that adds or changes this file runs it once on upstream 2.0 (that is also what makes GitHub list a workflow
+# that is not on the default branch).
 name: rig-test
 on:
+  push:
+    branches: [rig]
+    paths: ['.github/workflows/rig-test.yml']
   workflow_dispatch:
     inputs:
-      repo: {description: 'owner/repo to test', default: 'aidanvalero/Grim'}
+      repo: {description: 'owner/repo to test', default: 'GrimAnticheat/Grim'}
       ref: {description: 'branch, tag or commit', default: '2.0'}
       task: {description: 'gradle task', default: ':common:test'}
 permissions:
@@ -16,12 +21,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with: {repository: '${{ inputs.repo }}', ref: '${{ inputs.ref }}', fetch-depth: 0, persist-credentials: false}
+        with: {repository: "${{ inputs.repo || 'GrimAnticheat/Grim' }}", ref: "${{ inputs.ref || '2.0' }}", fetch-depth: 0, persist-credentials: false}
       - uses: actions/setup-java@v5
         with: {distribution: temurin, java-version: '25'}
       - name: run the task
         env:
-          TASK: ${{ inputs.task }}
+          TASK: ${{ inputs.task || ':common:test' }}
         run: |
           git log -1 --format='%H %s'
           ./gradlew "$TASK" --no-daemon --console=plain
