@@ -99,6 +99,13 @@ FLIGHTS = {
     # same slabs with no teleport
     'step': (0.0, 0.0, 1, 60, [(4, 'down', 'forward'), (14, 'rcon', 'tp @P @SLAB 0 0'), (50, 'up', 'forward')]),
     'stepctl': (0.0, 0.0, 1, 60, [(4, 'down', 'forward'), (50, 'up', 'forward')]),
+    # no elytra, a plain fall from ALT with an effect given and cleared on the way down (12-01). Grim switches an
+    # effect on when the ping in front of the effect packet is answered, the same order it uses for gliding, so a
+    # client before 1.17 behind Via may tick once more the old way. No keys: gravity is the only thing moving it
+    'efall': (0.0, 0.0, 1, 80, [(10, 'rcon', 'effect give @P minecraft:slow_falling 30 0 true'),
+                                (40, 'rcon', 'effect clear @P minecraft:slow_falling')]),
+    'elev': (0.0, 0.0, 1, 80, [(10, 'rcon', 'effect give @P minecraft:levitation 30 1 true'),
+                               (40, 'rcon', 'effect clear @P minecraft:levitation')]),
     # the same teleport, but it catches the player in the middle of a jump: the client was not on the ground before
     # it and a teleport leaves it with no vertical speed, so on the first tick it does NOT step (blocked 0.005 on),
     # and steps on the second once it has fallen onto the floor. A change to the rule above must keep this one right
@@ -151,6 +158,8 @@ def fly(rc, tail, client, version, name, rep):
         before += [f'fill {slabs(client)} minecraft:stone_slab', f'item replace entity {p} armor.chest with minecraft:air']
     if name == 'stepwall':
         before += [f'fill {slabs(client)} minecraft:stone', f'fill {slabs(client, 1)} minecraft:stone']
+    if name in ('efall', 'elev'):
+        before.append(f'item replace entity {p} armor.chest with minecraft:air')
     if name in ('slowfall', 'slowblast'):
         before.append(f'effect give {p} minecraft:slow_falling 600 0 true')
     for cmd in before:
