@@ -19,6 +19,9 @@ rm -rf /rig && cp -r /stage/rig /rig
 mkdir -p /rig/jdk25/jdk-25.0.4.1+1/bin && ln -sf /opt/jdk/bin/java /rig/jdk25/jdk-25.0.4.1+1/bin/java.exe
 cp /rig/grim-jars/$JAR /rig/via/*.jar /rig/repro263/plugins/
 case " ${VERSIONS[*]} " in *" 1.8"*) cp /rig/via-rewind/*.jar /rig/repro263/plugins/; export NO_OFFHAND=1;; esac
+# LEGACY_SUPPORT=1 (12-01) adds ViaRewind Legacy Support 1.5.5-SNAPSHOT (its CI build of 5e1cf69e, the first with 26.1+):
+# it makes the server's lily pad, ladder and carpet boxes the ones a 1.8 client has. Off unless asked for
+if [ "${LEGACY_SUPPORT:-0}" = 1 ]; then cp /rig/via-legacy/*.jar /rig/repro263/plugins/; fi
 sed -i 's/^use-native-transport=.*/use-native-transport=false/' /rig/repro263/server.properties
 sed -i 's/^useNativeTransport:.*/useNativeTransport:false/' /rig/options.txt
 export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null

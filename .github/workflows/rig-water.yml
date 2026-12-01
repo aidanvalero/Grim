@@ -19,6 +19,7 @@ on:
       rounds: {description: 'rounds per job (each about 4 s of play)', default: '27'}
       modes: {description: 'styles, cycled round by round', default: 'flick,far,steady'}
       old: {description: 'clients of the old job, the actor first (1.8.9 1.21.8 for a 1.8 actor, no ping)', default: '1.14.4 1.21.8'}
+      legacy: {description: '1 puts ViaRewind Legacy Support on the old job server', default: '0'}
 permissions:
   contents: read
 env:
@@ -27,6 +28,7 @@ env:
   ROUNDS: ${{ inputs.rounds || '27' }}
   MODES: ${{ inputs.modes || 'flick,far,steady' }}
   OLD: ${{ inputs.old || '1.14.4 1.21.8' }}
+  LEGACY: ${{ inputs.legacy || '0' }}
   PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
 jobs:
   jars:
@@ -68,7 +70,7 @@ jobs:
           mkdir -p mc-cache-old
           for try in 1 2 3; do
             mkdir -p out/water
-            docker run --rm -e HOLD_LAG_FILE=/tmp/lag-actor.txt -e OLD_VERSIONS="$OLD" -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            docker run --rm -e HOLD_LAG_FILE=/tmp/lag-actor.txt -e OLD_VERSIONS="$OLD" -e LEGACY_SUPPORT="$LEGACY" -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
               bash /run_old.sh pr.jar water-old - "python3 -I fuzz/water.py old --actor 1 --rounds $ROUNDS --modes $MODES"
             if grep -q -s "^T .* water=" out/water/old-r*.txt; then break; fi
             echo "attempt $try: no tick with a water= in the actor's trace" | tee -a "$GITHUB_STEP_SUMMARY"
