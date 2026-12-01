@@ -216,5 +216,16 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
                 event.getTasksAfterSend().add(player::sendTransaction);
             }
         }
+
+        // ViaBackwards turns our ping into an inventory acknowledgement for a client before 1.17 and flushes it at
+        // once, while this packet waits for the server's own flush (the end of the tick since 1.20.5). The client can
+        // then answer the ping a tick before it has the packet. Send the packet out right behind the ping
+        if (hasSendTransaction && player.getClientVersion().isOlderThan(ClientVersion.V_1_17)
+                && com.github.retrooper.packetevents.PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(com.github.retrooper.packetevents.manager.server.ServerVersion.V_1_17)) {
+            event.getTasksAfterSend().add(() -> {
+                ac.grim.grimac.utils.debug.GlideLog.event(player, "flushed behind the self metadata");
+                player.user.flushPackets();
+            });
+        }
     }
 }
