@@ -124,6 +124,7 @@ public class PredictionEngine {
         double moveH = player.actualMovement.getX() * player.actualMovement.getX() + player.actualMovement.getZ() * player.actualMovement.getZ();
         double velH = originalClientVel.getX() * originalClientVel.getX() + originalClientVel.getZ() * originalClientVel.getZ();
         player.exactPlainFit = player.dbgStrict < 1e-5 * 1e-5 && moveH >= 0.003 * 0.003 && velH >= 0.003 * 0.003;
+        player.exactPlainFit = false; // control build: same logging, rule off
 
         float stepUpHeight = player.getMaxUpStep();
         for (VectorData clientVelAfterInput : possibleVelocities) {
