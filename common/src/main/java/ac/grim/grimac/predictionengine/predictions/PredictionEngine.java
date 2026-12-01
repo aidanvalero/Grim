@@ -99,6 +99,7 @@ public class PredictionEngine {
 
         // debug: would a plain candidate, one that needs no hidden tick, fit this movement too
         player.dbgNormalFit = false;
+        player.dbgStrict = Double.MAX_VALUE;
         if (ac.grim.grimac.utils.debug.RtLog.on(player)) {
             for (VectorData plain : possibleVelocities) {
                 if (plain.isZeroPointZeroThree() || plain.isKnockback() || plain.isExplosion()) continue;
@@ -107,8 +108,10 @@ public class PredictionEngine {
                 Triple<Vector3dm, Vector3dm, Vector3dm> out = doSeekingWallCollisions(player, push, originalClientVel, plain);
                 if (clampMovementToHardBorder(player, out.second()).distanceSquared(player.actualMovement) < 0.001 * 0.001) {
                     player.dbgNormalFit = true;
-                    break;
                 }
+                player.boundingBox = originalBB;
+                Triple<Vector3dm, Vector3dm, Vector3dm> exact = doSeekingWallCollisions(player, plain.vector.clone(), originalClientVel, plain);
+                player.dbgStrict = Math.min(player.dbgStrict, clampMovementToHardBorder(player, exact.second()).distanceSquared(player.actualMovement));
             }
             player.boundingBox = originalBB;
         }
