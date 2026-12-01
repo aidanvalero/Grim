@@ -131,9 +131,9 @@ public final class Collisions {
             // That is a setback into the air. A player the teleport left standing on a block steps like anyone standing there, and
             // refusing it flags the first tick after any teleport that ends against a step, then again after each setback
             if (disallowStepping && stepUpHeight > 0.0F && movingIntoGround && (collisionResult.getX() != desiredX || collisionResult.getZ() != desiredZ))
-                ac.grim.grimac.utils.debug.GlideLog.once(player, "first tick after a teleport, " + (stepsFromABlock(player, clientVelY) ? "may step" : "no step") + ": lastground=" + player.lastOnGround + " velY=" + clientVelY);
+                ac.grim.grimac.utils.debug.GlideLog.once(player, "first tick after a teleport, " + (player.getSetbackTeleportUtil().getRequiredSetBack().isPlugin() && stepsFromABlock(player, clientVelY) ? "may step" : "no step") + ": ours=" + !player.getSetbackTeleportUtil().getRequiredSetBack().isPlugin() + " lastground=" + player.lastOnGround + " velY=" + clientVelY);
             if (stepUpHeight > 0.0F && movingIntoGround && (collisionResult.getX() != desiredX || collisionResult.getZ() != desiredZ)
-                    && (!disallowStepping || stepsFromABlock(player, clientVelY))) {
+                    && (!disallowStepping || player.getSetbackTeleportUtil().getRequiredSetBack().isPlugin() && stepsFromABlock(player, clientVelY))) {
                 final boolean wasStepMovement = player.uncertaintyHandler.isStepMovement;
                 final Vector3dm withoutStep = collisionResult;
                 player.uncertaintyHandler.isStepMovement = true;
