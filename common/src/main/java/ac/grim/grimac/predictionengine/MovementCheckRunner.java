@@ -126,6 +126,7 @@ public class MovementCheckRunner extends GrimProcessor {
         }
 
         player.uncertaintyHandler.lastTeleportTicks.reset();
+        ac.grim.grimac.utils.debug.GlideLog.event(player, "teleport " + player.x + "," + player.y + "," + player.z + " setback=" + (update.getSetback() != null));
 
         // Teleports OVERRIDE explosions and knockback
         player.checkManager.getExplosionHandler().forceExempt();
@@ -484,6 +485,9 @@ public class MovementCheckRunner extends GrimProcessor {
         }
 
         player.startTickClientVel = player.clientVelocity;
+        final Vector3dm dbgStart = player.clientVelocity.clone();
+        final boolean dbgGlide = player.isGliding;
+        final boolean dbgWasGlide = player.wasGliding;
 
         boolean wasChecked = false;
 
@@ -607,6 +611,9 @@ public class MovementCheckRunner extends GrimProcessor {
 
         // Let's hope this doesn't desync :)
         if (player.getSetbackTeleportUtil().blockOffsets) offset = 0;
+
+        if (ac.grim.grimac.utils.debug.GlideLog.on(player) && (!player.onGround || dbgGlide || dbgWasGlide))
+            ac.grim.grimac.utils.debug.GlideLog.tick(player, dbgStart, dbgGlide, dbgWasGlide, offset, wasChecked);
 
         // A tick hidden right before knockback lands is folded into the knockback's move. getOffsetHorizontal gives a
         // knockback vector the movement threshold of room for that (newVectorPointThree), so it still wins the

@@ -50,6 +50,7 @@ public class PacketEntityAction extends PacketListenerAbstract {
                 case STOP_SNEAKING -> player.isSneaking = false;
                 case START_FLYING_WITH_ELYTRA -> {
                     if (!SERVER_SUPPORTS_GLIDING) return;
+                    ac.grim.grimac.utils.debug.GlideLog.event(player, "client asks to glide ground=" + player.onGround + "/" + player.lastOnGround);
 
                     if (player.onGround || player.lastOnGround) {
                         player.getSetbackTeleportUtil().executeNonSimulatingForceResync();

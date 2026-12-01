@@ -82,7 +82,11 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
             if (!hasSendTransaction) player.sendTransaction();
             hasSendTransaction = true;
 
+            if (isGliding != player.isGliding)
+                ac.grim.grimac.utils.debug.GlideLog.event(player, "metadata out gliding=" + isGliding + " applies at " + player.lastTransactionSent.get());
             player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
+                if (player.isGliding != isGliding)
+                    ac.grim.grimac.utils.debug.GlideLog.event(player, "metadata applied gliding=" + isGliding);
                 player.isSwimming = isSwimming;
                 player.lastSprinting = isSprinting;
                 if (!isSprinting) {
