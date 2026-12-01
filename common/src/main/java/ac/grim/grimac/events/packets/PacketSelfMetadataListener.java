@@ -222,5 +222,14 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
                 event.getTasksAfterSend().add(player::sendTransaction);
             }
         }
+
+        // ViaBackwards turns our ping into an inventory acknowledgement for a client before 1.17 and flushes it at
+        // once, while this packet waits for the server's own flush (the end of the tick since 1.20.5). The client can
+        // then answer the ping a tick before it has the packet. Queue a flush behind this write: after-send tasks are
+        // no use for that, they only run once the packet has already been flushed
+        if (hasSendTransaction && player.getClientVersion().isOlderThan(ClientVersion.V_1_17)
+                && com.github.retrooper.packetevents.PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(com.github.retrooper.packetevents.manager.server.ServerVersion.V_1_17)) {
+            player.runSafely(player.user::flushPackets);
+        }
     }
 }
