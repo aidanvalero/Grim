@@ -19,7 +19,7 @@ ALT = 100                           # blocks over the plot floor: y 40 on the 26
 OUT = '/out/rocket' if os.path.isdir('/out') else os.path.join(fuzz.OUT, 'rocket')
 GLIDE = [(4, 'down', 'jump'), (6, 'up', 'jump')]      # three ticks of falling after the teleport, then the jump key
 CROWDS = [0, 10, 30, 70]
-ALTS = {'land': 14}                 # blocks over the floor, for the flights that do not start from ALT
+ALTS = {'land': 14, 'landw': 14}                 # blocks over the floor, for the flights that do not start from ALT
 # the jump key tapped three times, two ticks apart: every tap is a fresh press
 SPAM = [(t, a, 'jump') for t, a in ((4, 'down'), (5, 'up'), (6, 'down'), (7, 'up'), (8, 'down'), (9, 'up'))]
 MAP = False
@@ -78,6 +78,9 @@ FLIGHTS = {
     # metadata says so, like it only starts then, so a tick can pass between the ping in front of that packet and the
     # packet. Starts 14 up looking 20 down and touches down about 26 blocks out at 0.9 a tick, around tick 57
     'land': (0.0, 20.0, 1, 95, GLIDE),
+    # the same landing with the forward key held from before the touchdown: the first tick after the glide really
+    # ends is then a walking tick with a key in it, the one a rule about the stop must not take for a glide
+    'landw': (0.0, 20.0, 1, 95, GLIDE + [(40, 'down', 'forward'), (88, 'up', 'forward')]),
     # three taps of the jump key (12-01): a client before 1.15 that has not got "you are gliding" yet asks again on
     # every fresh press, and the server takes an ask from a player it already has gliding as "stop"
     'spam': (0.0, -5.0, 1, 70, SPAM),
@@ -107,7 +110,7 @@ def fly(rc, tail, client, version, name, rep):
     p = f'AidanFuzz{client}'
     ox, oz = fuzz.origin(client)
     y = fuzz.FLOOR_Y + 1 + ALTS.get(name, ALT)
-    strip = name == 'land' and 'FUZZ_FLOOR_Y' in os.environ     # the superflat plots have ground all the way
+    strip = name in ALTS and 'FUZZ_FLOOR_Y' in os.environ     # the superflat plots have ground all the way
     marker = 800_000_000 + next(_marks)
     duration = FLIGHTS[name][2]
     crowd, mid = CROWDS[rep % len(CROWDS)], name == 'multi8' and rep % 2 == 1
