@@ -219,6 +219,8 @@ public class GrimPlayer implements GrimUser {
     public boolean dbgBestPointThree;
     // debug: how close the best plain candidate comes with no uncertainty added to it at all
     public double dbgStrict;
+    // experiment: this move is explained exactly by a plain candidate and the player was not at rest
+    public boolean exactPlainFit;
     // You cannot initialize everything here for some reason
     public final @NotNull LastInstanceManager lastInstanceManager;
     public final @NotNull CompensatedFireworks fireworks;

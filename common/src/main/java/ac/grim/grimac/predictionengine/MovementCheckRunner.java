@@ -619,7 +619,7 @@ public class MovementCheckRunner extends GrimProcessor {
             ac.grim.grimac.utils.debug.RtLog.log("V " + System.nanoTime() + " " + player.getName() + " " + player.isTickingReliablyFor(3)
                     + " ground=" + player.onGround + " checked=" + wasChecked + " off=" + offset + " nf=" + (player.dbgNormalFit ? 1 : 0)
                     + " b3=" + (player.dbgBestPointThree ? 1 : 0) + " sk=" + (player.skippedTickInActualMovement ? 1 : 0)
-                    + " sf=" + (player.dbgStrict == Double.MAX_VALUE ? "none" : String.format(java.util.Locale.ROOT, "%.2e", Math.sqrt(player.dbgStrict))) + " " + ac.grim.grimac.utils.debug.RtLog.waits(player));
+                    + " ex=" + (player.exactPlainFit ? 1 : 0) + " sf=" + (player.dbgStrict == Double.MAX_VALUE ? "none" : String.format(java.util.Locale.ROOT, "%.2e", Math.sqrt(player.dbgStrict))) + " " + ac.grim.grimac.utils.debug.RtLog.waits(player));
 
         // We shouldn't attempt to send this prediction analysis into checks if we didn't predict anything
         player.checkManager.onPredictionFinish(new PredictionComplete(offset, update, wasChecked));

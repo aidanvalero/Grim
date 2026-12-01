@@ -100,7 +100,7 @@ public class PredictionEngine {
         // debug: would a plain candidate, one that needs no hidden tick, fit this movement too
         player.dbgNormalFit = false;
         player.dbgStrict = Double.MAX_VALUE;
-        if (ac.grim.grimac.utils.debug.RtLog.on(player)) {
+        {
             for (VectorData plain : possibleVelocities) {
                 if (plain.isZeroPointZeroThree() || plain.isKnockback() || plain.isExplosion()) continue;
                 player.boundingBox = originalBB;
@@ -116,8 +116,15 @@ public class PredictionEngine {
             player.boundingBox = originalBB;
         }
 
+        // EXPERIMENT: a move that a plain candidate explains exactly, with no uncertainty added, had no tick hidden in it.
+        // The exception is a player at rest, where a hidden tick changes nothing, so there the 0.03 candidates stay
+        double moveH = player.actualMovement.getX() * player.actualMovement.getX() + player.actualMovement.getZ() * player.actualMovement.getZ();
+        double velH = originalClientVel.getX() * originalClientVel.getX() + originalClientVel.getZ() * originalClientVel.getZ();
+        player.exactPlainFit = player.dbgStrict < 1e-5 * 1e-5 && moveH >= 0.003 * 0.003 && velH >= 0.003 * 0.003;
+
         float stepUpHeight = player.getMaxUpStep();
         for (VectorData clientVelAfterInput : possibleVelocities) {
+            if (player.exactPlainFit && clientVelAfterInput.isZeroPointZeroThree()) continue;
             Vector3dm primaryPushMovement = handleStartingVelocityUncertainty(player, clientVelAfterInput, player.actualMovement);
 
             Vector3dm bestTheoreticalCollisionResult = VectorUtils.cutBoxToVector(player.actualMovement, new SimpleCollisionBox(0, Math.min(0, primaryPushMovement.getY()), 0, primaryPushMovement.getX(), Math.max(stepUpHeight, primaryPushMovement.getY()), primaryPushMovement.getZ()).sort());
