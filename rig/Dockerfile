@@ -29,6 +29,8 @@ RUN set -e; \
     curl -fsSL -o /tmp/jre17.tgz "https://api.adoptium.net/v3/binary/version/jdk-17.0.20.1%2B1/linux/x64/jre/hotspot/normal/eclipse?project=jdk" \
       || curl -fsSL -o /tmp/jre17.tgz "https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jre/hotspot/normal/eclipse"; \
     mkdir -p /opt/jre17 && tar -xzf /tmp/jre17.tgz -C /opt/jre17 --strip-components=1 && rm /tmp/jre17.tgz && /opt/jre17/bin/java -version
+# LWJGL 2 clients (1.8.9, 11-30) ask the xrandr program for the screen's modes
+RUN apt-get update && apt-get install -y --no-install-recommends x11-xserver-utils && rm -rf /var/lib/apt/lists/*
 COPY probe /probe
 RUN /opt/jdk/bin/javac -d /probe /probe/TickProbe.java
 COPY run.sh run_old.sh cpu.py build_grim.sh /

@@ -8,15 +8,17 @@
 #   suite args "-" skips the suite, for a job that only runs the extra command (the rocket flights, fuzz/rocket.py)
 set -u
 JAR=$1; LABEL=$2; SUITE=$3; EXTRA=${4:-}
-VERSIONS=(1.14.4 1.21.8)
+# OLD_VERSIONS picks other clients, the actor first. 1.8.9 (11-30) is LWJGL 2 on Java 8 and needs ViaRewind on the server
+VERSIONS=(${OLD_VERSIONS:-1.14.4 1.21.8})
 N=${#VERSIONS[@]}
-declare -A JVM=([1.14.4]=/opt/jre8/bin/java [1.18.1]=/opt/jre17/bin/java [1.21.8]=/opt/jdk/bin/java)
+declare -A JVM=([1.8.9]=/opt/jre8/bin/java [1.14.4]=/opt/jre8/bin/java [1.18.1]=/opt/jre17/bin/java [1.21.8]=/opt/jdk/bin/java)
 T0=$(date +%s)
 stamp() { echo "$(( $(date +%s) - T0 ))s $*" | tee -a /out/timing.txt; }
 rm -rf /rig && cp -r /stage/rig /rig
 # drive.py hard-codes the rig's Windows java path
 mkdir -p /rig/jdk25/jdk-25.0.4.1+1/bin && ln -sf /opt/jdk/bin/java /rig/jdk25/jdk-25.0.4.1+1/bin/java.exe
 cp /rig/grim-jars/$JAR /rig/via/*.jar /rig/repro263/plugins/
+case " ${VERSIONS[*]} " in *" 1.8"*) cp /rig/via-rewind/*.jar /rig/repro263/plugins/; export NO_OFFHAND=1;; esac
 sed -i 's/^use-native-transport=.*/use-native-transport=false/' /rig/repro263/server.properties
 sed -i 's/^useNativeTransport:.*/useNativeTransport:false/' /rig/options.txt
 export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null
@@ -36,7 +38,8 @@ for i in $(seq 1 $N); do
   PORT=25600
   # before 1.20 the client joins while it's still loading, and on software GL the join wins and the first block level
   # event kills it; fuzz/hold_join.py keeps it in the login phase until its log says it's done loading
-  if [ "$v" != 1.21.8 ]; then
+  # 1.8 only connects once it has loaded, so it needs no hold; it joins straight, with no relay and so no ping
+  if [ "$v" != 1.21.8 ] && [[ "$v" != 1.8* ]]; then
     PORT=$((25610 + i))
     python3 -I /rig/fuzz/hold_join.py $PORT 25600 /rig/mc-fuzz/$i/logs/latest.log 240 > /out/hold$i.log 2>&1 &
     sleep 1
@@ -55,6 +58,7 @@ for i in $(seq 1 420); do
   sleep 1
 done
 stamp "clients joined: $(grep -c 'joined the game' /rig/repro263/console.log) ($PAIRS); held: $(cat /out/hold*.log 2>/dev/null | grep -o 'released after.*' | tr '\n' ' ')"
+[[ "${VERSIONS[0]}" == 1.8* ]] && unset HOLD_LAG_FILE
 export FUZZ_FLOOR_Y=99
 cd /rig && python3 -I fuzz/fuzz.py setup $N > /out/setup.log 2>&1
 if [ "$SUITE" != "-" ]; then

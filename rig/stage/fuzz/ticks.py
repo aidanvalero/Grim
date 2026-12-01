@@ -122,6 +122,8 @@ def style(rng, mode, a=1, b=2):
             if t + 4 >= END:
                 break
             what = rng.choice(['slot', 'slot', 'slot', 'swap', 'click', 'click', 'use'])
+            if what == 'swap' and os.environ.get('NO_OFFHAND'):          # a client before 1.9 has no off hand
+                what = 'slot'
             if what == 'slot':
                 ev.append((t, f'press hotbar {rng.randint(0, 3)}'))
             elif what == 'swap':
@@ -145,7 +147,7 @@ def style(rng, mode, a=1, b=2):
                 ev.append((t, f'look {rng.uniform(-30, 30):.2f} {rng.uniform(-10, 40):.2f}'))
             if rng.random() < 0.05:
                 ev.append((t, f'press hotbar {rng.randint(0, 2)}'))
-            if rng.random() < 0.02:
+            if rng.random() < 0.02 and not os.environ.get('NO_OFFHAND'):
                 ev.append((t, 'press swap'))
     elif mode == 'kb':
         ev += taps(rng, 'back', 'forward', 3, 5, (0, 3)) + clicks(rng)

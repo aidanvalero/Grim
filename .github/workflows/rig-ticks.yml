@@ -20,6 +20,7 @@ on:
       rounds: {description: 'rounds per job (each about 6 s of play)', default: '60'}
       seed: {description: 'schedule seed', default: '1'}
       modes: {description: 'styles, cycled round by round', default: 'turn,walk,strafe,sprintjump,place,dig,eat,swap,mix,kb'}
+      old: {description: 'clients of the old job, the actor first (1.8.9 1.21.8 for a 1.8 actor: no ping, no sent=)', default: '1.14.4 1.21.8'}
 permissions:
   contents: read
 env:
@@ -28,6 +29,7 @@ env:
   ROUNDS: ${{ inputs.rounds || '60' }}
   SEED: ${{ inputs.seed || '1' }}
   MODES: ${{ inputs.modes || 'turn,walk,strafe,sprintjump,place,dig,eat,swap,mix,kb' }}
+  OLD: ${{ inputs.old || '1.14.4 1.21.8' }}
   PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
 jobs:
   jars:
@@ -69,10 +71,10 @@ jobs:
           mkdir -p mc-cache-old
           for try in 1 2 3; do
             mkdir -p out/ticks
-            docker run --rm -e HOLD_LAG_FILE=/tmp/lag-actor.txt -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            docker run --rm -e HOLD_LAG_FILE=/tmp/lag-actor.txt -e OLD_VERSIONS="$OLD" -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
               bash /run_old.sh pr.jar ticks-old - "python3 -I fuzz/ticks.py old --actor 1 --target 2 --rounds $ROUNDS --seed $SEED --modes $MODES"
-            if grep -q -s "^T .* sent=" out/ticks/old-r*.txt; then break; fi
-            echo "attempt $try: no tick with a sent= in the actor's trace" | tee -a "$GITHUB_STEP_SUMMARY"
+            if grep -q -s "^T .* self=" out/ticks/old-r*.txt; then break; fi
+            echo "attempt $try: no tick in the actor's trace" | tee -a "$GITHUB_STEP_SUMMARY"
             mkdir -p failed && mv out "failed/$try"
           done
           mkdir -p out
