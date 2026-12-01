@@ -54,6 +54,15 @@ public final class GlideLog {
                 + " ver=" + player.getClientVersion() + " checked=" + (checked ? 1 : 0));
     }
 
+    private static final java.util.Map<String, String> LAST = new java.util.concurrent.ConcurrentHashMap<>();
+
+    // the same line at most once per answered / sent ping pair (collide runs once per candidate move)
+    public static void once(GrimPlayer player, String what) {
+        if (!on(player)) return;
+        String key = tr(player) + what;
+        if (!key.equals(LAST.put(player.getName(), key))) LogUtil.info("GE " + player.getName() + tr(player) + " " + what);
+    }
+
     public static void event(GrimPlayer player, String what) {
         if (on(player)) LogUtil.info("GE " + player.getName() + tr(player) + " " + what);
     }
