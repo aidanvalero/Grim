@@ -82,8 +82,14 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
             if (!hasSendTransaction) player.sendTransaction();
             hasSendTransaction = true;
 
-            if (isGliding != player.isGliding)
+            if (isGliding != player.isGliding) {
+                // the ping in front of this packet was written a moment ago; after-send tasks run when this packet's
+                // own bytes have left the socket, so the difference is how long the packet trailed its ping
+                final long pingNanos = System.nanoTime();
                 ac.grim.grimac.utils.debug.GlideLog.event(player, "metadata out gliding=" + isGliding + " applies at " + player.lastTransactionSent.get());
+                event.getTasksAfterSend().add(() -> ac.grim.grimac.utils.debug.GlideLog.event(player, "metadata gliding=" + isGliding
+                        + " on the wire " + String.format(java.util.Locale.ROOT, "%.3f", (System.nanoTime() - pingNanos) / 1e6) + " ms after its ping"));
+            }
             player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
                 if (player.isGliding != isGliding)
                     ac.grim.grimac.utils.debug.GlideLog.event(player, "metadata applied gliding=" + isGliding);
