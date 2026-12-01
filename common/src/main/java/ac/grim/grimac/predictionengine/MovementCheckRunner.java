@@ -126,7 +126,7 @@ public class MovementCheckRunner extends GrimProcessor {
         }
 
         player.uncertaintyHandler.lastTeleportTicks.reset();
-        ac.grim.grimac.utils.debug.GlideLog.event(player, "teleport " + player.x + "," + player.y + "," + player.z + " setback=" + (update.getSetback() != null));
+        ac.grim.grimac.utils.debug.GlideLog.event(player, "teleport " + player.x + "," + player.y + "," + player.z + " setback=" + (update.getSetback() != null) + " plugin=" + (update.getSetback() == null ? "none" : String.valueOf(update.getSetback().isPlugin())));
 
         // Teleports OVERRIDE explosions and knockback
         player.checkManager.getExplosionHandler().forceExempt();
