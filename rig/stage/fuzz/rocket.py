@@ -19,7 +19,7 @@ ALT = 100                           # blocks over the plot floor: y 40 on the 26
 OUT = '/out/rocket' if os.path.isdir('/out') else os.path.join(fuzz.OUT, 'rocket')
 GLIDE = [(4, 'down', 'jump'), (6, 'up', 'jump')]      # three ticks of falling after the teleport, then the jump key
 CROWDS = [0, 10, 30, 70]
-ALTS = {'land': 14, 'landw': 14, 'step': 0, 'stepctl': 0, 'stepair': 0}                 # blocks over the floor, for the flights that do not start from ALT
+ALTS = {'land': 14, 'landw': 14, 'step': 0, 'stepctl': 0, 'stepair': 0, 'stepwall': 0}                 # blocks over the floor, for the flights that do not start from ALT
 # the jump key tapped three times, two ticks apart: every tap is a fresh press
 SPAM = [(t, a, 'jump') for t, a in ((4, 'down'), (5, 'up'), (6, 'down'), (7, 'up'), (8, 'down'), (9, 'up'))]
 MAP = False
@@ -46,12 +46,12 @@ def runway(client):
     return f'{ox - 3} {fuzz.FLOOR_Y} {oz + 11} {ox + 3} {fuzz.FLOOR_Y} {oz + 60}'
 
 
-STEPS = ('step', 'stepctl', 'stepair')
+STEPS = ('step', 'stepctl', 'stepair', 'stepwall')
 
 
-def slabs(client):
+def slabs(client, up=0):
     ox, oz = fuzz.origin(client)
-    return f'{ox - 2} {fuzz.FLOOR_Y + 1} {oz + 4} {ox + 2} {fuzz.FLOOR_Y + 1} {oz + 8}'
+    return f'{ox - 2} {fuzz.FLOOR_Y + 1 + up} {oz + 4} {ox + 2} {fuzz.FLOOR_Y + 1 + up} {oz + 8}'
 
 
 def wall(client, y):
@@ -102,6 +102,9 @@ FLIGHTS = {
     # the same teleport, but it catches the player in the middle of a jump: the client was not on the ground before
     # it and a teleport leaves it with no vertical speed, so on the first tick it does NOT step (blocked 0.005 on),
     # and steps on the second once it has fallen onto the floor. A change to the rule above must keep this one right
+    # the 'step' teleport with a two block wall where the slabs are: nothing to step up, the player just stands
+    # against it. The first tick after the teleport must come out the way it does on 2.0
+    'stepwall': (0.0, 0.0, 1, 60, [(4, 'down', 'forward'), (14, 'rcon', 'tp @P @SLAB 0 0'), (50, 'up', 'forward')]),
     'stepair': (0.0, 0.0, 1, 60, [(4, 'down', 'forward'), (9, 'down', 'jump'), (11, 'up', 'jump'),
                                   (12, 'rcon', 'tp @P @SLAB 0 0'), (50, 'up', 'forward')]),
 }
@@ -146,6 +149,8 @@ def fly(rc, tail, client, version, name, rep):
         before.append(f'fill {runway(client)} minecraft:stone')
     if name in STEPS:
         before += [f'fill {slabs(client)} minecraft:stone_slab', f'item replace entity {p} armor.chest with minecraft:air']
+    if name == 'stepwall':
+        before += [f'fill {slabs(client)} minecraft:stone', f'fill {slabs(client, 1)} minecraft:stone']
     if name in ('slowfall', 'slowblast'):
         before.append(f'effect give {p} minecraft:slow_falling 600 0 true')
     for cmd in before:
@@ -181,6 +186,7 @@ def fly(rc, tail, client, version, name, rep):
             rc(f'fill {runway(client)} minecraft:air')
         if name in STEPS:
             rc(f'fill {slabs(client)} minecraft:air')
+            rc(f'fill {slabs(client, 1)} minecraft:air')
         rc('kill @e[tag=rk]')
         rc(f'clear {p}')
     return rec
