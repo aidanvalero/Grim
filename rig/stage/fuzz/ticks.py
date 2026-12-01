@@ -34,11 +34,13 @@ from drive import Rcon, JAVA, HERE as COBWEB, SERVER_LOG
 
 OUT = '/out/ticks' if os.path.isdir('/out') else os.path.join(fuzz.OUT, 'ticks')
 MODES = ['turn', 'walk', 'strafe', 'sprintjump', 'place', 'dig', 'eat', 'swap', 'mix', 'kb', 'tapkb',
-         'stand', 'nudge', 'eatnudge', 'walknudge']
+         'stand', 'nudge', 'eatnudge', 'walknudge', 'nudge2x', 'eatnudge2x', 'walknudge2x']
 # stand: no keys at all. The nudge styles: while the round runs the server gives the actor a relative teleport that
 # moves it nowhere and turns it 0.01 degrees, about once a server tick (a vanilla /tp, nothing else). nudge = standing,
 # eatnudge and walknudge = the eat and walk styles under it. The question is what the client then sends each tick.
-NUDGED = {'nudge': None, 'eatnudge': 'eat', 'walknudge': 'walk'}
+# the 2x styles nudge twice a server tick
+NUDGED = {'nudge': (None, 1), 'eatnudge': ('eat', 1), 'walknudge': ('walk', 1),
+          'nudge2x': (None, 2), 'eatnudge2x': ('eat', 2), 'walknudge2x': ('walk', 2)}
 NUDGE_EVERY = float(os.environ.get('NUDGE_EVERY', '0.05'))
 LAGS = [(0, 0), (15, 25), (60, 90)]     # one-way ms range per direction: round trips of about 0, 40 and 150 ms
 LAG_FILE = os.environ.get('HOLD_LAG_FILE')
@@ -72,7 +74,7 @@ def style(rng, mode, a=1, b=2):
     """where the actor starts (dx, dz from the plot origin, yaw, pitch), what it holds, blocks to set, and its key events"""
     spot, items, blocks, ev = (0.5, 0.5, 0, 0), ['hotbar.0 with minecraft:iron_sword'], [], []
     if mode in NUDGED:
-        mode = NUDGED[mode] or 'stand'
+        mode = NUDGED[mode][0] or 'stand'
     if mode == 'stand':
         pass
     elif mode == 'turn':
@@ -277,7 +279,7 @@ def main():
                 while not stop.is_set() and time.time() - t1 < END / 20 + 4:
                     rn(f'execute as {pa} at @s run tp @s ~ ~ ~ ~0.01 ~')
                     sent_n[0] += 1
-                    nxt += NUDGE_EVERY
+                    nxt += NUDGE_EVERY / NUDGED[mode][1]
                     time.sleep(max(0.0, nxt - time.time()))
             threading.Thread(target=nudger, daemon=True).start()
         try:
