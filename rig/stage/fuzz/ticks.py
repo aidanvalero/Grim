@@ -27,13 +27,19 @@
 # rounds through LAGS, so each style gets every ping.
 #   python3 -I fuzz/ticks.py <label> --actor 1 --target 2 [--rounds 60] [--seed 1] [--modes ...]
 #   traces, rt-<label>.log and ticks-<label>.json go to /out/ticks when /out exists (the CI container), else fuzz/out/ticks
-import argparse, json, os, random, shutil, subprocess, sys, time
+import argparse, json, os, random, shutil, subprocess, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fuzz
 from drive import Rcon, JAVA, HERE as COBWEB, SERVER_LOG
 
 OUT = '/out/ticks' if os.path.isdir('/out') else os.path.join(fuzz.OUT, 'ticks')
-MODES = ['turn', 'walk', 'strafe', 'sprintjump', 'place', 'dig', 'eat', 'swap', 'mix', 'kb', 'tapkb']
+MODES = ['turn', 'walk', 'strafe', 'sprintjump', 'place', 'dig', 'eat', 'swap', 'mix', 'kb', 'tapkb',
+         'stand', 'nudge', 'eatnudge', 'walknudge']
+# stand: no keys at all. The nudge styles: while the round runs the server gives the actor a relative teleport that
+# moves it nowhere and turns it 0.01 degrees, about once a server tick (a vanilla /tp, nothing else). nudge = standing,
+# eatnudge and walknudge = the eat and walk styles under it. The question is what the client then sends each tick.
+NUDGED = {'nudge': None, 'eatnudge': 'eat', 'walknudge': 'walk'}
+NUDGE_EVERY = float(os.environ.get('NUDGE_EVERY', '0.05'))
 LAGS = [(0, 0), (15, 25), (60, 90)]     # one-way ms range per direction: round trips of about 0, 40 and 150 ms
 LAG_FILE = os.environ.get('HOLD_LAG_FILE')
 START = 12                              # first tick of the style itself, after the teleport has landed
@@ -65,7 +71,11 @@ def taps(rng, a, b, lo, hi, pause=(0, 0)):
 def style(rng, mode, a=1, b=2):
     """where the actor starts (dx, dz from the plot origin, yaw, pitch), what it holds, blocks to set, and its key events"""
     spot, items, blocks, ev = (0.5, 0.5, 0, 0), ['hotbar.0 with minecraft:iron_sword'], [], []
-    if mode == 'turn':
+    if mode in NUDGED:
+        mode = NUDGED[mode] or 'stand'
+    if mode == 'stand':
+        pass
+    elif mode == 'turn':
         ev += [(t, f'look {0.25 if t % 2 else -0.25} 0') for t in range(START, END)] + clicks(rng)
     elif mode == 'walk':
         ev += taps(rng, 'back', 'forward', 3, 5) + clicks(rng)
@@ -258,12 +268,27 @@ def main():
         cmd_a, env_a = driver(A, sa, os.path.join(OUT, trace))
         tb = subprocess.Popen(cmd_b, env=env_b, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         t1 = time.time()
+        stop, sent_n = threading.Event(), [0]
+        if mode in NUDGED:
+            def nudger():
+                rn = Rcon()
+                time.sleep(1.2)                                                       # the round's own teleport first
+                nxt = time.time()
+                while not stop.is_set() and time.time() - t1 < END / 20 + 4:
+                    rn(f'execute as {pa} at @s run tp @s ~ ~ ~ ~0.01 ~')
+                    sent_n[0] += 1
+                    nxt += NUDGE_EVERY
+                    time.sleep(max(0.0, nxt - time.time()))
+            threading.Thread(target=nudger, daemon=True).start()
         try:
             ra = subprocess.run(cmd_a, env=env_a, capture_output=True, text=True, timeout=END / 20 + 120)
             rec['driver'] = (ra.stdout + ra.stderr).strip().splitlines()[-2:]
             rec['flags'] = [['DriverError', '']] if ra.returncode else [list(f) for f in tail.result(A, marker)]
         except subprocess.TimeoutExpired:
             rec['flags'] = [['DriverTimeout', '']]
+        stop.set()
+        if mode in NUDGED:
+            rec['nudges'] = sent_n[0]
         try:
             out_b, _ = tb.communicate(timeout=60)
             rec['target_driver'] = (out_b or '').strip().splitlines()[-1:]
