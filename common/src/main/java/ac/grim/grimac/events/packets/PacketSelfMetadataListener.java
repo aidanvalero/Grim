@@ -90,7 +90,8 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
                 event.getTasksAfterSend().add(() -> ac.grim.grimac.utils.debug.GlideLog.event(player, "metadata gliding=" + isGliding
                         + " on the wire " + String.format(java.util.Locale.ROOT, "%.3f", (System.nanoTime() - pingNanos) / 1e6) + " ms after its ping"));
             }
-            player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
+            final int transaction = player.lastTransactionSent.get();
+            player.latencyUtils.addRealTimeTask(transaction, () -> {
                 if (player.isGliding != isGliding)
                     ac.grim.grimac.utils.debug.GlideLog.event(player, "metadata applied gliding=" + isGliding);
                 player.isSwimming = isSwimming;
@@ -101,6 +102,7 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
                 // Protect this due to players being able to get the server to spam this packet a lot
                 if (player.isGliding != isGliding) {
                     player.pointThreeEstimator.updatePlayerGliding();
+                    if (isGliding) player.packetStateData.glidingStartTransaction = transaction;
                 }
                 player.isGliding = isGliding;
             });
