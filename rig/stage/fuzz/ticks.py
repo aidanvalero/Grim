@@ -205,6 +205,7 @@ def main():
     ap.add_argument('--rounds', type=int, default=60)
     ap.add_argument('--seed', type=int, default=1)
     ap.add_argument('--modes', default=','.join(MODES), help='comma-separated, cycled through round by round')
+    ap.add_argument('--floor', default='stone', help='block the arena floor is made of (ice, slime_block, ...)')
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(fuzz.OUT, exist_ok=True)
@@ -236,7 +237,7 @@ def main():
         spot, items, blocks, ev = style(rng, mode, A, B)
         rc(f'attribute {pa} minecraft:knockback_resistance base set {0 if mode in ("kb", "tapkb") else 1}')
         # a flat stone floor with nothing on it but this round's blocks, and nothing left lying around from the last one
-        rc(f'fill {ox - 9} {fuzz.FLOOR_Y} {oz - 9} {ox + 9} {fuzz.FLOOR_Y} {oz + 9} minecraft:stone')
+        rc(f'fill {ox - 9} {fuzz.FLOOR_Y} {oz - 9} {ox + 9} {fuzz.FLOOR_Y} {oz + 9} minecraft:{a.floor}')
         rc(f'fill {ox - 9} {y} {oz - 9} {ox + 9} {y + 5} {oz + 9} minecraft:air')
         rc('kill @e[type=minecraft:item]')
         for b in blocks:
