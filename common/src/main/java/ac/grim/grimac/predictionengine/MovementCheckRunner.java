@@ -141,6 +141,13 @@ public class MovementCheckRunner extends GrimProcessor {
 
         player.uncertaintyHandler.lastHorizontalOffset = 0;
         player.uncertaintyHandler.lastVerticalOffset = 0;
+
+        // Debug branch only: answer a server teleport of a rig player with Grim's own setback to the same spot, so an
+        // honest flight also gets the first tick after one of those (with a fix nothing flags, so Grim never sends one)
+        if (ac.grim.grimac.utils.debug.GlideLog.on(player) && update.getSetback() != null && update.getSetback().isPlugin()) {
+            boolean sent = player.getSetbackTeleportUtil().executeViolationSetback();
+            ac.grim.grimac.utils.debug.GlideLog.event(player, "echo setback sent=" + sent);
+        }
     }
 
     private void check(PositionUpdate update) {
