@@ -19,6 +19,9 @@ ALT = 100                           # blocks over the plot floor: y 40 on the 26
 OUT = '/out/rocket' if os.path.isdir('/out') else os.path.join(fuzz.OUT, 'rocket')
 GLIDE = [(4, 'down', 'jump'), (6, 'up', 'jump')]      # three ticks of falling after the teleport, then the jump key
 CROWDS = [0, 10, 30, 70]
+ALTS = {'land': 14}                 # blocks over the floor, for the flights that do not start from ALT
+# the jump key tapped three times, two ticks apart: every tap is a fresh press
+SPAM = [(t, a, 'jump') for t, a in ((4, 'down'), (5, 'up'), (6, 'down'), (7, 'up'), (8, 'down'), (9, 'up'))]
 MAP = False
 STAND = '{NoGravity:1b,Marker:1b,Invisible:1b,Tags:["rk"]}'
 
@@ -35,6 +38,12 @@ def looks(t0, yaw, pitch, steps):
         yaw, pitch = round(yaw + dy, 5), max(-89.0, min(89.0, round(pitch + dp, 5)))
         ev.append((t0 + i, 'look', f'{yaw} {pitch}'))
     return ev
+
+
+def runway(client):
+    # the plot is 21 blocks wide and, for old clients, in the air: a strip ahead of it to land on
+    ox, oz = fuzz.origin(client)
+    return f'{ox - 3} {fuzz.FLOOR_Y} {oz + 11} {ox + 3} {fuzz.FLOOR_Y} {oz + 60}'
 
 
 def wall(client, y):
@@ -65,6 +74,13 @@ FLIGHTS = {
     # with slow falling: does the glide pick slow falling's gravity from the Y the tick starts from? (11-29)
     'blast': (0.0, -5.0, 1, 90, GLIDE + [(40, 'rcon', 'execute at @P run summon minecraft:tnt ~ ~-3 ~ {fuse:0}')]),
     'slowblast': (0.0, -5.0, 1, 90, GLIDE + [(40, 'rcon', 'execute at @P run summon minecraft:tnt ~ ~-3 ~ {fuse:0}')]),
+    # a glide that ends on the ground at speed (12-01). A client before 1.15 only stops gliding when the server's
+    # metadata says so, like it only starts then, so a tick can pass between the ping in front of that packet and the
+    # packet. Starts 14 up looking 20 down and touches down about 26 blocks out at 0.9 a tick, around tick 57
+    'land': (0.0, 20.0, 1, 95, GLIDE),
+    # three taps of the jump key (12-01): a client before 1.15 that has not got "you are gliding" yet asks again on
+    # every fresh press, and the server takes an ask from a player it already has gliding as "stop"
+    'spam': (0.0, -5.0, 1, 70, SPAM),
 }
 
 
@@ -90,7 +106,8 @@ _marks = itertools.count(1)
 def fly(rc, tail, client, version, name, rep):
     p = f'AidanFuzz{client}'
     ox, oz = fuzz.origin(client)
-    y = fuzz.FLOOR_Y + 1 + ALT
+    y = fuzz.FLOOR_Y + 1 + ALTS.get(name, ALT)
+    strip = name == 'land' and 'FUZZ_FLOOR_Y' in os.environ     # the superflat plots have ground all the way
     marker = 800_000_000 + next(_marks)
     duration = FLIGHTS[name][2]
     crowd, mid = CROWDS[rep % len(CROWDS)], name == 'multi8' and rep % 2 == 1
@@ -101,6 +118,8 @@ def fly(rc, tail, client, version, name, rep):
     before += [f'summon minecraft:armor_stand {ox - 5 + k % 10}.5 {fuzz.FLOOR_Y + 1} {oz - 5 + k // 10}.5 {STAND}' for k in range(crowd)]
     if name == 'wall':
         before.append(f'fill {wall(client, y)} minecraft:stone')
+    if strip:
+        before.append(f'fill {runway(client)} minecraft:stone')
     if name in ('slowfall', 'slowblast'):
         before.append(f'effect give {p} minecraft:slow_falling 600 0 true')
     for cmd in before:
@@ -132,6 +151,8 @@ def fly(rc, tail, client, version, name, rep):
     finally:
         if name == 'wall':
             rc(f'fill {wall(client, y)} minecraft:air')
+        if strip:
+            rc(f'fill {runway(client)} minecraft:air')
         rc('kill @e[tag=rk]')
         rc(f'clear {p}')
     return rec
