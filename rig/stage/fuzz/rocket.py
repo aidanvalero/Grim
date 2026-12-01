@@ -19,7 +19,7 @@ ALT = 100                           # blocks over the plot floor: y 40 on the 26
 OUT = '/out/rocket' if os.path.isdir('/out') else os.path.join(fuzz.OUT, 'rocket')
 GLIDE = [(4, 'down', 'jump'), (6, 'up', 'jump')]      # three ticks of falling after the teleport, then the jump key
 CROWDS = [0, 10, 30, 70]
-ALTS = {'land': 14, 'landw': 14}                 # blocks over the floor, for the flights that do not start from ALT
+ALTS = {'land': 14, 'landw': 14, 'step': 0, 'stepctl': 0}                 # blocks over the floor, for the flights that do not start from ALT
 # the jump key tapped three times, two ticks apart: every tap is a fresh press
 SPAM = [(t, a, 'jump') for t, a in ((4, 'down'), (5, 'up'), (6, 'down'), (7, 'up'), (8, 'down'), (9, 'up'))]
 MAP = False
@@ -44,6 +44,11 @@ def runway(client):
     # the plot is 21 blocks wide and, for old clients, in the air: a strip ahead of it to land on
     ox, oz = fuzz.origin(client)
     return f'{ox - 3} {fuzz.FLOOR_Y} {oz + 11} {ox + 3} {fuzz.FLOOR_Y} {oz + 60}'
+
+
+def slabs(client):
+    ox, oz = fuzz.origin(client)
+    return f'{ox - 2} {fuzz.FLOOR_Y + 1} {oz + 4} {ox + 2} {fuzz.FLOOR_Y + 1} {oz + 8}'
 
 
 def wall(client, y):
@@ -84,6 +89,13 @@ FLIGHTS = {
     # three taps of the jump key (12-01): a client before 1.15 that has not got "you are gliding" yet asks again on
     # every fresh press, and the server takes an ask from a player it already has gliding as "stop"
     'spam': (0.0, -5.0, 1, 70, SPAM),
+    # no elytra in these two (12-01): a row of bottom slabs 3.5 blocks ahead on the plot floor and the forward key held.
+    # 'step' has the server teleport the player to 0.005 short of the slabs at tick 14 (what /tp, /home or a setback
+    # does), so the first tick after the teleport walks into the slab and the client steps up it. Grim does not allow
+    # a step on the first tick after a teleport (Collisions, "Disallow step after setback"). 'stepctl' walks up the
+    # same slabs with no teleport
+    'step': (0.0, 0.0, 1, 60, [(4, 'down', 'forward'), (14, 'rcon', 'tp @P @SLAB 0 0'), (50, 'up', 'forward')]),
+    'stepctl': (0.0, 0.0, 1, 60, [(4, 'down', 'forward'), (50, 'up', 'forward')]),
 }
 
 
@@ -93,7 +105,8 @@ def schedule(client, name, marker, y, mid):
     yaw, pitch, _, ticks, events = FLIGHTS[name]
     lines = [(0, f'0 rcon tp {p} {ox + 0.5} {y} {oz + 0.5} {yaw} {pitch}'), (1, f'1 sync {ox + 0.5} {y}.0 {oz + 0.5}'),
              (2, f'2 rcon say FUZZ c{client} s{marker} start')]
-    lines += [(t, f'{t} {action} {arg.replace("@P", p)}') for t, action, arg in events]
+    # @SLAB: 0.005 short of touching the slab row slabs() lays at z + 4 (the player is 0.6 wide)
+    lines += [(t, f'{t} {action} {arg.replace("@P", p).replace("@SLAB", f"{ox + 0.5} {y} {oz + 3.695}")}') for t, action, arg in events]
     # 12 more entities in view while a rocket is burning (the fifth rocket fires at 118)
     lines += [(120, f'120 rcon execute at {p} run summon minecraft:armor_stand ~ ~-6 ~ {STAND}')] * (12 if mid else 0)
     end = ticks + 10
@@ -110,7 +123,7 @@ def fly(rc, tail, client, version, name, rep):
     p = f'AidanFuzz{client}'
     ox, oz = fuzz.origin(client)
     y = fuzz.FLOOR_Y + 1 + ALTS.get(name, ALT)
-    strip = name in ALTS and 'FUZZ_FLOOR_Y' in os.environ     # the superflat plots have ground all the way
+    strip = name in ('land', 'landw') and 'FUZZ_FLOOR_Y' in os.environ     # the superflat plots have ground all the way
     marker = 800_000_000 + next(_marks)
     duration = FLIGHTS[name][2]
     crowd, mid = CROWDS[rep % len(CROWDS)], name == 'multi8' and rep % 2 == 1
@@ -123,6 +136,8 @@ def fly(rc, tail, client, version, name, rep):
         before.append(f'fill {wall(client, y)} minecraft:stone')
     if strip:
         before.append(f'fill {runway(client)} minecraft:stone')
+    if name in ('step', 'stepctl'):
+        before.append(f'fill {slabs(client)} minecraft:stone_slab')
     if name in ('slowfall', 'slowblast'):
         before.append(f'effect give {p} minecraft:slow_falling 600 0 true')
     for cmd in before:
@@ -156,6 +171,8 @@ def fly(rc, tail, client, version, name, rep):
             rc(f'fill {wall(client, y)} minecraft:air')
         if strip:
             rc(f'fill {runway(client)} minecraft:air')
+        if name in ('step', 'stepctl'):
+            rc(f'fill {slabs(client)} minecraft:air')
         rc('kill @e[tag=rk]')
         rc(f'clear {p}')
     return rec
