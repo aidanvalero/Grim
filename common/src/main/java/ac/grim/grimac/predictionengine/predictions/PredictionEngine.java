@@ -109,6 +109,9 @@ public class PredictionEngine {
                 if (clampMovementToHardBorder(player, out.second()).distanceSquared(player.actualMovement) < 0.001 * 0.001) {
                     player.dbgNormalFit = true;
                 }
+                // only a candidate in the state we believe the player is in counts: one that flips item use or sneaking fits
+                // when our view of that state is a tick or two off, and NoSlow needs the 0.03 candidates to see that
+                if (plain.isFlipItem() || plain.isFlipSneaking()) continue;
                 player.boundingBox = originalBB;
                 Triple<Vector3dm, Vector3dm, Vector3dm> exact = doSeekingWallCollisions(player, plain.vector.clone(), originalClientVel, plain);
                 player.dbgStrict = Math.min(player.dbgStrict, clampMovementToHardBorder(player, exact.second()).distanceSquared(player.actualMovement));
