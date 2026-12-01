@@ -1,5 +1,6 @@
 package ac.grim.grimac.events.packets;
 
+import ac.grim.grimac.utils.debug.RtLog;
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.api.config.ConfigManager;
 import ac.grim.grimac.checks.GrimProcessor;
@@ -103,6 +104,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         if (!isTickPacket(event.getPacketType())) return;
         player.compensatedEntities.entitiesRemovedThisTick.clear();
         boolean isTickingReliably = player.isTickingReliablyFor(3);
+        if (RtLog.on(player)) RtLog.log("F " + System.nanoTime() + " " + player.getName() + " " + event.getPacketType().getName() + " " + isTickingReliably);
 
         PacketEntity playerVehicle = player.compensatedEntities.self.getRiding();
         for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
@@ -573,6 +575,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
         boolean positionSync = event.getPacketType() == PacketType.Play.Server.ENTITY_POSITION_SYNC;
         EntityMovementTransaction task = new EntityMovementTransaction(player, entityId, path, yaw, pitch, isRelative, hasPos, deltaX, deltaY, deltaZ, positionSync, lastTrans);
+        if (RtLog.on(player)) RtLog.log("S " + System.nanoTime() + " " + player.getName() + " " + entityId + " " + lastTrans + " " + event.getPacketType().getName());
         player.latencyUtils.addRealTimeTask(lastTrans, task);
         player.latencyUtils.addRealTimeTask(lastTrans + 1, task);
     }

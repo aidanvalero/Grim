@@ -57,6 +57,7 @@ public class PacketOrderN extends BlockPlaceCheck implements PacketReceiveListen
     public void onPredictionComplete(PredictionComplete predictionComplete) {
         if (!player.canSkipTicks()) return;
 
+        ac.grim.grimac.utils.debug.RtLog.gate(player, "PacketOrderN", invalid);
         if (player.isTickingReliablyFor(3)) {
             for (; invalid >= 1; invalid--) {
                 flag();

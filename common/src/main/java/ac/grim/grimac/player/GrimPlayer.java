@@ -214,6 +214,13 @@ public class GrimPlayer implements GrimUser {
     public boolean couldSkipTick;
     // This determines if the
     public boolean skippedTickInActualMovement;
+    // debug: a candidate that needs no hidden tick fits this movement within 0.001 / the picked one is a 0.03 one
+    public boolean dbgNormalFit;
+    public boolean dbgBestPointThree;
+    // debug: how close the best plain candidate comes with no uncertainty added to it at all
+    public double dbgStrict;
+    // experiment: this move is explained exactly by a plain candidate and the player was not at rest
+    public boolean exactPlainFit;
     // You cannot initialize everything here for some reason
     public final @NotNull LastInstanceManager lastInstanceManager;
     public final @NotNull CompensatedFireworks fireworks;
@@ -650,6 +657,7 @@ public class GrimPlayer implements GrimUser {
         checkManager.getExplosionHandler().setPointThree(explosionPointThree);
 
         if (kbPointThree || explosionPointThree) {
+            ac.grim.grimac.utils.debug.RtLog.reset(this, kbPointThree ? "knockback" : "explosion");
             uncertaintyHandler.lastPointThree.reset();
         }
     }

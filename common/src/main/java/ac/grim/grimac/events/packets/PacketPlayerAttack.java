@@ -1,5 +1,6 @@
 package ac.grim.grimac.events.packets;
 
+import ac.grim.grimac.utils.debug.RtLog;
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.checks.impl.combat.InvalidInteractTarget;
 import ac.grim.grimac.player.GrimPlayer;
@@ -85,6 +86,13 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
     }
 
     private static void onAttack(@NotNull PacketReceiveEvent event, @NotNull GrimPlayer player, int entityId) {
+        if (RtLog.on(player)) {
+            PacketEntity target = player.compensatedEntities.getEntity(entityId);
+            RtLog.log("A " + System.nanoTime() + " " + player.getName() + " " + entityId + " " + player.x + "," + player.y + "," + player.z
+                    + " " + player.yaw + "," + player.pitch + " " + player.isTickingReliablyFor(3)
+                    + " box=" + (target == null ? "none" : RtLog.box(target.getPossibleCollisionBoxes()))
+                    + " interp=" + (target == null ? "none" : target.debugInterpolation()));
+        }
         if (isInvalidEntity(event, player, entityId)) return;
 
         if (player.isResetItemUsageOnAttack()) {

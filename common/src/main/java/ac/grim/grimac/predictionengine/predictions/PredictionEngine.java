@@ -97,8 +97,37 @@ public class PredictionEngine {
 
         player.skippedTickInActualMovement = false;
 
+        // debug: would a plain candidate, one that needs no hidden tick, fit this movement too
+        player.dbgNormalFit = false;
+        player.dbgStrict = Double.MAX_VALUE;
+        {
+            for (VectorData plain : possibleVelocities) {
+                if (plain.isZeroPointZeroThree() || plain.isKnockback() || plain.isExplosion()) continue;
+                player.boundingBox = originalBB;
+                Vector3dm push = handleStartingVelocityUncertainty(player, plain, player.actualMovement);
+                Triple<Vector3dm, Vector3dm, Vector3dm> out = doSeekingWallCollisions(player, push, originalClientVel, plain);
+                if (clampMovementToHardBorder(player, out.second()).distanceSquared(player.actualMovement) < 0.001 * 0.001) {
+                    player.dbgNormalFit = true;
+                }
+                // only a candidate in the state we believe the player is in counts: one that flips item use or sneaking fits
+                // when our view of that state is a tick or two off, and NoSlow needs the 0.03 candidates to see that
+                if (plain.isFlipItem() || plain.isFlipSneaking()) continue;
+                player.boundingBox = originalBB;
+                Triple<Vector3dm, Vector3dm, Vector3dm> exact = doSeekingWallCollisions(player, plain.vector.clone(), originalClientVel, plain);
+                player.dbgStrict = Math.min(player.dbgStrict, clampMovementToHardBorder(player, exact.second()).distanceSquared(player.actualMovement));
+            }
+            player.boundingBox = originalBB;
+        }
+
+        // EXPERIMENT: a move that a plain candidate explains exactly, with no uncertainty added, had no tick hidden in it.
+        // The exception is a player at rest, where a hidden tick changes nothing, so there the 0.03 candidates stay
+        double moveH = player.actualMovement.getX() * player.actualMovement.getX() + player.actualMovement.getZ() * player.actualMovement.getZ();
+        double velH = originalClientVel.getX() * originalClientVel.getX() + originalClientVel.getZ() * originalClientVel.getZ();
+        player.exactPlainFit = player.dbgStrict < 1e-5 * 1e-5 && moveH >= 0.003 * 0.003 && velH >= 0.003 * 0.003;
+
         float stepUpHeight = player.getMaxUpStep();
         for (VectorData clientVelAfterInput : possibleVelocities) {
+            if (player.exactPlainFit && clientVelAfterInput.isZeroPointZeroThree()) continue;
             Vector3dm primaryPushMovement = handleStartingVelocityUncertainty(player, clientVelAfterInput, player.actualMovement);
 
             Vector3dm bestTheoreticalCollisionResult = VectorUtils.cutBoxToVector(player.actualMovement, new SimpleCollisionBox(0, Math.min(0, primaryPushMovement.getY()), 0, primaryPushMovement.getX(), Math.max(stepUpHeight, primaryPushMovement.getY()), primaryPushMovement.getZ()).sort());
@@ -191,6 +220,7 @@ public class PredictionEngine {
         player.boundingBox = originalBB;
 
         // If the closest vector is 0.03, consider it 0.03.
+        player.dbgBestPointThree = player.predictedVelocity.isZeroPointZeroThree();
         if (player.predictedVelocity.isZeroPointZeroThree()) {
             player.skippedTickInActualMovement = true;
         }

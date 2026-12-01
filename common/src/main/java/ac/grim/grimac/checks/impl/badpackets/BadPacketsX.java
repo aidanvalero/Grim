@@ -31,6 +31,7 @@ public class BadPacketsX extends Check implements PacketReceiveListener, PostPre
             return;
         }
 
+        ac.grim.grimac.utils.debug.RtLog.gate(player, "BadPacketsX", flags);
         if (player.isTickingReliablyFor(3)) {
             for (; flags > 0; flags--) {
                 flagWithSetback();

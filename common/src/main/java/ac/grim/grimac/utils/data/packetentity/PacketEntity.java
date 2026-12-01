@@ -245,6 +245,11 @@ public class PacketEntity extends TypedPacketEntity {
         return interpolation.hitbox(player, this);
     }
 
+    // debug/reach-timing: the interpolation state behind getPossibleCollisionBoxes
+    public String debugInterpolation() {
+        return String.valueOf(interpolation).replace(' ', '_');
+    }
+
     public OptionalInt getPotionEffectLevel(PotionType effect) {
         final int amplifier = potionsMap == null ? -1 : potionsMap.getInt(effect);
         return amplifier == -1 ? OptionalInt.empty() : OptionalInt.of(amplifier);
