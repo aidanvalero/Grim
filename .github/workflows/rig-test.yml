@@ -1,0 +1,27 @@
+# Grim's own unit tests for a branch, on a GitHub runner (12-01). The fork's CI job asks for upstream's own runner when it
+# is not a pull request, the rig's jar build runs no tests, and the PC is not for this.
+#   gh workflow run rig-test.yml --repo aidanvalero/Grim --ref rig -f ref=fix/some-branch [-f repo=GrimAnticheat/Grim] [-f task=:common:test]
+name: rig-test
+on:
+  workflow_dispatch:
+    inputs:
+      repo: {description: 'owner/repo to test', default: 'aidanvalero/Grim'}
+      ref: {description: 'branch, tag or commit', default: '2.0'}
+      task: {description: 'gradle task', default: ':common:test'}
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {repository: '${{ inputs.repo }}', ref: '${{ inputs.ref }}', fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: '25'}
+      - name: run the task
+        env:
+          TASK: ${{ inputs.task }}
+        run: |
+          git log -1 --format='%H %s'
+          ./gradlew "$TASK" --no-daemon --console=plain
