@@ -7,6 +7,8 @@
 #   build(name, client) -> (scenario, rcon commands to run before it, rcon commands to run after it)
 #   pick('all' | 'old' | 'a,b' | 'shard:K/N') -> case names. shard:K/N is every Nth 26.3 case starting at K, old is
 #   every case that needs an older client
+import random
+
 import fuzz
 
 NETH5 = 'minecraft:netherite_pickaxe[minecraft:enchantments={"minecraft:efficiency":5}]'
@@ -140,6 +142,23 @@ def plain(sc):
     return lambda client: (dict(sc), [], [])
 
 
+def tp_in_place(seed):
+    # 12-01, a property instead of a known bug: a legit client the server teleports to where it already stands has to
+    # stay clean. The suite's own random scenario for the seed (seeds 7000000+ were 0 flagged runs of 240 on stock 2.0
+    # a21ff00 in four gates that night) plus one server teleport in place at a tick drawn from the seed. The second
+    # command is only a marker: rcon output is not logged (broadcast-rcon-to-ops is off), so it says TPIN in the
+    # console when the teleport command reported success, in order with Grim's alert lines
+    def make(client):
+        sc = fuzz.scenario(seed)
+        t = random.Random(seed).randint(8, sc['ticks'] - 8)
+        p = f'AidanFuzz{client}'
+        sc['events'] = sc['events'] + [
+            (t, 'rcon', f'execute as {p} at @s store success score {p} tpin run tp @s ~ ~ ~'),
+            (t, 'rcon', f'execute if score {p} tpin matches 1 run say TPIN c{client} s{seed} t{t} ok')]
+        return sc, ['scoreboard objectives add tpin dummy', f'scoreboard players set {p} tpin 0'], []
+    return make
+
+
 CASES = {
     'dig-down-60': {'make': dig_down, 'expect': 'FastBreak on 2.0 until #2987 merges (#1281)'},
     'dismount-stand': {'make': lambda c: dismount(c, 'stand'), 'expect': 'Simulation on 2.0 until #3006 merges'},
@@ -185,13 +204,17 @@ CASES = {
     # 1.18.1's chest case is out with its client (rig/run_old.sh): 1.21.8 guards the same #3001 path
 }
 
+# flown by name only (rig-case): never part of 'all' or a shard, so the PR gate's case list stays what it was
+BY_NAME = {f'tpin-{s}': {'make': tp_in_place(s), 'expect': '0 on every build: a legit client teleported in place stays clean'}
+           for s in range(7_000_000, 7_000_040)}
+
 
 def build(name, client):
-    return CASES[name]['make'](client)
+    return (CASES.get(name) or BY_NAME[name])['make'](client)
 
 
 def version(name):
-    return CASES[name].get('version', '26.3') if name in CASES else '26.3'
+    return (CASES.get(name) or BY_NAME.get(name) or {}).get('version', '26.3')
 
 
 def pick(spec):
@@ -205,7 +228,7 @@ def pick(spec):
     if spec.startswith('shard:'):
         k, n = (int(x) for x in spec[6:].split('/'))
         return [c for i, c in enumerate(c for c in names if version(c) == '26.3') if i % n == k]
-    unknown = [c for c in spec.split(',') if c not in CASES]
+    unknown = [c for c in spec.split(',') if c not in CASES and c not in BY_NAME]
     if unknown:
         raise SystemExit(f'unknown cases {unknown}, known: {names}')
     return spec.split(',')
