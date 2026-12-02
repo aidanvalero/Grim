@@ -1,0 +1,73 @@
+# One or a few known-bug cases (rig/stage/fuzz/cases.py) on real 26.3 clients, without the 120 seeds: 3 jobs instead of
+# the suite gate's 26 (12-01, after GitHub switched the fork's workflows off for a day of 130 runs). Stock alone, or stock
+# next to a PR / branch.
+#   gh workflow run rig-case.yml --repo aidanvalero/Grim --ref rig -f cases=creative-land [-f runs=6] [-f pr=<number or owner/repo:branch>] [-f base=2.0]
+# A push that changes this file flies the default case once (that is also what registers the workflow).
+name: rig-case
+on:
+  push:
+    branches: [rig]
+    paths: ['.github/workflows/rig-case.yml']
+  workflow_dispatch:
+    inputs:
+      cases: {description: 'case names from cases.py, comma-separated', default: 'creative-land'}
+      runs: {description: 'runs per case and client', default: '6'}
+      pr: {description: 'GrimAnticheat/Grim PR number or owner/repo:branch to fly next to stock (blank = stock only)', default: ''}
+      base: {description: 'Grim commit or branch', default: '2.0'}
+permissions:
+  contents: read
+env:
+  CASES: ${{ inputs.cases || 'creative-land' }}
+  RUNS: ${{ inputs.runs || '6' }}
+  PR: ${{ inputs.pr || '' }}
+  BASE: ${{ inputs.base || '2.0' }}
+  PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
+jobs:
+  jars:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      builds: ${{ steps.plan.outputs.builds }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: GrimAnticheat/Grim, ref: '2.0', path: grim, fetch-depth: 0, persist-credentials: false}
+      - uses: actions/cache@v4
+        with: {path: gradle-home, key: 'gradle-${{ github.run_id }}', restore-keys: gradle-}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
+      - name: build the server's Grim with the PC's JDKs
+        run: |
+          set -o pipefail
+          mkdir -p jars gradle-home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
+            -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
+            bash /build_grim.sh /grim /out "$BASE" "$PR" | tee -a "$GITHUB_STEP_SUMMARY"
+      - id: plan
+        run: echo "builds=$([ -n "$PR" ] && echo '["stock","pr"]' || echo '["stock"]')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with: {name: jars, path: jars/}
+
+  fly:
+    needs: jars
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.jars.outputs.builds) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rig-setup
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: rig/stage/grim-jars}
+      - name: the cases
+        run: |
+          SEEDS=$(python3 -c "print(','.join('case:' + c.strip() for c in '$CASES'.split(',') if c.strip()))")
+          docker run --rm -e FUZZ_RETRY_TIMER=3 -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            bash /run.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds $SEEDS --runs $RUNS --clients 1,2"
+          grep -h "failed\|FUZZ" out/console.log | tail -40 | tee -a "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'case-${{ matrix.build }}', path: out/}

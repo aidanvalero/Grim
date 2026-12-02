@@ -108,6 +108,17 @@ def hit_villager(client, dist):
     return sc, [f'kill @e[tag={tag}]'], [f'kill @e[tag={tag}]']
 
 
+def creative_land(client):
+    # issue 2830 (26.2, Grim the only plugin, open since 2026-08-11 with no reply): "double press space to fly, and
+    # then press shift until touch down", Simulation at the touchdown. Creative mode, two presses of jump 3 ticks
+    # apart with the second held to climb, then sneak held to the floor and for a second after
+    p = f'AidanFuzz{client}'
+    ev = [(1, 'rcon', f'gamemode creative {p}'), (8, 'down', 'jump'), (9, 'up', 'jump'), (11, 'down', 'jump'),
+          (26, 'up', 'jump'), (32, 'down', 'sneak'), (84, 'up', 'sneak')]
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 90, 'events': ev}
+    return sc, [f'gamemode survival {p}'], [f'gamemode survival {p}']
+
+
 def plain(sc):
     return lambda client: (dict(sc), [], [])
 
@@ -117,6 +128,7 @@ CASES = {
     'dismount-stand': {'make': lambda c: dismount(c, 'stand'), 'expect': 'Simulation on 2.0 until #3006 merges'},
     'dismount-minecart': {'make': lambda c: dismount(c, 'minecart'), 'expect': 'Simulation on 2.0 until #3006 merges'},
     'dismount-control': {'make': lambda c: dismount(c, None), 'expect': '0 on every build'},
+    'creative-land': {'make': creative_land, 'expect': 'issue 2830: Simulation at the touchdown reported on 26.2, not confirmed here yet'},
     # find s3000117, minimized: on slime, forward+right, let go of right and jump the next tick. 2.0 d8d7b37: 5/5 runs
     # flag Simulation (.001718 decaying), fixed on fix/slime-direction-change-2.0
     'slime-release-right': {'make': plain({
