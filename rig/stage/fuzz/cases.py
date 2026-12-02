@@ -119,6 +119,23 @@ def creative_land(client):
     return sc, [f'gamemode survival {p}'], [f'gamemode survival {p}']
 
 
+def bed_wake(client):
+    # issue 2165 (1.21.5, open since 2025-06-21): "Sleeping through the night on a bed. When the morning comes, this will
+    # happen": BadPacketsN and TickTimer on waking (a maintainer there: "a teleport is being missed"). A bed two blocks
+    # ahead, night, one right click on it, and the night is skipped once this one player has slept its 100 ticks
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+    bed = [f'setblock {ox} {y} {oz + 2} minecraft:red_bed[part=foot,facing=south]',
+           f'setblock {ox} {y} {oz + 3} minecraft:red_bed[part=head,facing=south]']
+    ev = [(0, 'flick', '0.0 35.0'), (2, 'rcon', 'time set 13000'), (12, 'down', 'use'), (14, 'up', 'use'),
+          (150, 'down', 'forward'), (170, 'up', 'forward')]
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 175, 'events': ev}
+    before = ['gamerule minecraft:players_sleeping_percentage 1', 'difficulty peaceful', 'weather clear'] + bed
+    after = [f'fill {ox} {y} {oz + 2} {ox} {y} {oz + 3} minecraft:air', 'time set 6000',
+             'gamerule minecraft:players_sleeping_percentage 100', f'spawnpoint {p} {ox} {y} {oz}']
+    return sc, before, after
+
+
 def plain(sc):
     return lambda client: (dict(sc), [], [])
 
@@ -128,6 +145,7 @@ CASES = {
     'dismount-stand': {'make': lambda c: dismount(c, 'stand'), 'expect': 'Simulation on 2.0 until #3006 merges'},
     'dismount-minecart': {'make': lambda c: dismount(c, 'minecart'), 'expect': 'Simulation on 2.0 until #3006 merges'},
     'dismount-control': {'make': lambda c: dismount(c, None), 'expect': '0 on every build'},
+    'bed-wake': {'make': bed_wake, 'expect': 'issue 2165: BadPacketsN / TickTimer on waking reported on 1.21.5, not confirmed here yet'},
     'creative-land': {'make': creative_land, 'expect': 'issue 2830: Simulation at the touchdown reported on 26.2, not confirmed here yet'},
     # find s3000117, minimized: on slime, forward+right, let go of right and jump the next tick. 2.0 d8d7b37: 5/5 runs
     # flag Simulation (.001718 decaying), fixed on fix/slime-direction-change-2.0
