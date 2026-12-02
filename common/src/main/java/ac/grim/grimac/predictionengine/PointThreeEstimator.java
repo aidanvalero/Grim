@@ -472,7 +472,9 @@ public class PointThreeEstimator {
             // 0.003 gravity
             // iterate -> 0 - 0.003 = -0.003 * 0.98 = -0.00294
             // 0.00294 < 0.003 -> 0
-            if (!first && yVel == 0) {
+            // Only when the tick after it rounds to nothing as well. Gravity or levitation moves the player again from
+            // rest: levitation turning a fall around goes -0.0246, 0 (0.0003 rounded off), 0.0196, 0.0350
+            if (!first && yVel == 0 && Math.abs(iterateGravity(player, 0)) < minMovement) {
                 break;
             }
 
