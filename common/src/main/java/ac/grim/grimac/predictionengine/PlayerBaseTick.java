@@ -36,7 +36,9 @@ public final class PlayerBaseTick {
         if (!Collisions.isEmpty(player, box)) return false;
         // A shulker box the client may or may not have: they can't grow into it, and it doesn't shrink them, so they keep
         // the pose they had until we know. A box that only changes block stays over them either way
-        return pose.height <= player.pose.height || !player.uncertaintyHandler.couldUncertainShulkerBoxBeIn(box);
+        if (pose.height <= player.pose.height || !player.uncertaintyHandler.couldUncertainShulkerBoxBeIn(box)) return true;
+        player.uncertaintyHandler.lastPoseHeldByShulkerBox.reset(); // if it was gone they have stood up, and move like it
+        return false;
     }
 
     private static @NotNull SimpleCollisionBox getBoundingBoxForPose(GrimPlayer player, Pose pose, double x, double y, double z) {
