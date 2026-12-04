@@ -264,6 +264,57 @@ def gsit_crawl(client, crawl):
     return sc, POS_BEFORE, [f'execute as {p} at @s run tp @s ~ ~ ~'] if crawl else []
 
 
+def gsit_crawl_slab(client):
+    # 12-04, #2843: the same crawl on bottom slabs. On a block the player stands partway up, GSit puts its shulker a
+    # block higher and opens its lid down to meet them, so this is the case where the lid moves. 2.5 blocks along the
+    # slabs, then off their end onto the floor, where the lid closes and the box comes down a block
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+    ev = [(3, 'rcon', f'tp {p} {ox + 4.5} {y + 0.5} {oz - 5.5} 0 0'), (6, 'flick', '0.0 80.0'),
+          (14, 'down', 'sneak'), (16, 'up', 'sneak'), (18, 'down', 'sneak'), (20, 'up', 'sneak'), (24, 'flick', '0.0 0.0'),
+          (40, 'down', 'forward'), (130, 'up', 'forward'), (134, 'down', 'sneak'), (136, 'up', 'sneak')]
+    ev += pose_log(p, client, (12, 38, 70, 128, 144)) + pos_log(p, (39, 70, 100, 131, 146))
+    sc = {'build': [('fill', (4, 1, -6, 4, 1, -4), 'smooth_stone_slab')], 'effects': [], 'yaw': 0.0, 'ticks': 148, 'events': ev}
+    return sc, POS_BEFORE, [f'execute as {p} at @s run tp @s ~ ~ ~']
+
+
+def gsit_crawl_roof(client):
+    # 12-04, #2843: jumping into the box while crawling (it is the ceiling, so each jump stops 0.4 up), then under a
+    # real one block high roof, where GSit takes its shulker away and the blocks hold the crawl, and out the far side
+    # where it comes back
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+    ev = [(3, 'rcon', f'tp {p} {ox + 4.5} {y} {oz - 4.5} 0 0'), (6, 'flick', '0.0 80.0'),
+          (14, 'down', 'sneak'), (16, 'up', 'sneak'), (18, 'down', 'sneak'), (20, 'up', 'sneak'), (24, 'flick', '0.0 0.0'),
+          (30, 'down', 'forward'), (40, 'down', 'jump'), (42, 'up', 'jump'), (52, 'down', 'jump'), (54, 'up', 'jump'),
+          (170, 'up', 'forward'), (174, 'down', 'sneak'), (176, 'up', 'sneak')]
+    ev += pose_log(p, client, (12, 28, 60, 110, 168, 184)) + pos_log(p, (29, 41, 43, 60, 110, 171, 186))
+    sc = {'build': [('fill', (4, 2, -2, 4, 2, 0), 'stone')], 'effects': [], 'yaw': 0.0, 'ticks': 188, 'events': ev}
+    return sc, POS_BEFORE, [f'execute as {p} at @s run tp @s ~ ~ ~']
+
+
+def box_shulker(client, peek):
+    # 12-04, #2843: a shulker with no AI is what plugins use as a solid box. One on the floor in the player's way:
+    # walk into its side, jump onto it holding forward, across the top and off the far side. With peek its lid starts
+    # open, so it is two blocks tall and there is no getting onto it: into its side, then it is told to close while
+    # the player still leans on it, and the same jump after
+    ox, oz = fuzz.origin(client)
+    p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, f'box{client}'
+    nbt = f'{{NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Peek:{peek}b,Tags:["{tag}"]}}'
+    ev = [(3, 'rcon', f'tp {p} {ox + 0.5} {y} {oz - 3.5} 0 0'), (6, 'flick', '0.0 0.0'),
+          (8, 'rcon', f'execute if entity @e[tag={tag}] run say BOX c{client} peek {peek} ok'), (30, 'down', 'forward')]
+    jump = 60
+    if peek:
+        ev += [(60, 'rcon', f'data merge entity @e[tag={tag},limit=1] {{Peek:0b}}')]
+        jump = 100
+    ev += [(jump, 'down', 'jump'), (jump + 3, 'up', 'jump'), (jump + 40, 'up', 'forward')]
+    ev += pos_log(p, (29, 58, jump - 2, jump + 12, jump + 42))
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': jump + 46, 'events': ev}
+    # peaceful would take the shulker straight back out, and it is in place 2 s before the first key
+    before = POS_BEFORE + ['difficulty easy', f'kill @e[tag={tag}]', f'summon minecraft:shulker {ox + 0.5} {y} {oz + 0.5} {nbt}']
+    return sc, before, [f'kill @e[tag={tag}]']
+
+
 # Third party plugins a case needs, by release and sha256 (fuzz/plugins.py puts them into the staged server, only for
 # the cases that name them). 'config' is a file from the jar written into plugins/ with the given edits
 PLUGINS = {
@@ -338,6 +389,13 @@ BY_NAME.update({
                          'expect': '0 on 2.0, Simulation on test/fluid-update-mirror if one fluid update is over the threshold'},
     'gsit-crawl': {'make': lambda c: gsit_crawl(c, True), 'plugins': ['gsit'],
                    'expect': '0 on every build: an honest client crawling with GSit (issue 2843 baseline)'},
+    'gsit-crawl-slab': {'make': gsit_crawl_slab, 'plugins': ['gsit'],
+                        'expect': '0 on every build: the crawl on slabs, where GSit opens the lid (#2843)'},
+    'gsit-crawl-roof': {'make': gsit_crawl_roof, 'plugins': ['gsit'],
+                        'expect': '0 on every build: jumping into the box, then under a real roof and out (#2843)'},
+    'box-shulker': {'make': lambda c: box_shulker(c, 0), 'expect': '0 on every build: into, onto and off a shulker with no AI (#2843)'},
+    'box-shulker-open': {'make': lambda c: box_shulker(c, 100),
+                         'expect': '0 on every build: against a no AI shulker whose lid starts open and closes (#2843)'},
     'gsit-crawl-control': {'make': lambda c: gsit_crawl(c, False), 'plugins': ['gsit'],
                            'expect': '0 on every build: the same looks and keys without the crawl'},
 })
