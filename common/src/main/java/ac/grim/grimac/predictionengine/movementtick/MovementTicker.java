@@ -195,7 +195,9 @@ public class MovementTicker {
         // By running fluid pushing for the player
         final PacketEntity riding = player.compensatedEntities.self.getRiding();
         // this needs to be looked at for 1.21.2+ (especially when riding entities, as Mojang has changed this logic a few times).
-        if (player.getClientVersion() != ClientVersion.V_1_21_4 && (!player.wasTouchingWater && (riding == null || (!riding.isBoat && !riding.isHappyGhast)))) {
+        // TEST ONLY (fork, never a PR): 26.4 dropped this update and packetevents reports 26.4 clients as 26.3. Skipping it
+        // for real 26.3 clients sizes the same one-update disagreement with the sign flipped
+        if (player.getClientVersion() != ClientVersion.V_1_21_4 && player.getClientVersion() != ClientVersion.V_26_3 && (!player.wasTouchingWater && (riding == null || (!riding.isBoat && !riding.isHappyGhast)))) {
             if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_21_11)) {
                 PlayerBaseTick.updateInWaterStateAndDoWaterCurrentPushing(player);
             } else {
