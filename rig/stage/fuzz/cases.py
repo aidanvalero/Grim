@@ -244,7 +244,7 @@ def pose_log(p, client, ticks):
     return ev
 
 
-def gsit_crawl(client, crawl):
+def gsit_crawl(client, crawl, frames=()):
     # 12-04, issue 2843's baseline on an honest client: GSit's crawl keeps an invisible shulker over the player (sent
     # to them alone, moved on every step) so their client can't stand up. Started the way a player does it, GSit's
     # double sneak while looking down (a plugin command under `execute as` from rcon keeps the console as its sender on
@@ -258,6 +258,9 @@ def gsit_crawl(client, crawl):
     if crawl:
         ev += [(14, 'down', 'sneak'), (16, 'up', 'sneak'), (18, 'down', 'sneak'), (20, 'up', 'sneak'),
                (122, 'down', 'sneak'), (124, 'up', 'sneak')]
+    # frames: one long frame at each of these ticks (the client stops that long, then runs the ticks it missed at
+    # once), what a slow machine does. A run with one can trip Timer and be voided, its flags are in voided.jsonl
+    ev += [(t, 'freeze', str(ms)) for t, ms in frames]
     ev += pose_log(p, client, (12, 28, 60, 100, 120, 132)) + pos_log(p, (29, 71, 119, 134))
     sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 136, 'events': ev}
     # GSit ends a crawl on any teleport: one in place afterwards, so a crawl a missed key left running can't reach the next run
@@ -389,6 +392,12 @@ BY_NAME.update({
                          'expect': '0 on 2.0, Simulation on test/fluid-update-mirror if one fluid update is over the threshold'},
     'gsit-crawl': {'make': lambda c: gsit_crawl(c, True), 'plugins': ['gsit'],
                    'expect': '0 on every build: an honest client crawling with GSit (issue 2843 baseline)'},
+    # the same two legs with a 300 ms frame in the middle of each: what a long frame costs a player on their feet,
+    # and whether crawling under the box changes that
+    'gsit-crawl-frames': {'make': lambda c: gsit_crawl(c, True, ((50, 300), (98, 300))), 'plugins': ['gsit'],
+                          'expect': 'the same as gsit-crawl-control-frames on a build that checks crawlers (#2843)'},
+    'gsit-crawl-control-frames': {'make': lambda c: gsit_crawl(c, False, ((50, 300), (98, 300))), 'plugins': ['gsit'],
+                                  'expect': 'what a 300 ms frame costs a walking player on that build'},
     'gsit-crawl-slab': {'make': gsit_crawl_slab, 'plugins': ['gsit'],
                         'expect': '0 on every build: the crawl on slabs, where GSit opens the lid (#2843)'},
     'gsit-crawl-roof': {'make': gsit_crawl_roof, 'plugins': ['gsit'],
