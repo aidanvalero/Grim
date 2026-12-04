@@ -2,6 +2,8 @@ package ac.grim.grimac.utils.data.packetentity;
 
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
@@ -33,13 +35,22 @@ public class PacketEntityShulker extends PacketEntity {
     // The peeks the client can be easing towards. They differ from when the client may have a new peek (the transaction
     // before its packet) until it must have it (the one after)
     private float targetLow, targetHigh;
-    private float newestTarget;
+    // The peek it ends up with once every packet on the way has arrived, a range only when we can't know if the
+    // client reset it
+    private float newestLow, newestHigh;
     private int metadataInFlight;
     private int ticksSinceBoxChanged;
+    // A move to another block the client may not have yet, and the box it leaves
+    private boolean blockChangeInFlight;
+    private SimpleCollisionBox boxBeforeMove;
+    // The client's shulker has ticked, which is when a move to another block starts resetting its peek
+    private final int createdAtTransaction;
+    private boolean hasTicked;
 
     public PacketEntityShulker(GrimPlayer player, UUID uuid, EntityType type, double x, double y, double z) {
         super(player, uuid, type, x, y, z);
         this.player = player;
+        this.createdAtTransaction = player.lastTransactionReceived.get();
     }
 
     @Override
@@ -48,13 +59,15 @@ public class PacketEntityShulker extends PacketEntity {
     }
 
     /**
-     * Whether the client has this shulker as a box we know exactly. A shulker that isn't riding anything sits on the
-     * block grid (Shulker#setPos) and has no interpolation (InterpolationHandler.NO_OP), so it is as exact as a block.
+     * Whether the client has this shulker as a box we know exactly. Since 1.17 a shulker that isn't riding anything
+     * sits on the block grid (Shulker#setPos) and isn't interpolated, so it is as exact as a block. Before 1.17 it sat
+     * on a block position from its metadata, which isn't handled here.
      * Only the ones without AI for now, a shulker with AI opens, teleports and dies on its own.
      */
     public boolean isBox() {
         return noAI && !isDead && riding == null
-                && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9)
+                && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17)
+                && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_17)
                 && getAttributeValue(Attributes.SCALE) == 1;
     }
 
@@ -64,9 +77,9 @@ public class PacketEntityShulker extends PacketEntity {
     }
 
     public void setPeek(int rawPeek) {
-        newestTarget = rawPeek * 0.01F;
-        targetLow = Math.min(targetLow, newestTarget);
-        targetHigh = Math.max(targetHigh, newestTarget);
+        newestLow = newestHigh = rawPeek * 0.01F;
+        targetLow = Math.min(targetLow, newestLow);
+        targetHigh = Math.max(targetHigh, newestHigh);
     }
 
     /** The transaction before a metadata packet of this shulker, the client may have it from here */
@@ -77,17 +90,40 @@ public class PacketEntityShulker extends PacketEntity {
     /** The transaction after it, the client has it */
     public void onMetadataArrived() {
         if (metadataInFlight > 0) metadataInFlight--;
-        if (metadataInFlight == 0) targetLow = targetHigh = newestTarget;
+        if (metadataInFlight == 0) {
+            targetLow = newestLow;
+            targetHigh = newestHigh;
+        }
     }
 
     @Override
     public void onFirstTransaction(boolean relative, boolean hasPos, double relX, double relY, double relZ,
                                    @Nullable Float packetXRot, @Nullable Float packetYRot, GrimPlayer player, @Nullable PositionPath path, boolean positionSync, int transaction) {
         Vector3d before = trackedServerPosition.getPos();
+        SimpleCollisionBox boxBefore = getLargestBox();
         super.onFirstTransaction(relative, hasPos, relX, relY, relZ, packetXRot, packetYRot, player, path, positionSync, transaction);
         Vector3d after = trackedServerPosition.getPos();
-        if (Math.floor(before.x) != Math.floor(after.x) || Math.floor(before.y + 0.5) != Math.floor(after.y + 0.5) || Math.floor(before.z) != Math.floor(after.z)) {
-            ticksSinceBoxChanged = 0;
+        if (Math.floor(before.x) == Math.floor(after.x) && Math.floor(before.y + 0.5) == Math.floor(after.y + 0.5) && Math.floor(before.z) == Math.floor(after.z)) {
+            return;
+        }
+
+        ticksSinceBoxChanged = 0;
+        blockChangeInFlight = true;
+        boxBeforeMove = boxBefore;
+        // Shulker#setPos closes the lid when the block changes, unless the shulker hasn't ticked yet
+        if (hasTicked) newestHigh = 0;
+        newestLow = 0;
+        targetLow = 0;
+        metadataInFlight++;
+    }
+
+    @Override
+    public void onSecondTransaction(int transaction) {
+        super.onSecondTransaction(transaction);
+        if (blockChangeInFlight) {
+            blockChangeInFlight = false;
+            boxBeforeMove = null;
+            onMetadataArrived();
         }
     }
 
@@ -95,6 +131,8 @@ public class PacketEntityShulker extends PacketEntity {
     public void onMovement(boolean tickingReliably) {
         super.onMovement(tickingReliably);
         if (ticksSinceBoxChanged < BOX_CHANGED_TICKS) ticksSinceBoxChanged++;
+        // The player has ticked with the shulker there for sure, and so has the shulker
+        if (!hasTicked && player.lastTransactionReceived.get() > createdAtTransaction) hasTicked = true;
 
         lastLidLow = lidLow;
         lastLidHigh = lidHigh;
@@ -158,6 +196,14 @@ public class PacketEntityShulker extends PacketEntity {
     /** The way the lid opens, and the only way it can stop or push a player */
     public BlockFace getOpenDirection() {
         return facing.getOppositeFace();
+    }
+
+    /**
+     * Whether the shulker's box could be in this one. The client's shulker pushes the player when its box is in
+     * theirs (LivingEntity#pushEntities), which is all an entity that can't be walked into has left to do
+     */
+    public boolean couldBeInside(SimpleCollisionBox box) {
+        return getLargestBox().isIntersected(box) || (boxBeforeMove != null && boxBeforeMove.isIntersected(box));
     }
 
     public boolean hasBoxChangedRecently() {
