@@ -15,8 +15,8 @@ import java.util.UUID;
 public class PacketEntityShulker extends PacketEntity {
     // How far the lid eases towards its target each client tick, Shulker#updatePeekAmount
     private static final float LID_STEP = 0.05F;
-    // Ticks after a box appears or changes block where Phase lets a player be found inside it
-    private static final int BOX_MOVED_TICKS = 3;
+    // Ticks after a box appears, changes block or moves its lid where Phase lets a player be found inside it
+    private static final int BOX_CHANGED_TICKS = 3;
 
     private final GrimPlayer player;
     public BlockFace facing = BlockFace.DOWN;
@@ -30,11 +30,12 @@ public class PacketEntityShulker extends PacketEntity {
     // bounds only differ while it is moving
     private float lidLow, lidHigh;
     private float lastLidLow, lastLidHigh;
-    // The peeks the client can be easing towards, they differ for a couple of ticks after the server changes it
+    // The peeks the client can be easing towards. They differ from when the client may have a new peek (the transaction
+    // before its packet) until it must have it (the one after)
     private float targetLow, targetHigh;
     private float newestTarget;
-    private int targetSettleTicks;
-    private int ticksSinceBoxMoved;
+    private int metadataInFlight;
+    private int ticksSinceBoxChanged;
 
     public PacketEntityShulker(GrimPlayer player, UUID uuid, EntityType type, double x, double y, double z) {
         super(player, uuid, type, x, y, z);
@@ -63,12 +64,20 @@ public class PacketEntityShulker extends PacketEntity {
     }
 
     public void setPeek(int rawPeek) {
-        float target = rawPeek * 0.01F;
-        if (target == newestTarget) return;
-        newestTarget = target;
-        targetLow = Math.min(targetLow, target);
-        targetHigh = Math.max(targetHigh, target);
-        targetSettleTicks = 2;
+        newestTarget = rawPeek * 0.01F;
+        targetLow = Math.min(targetLow, newestTarget);
+        targetHigh = Math.max(targetHigh, newestTarget);
+    }
+
+    /** The transaction before a metadata packet of this shulker, the client may have it from here */
+    public void onMetadataSent() {
+        metadataInFlight++;
+    }
+
+    /** The transaction after it, the client has it */
+    public void onMetadataArrived() {
+        if (metadataInFlight > 0) metadataInFlight--;
+        if (metadataInFlight == 0) targetLow = targetHigh = newestTarget;
     }
 
     @Override
@@ -78,14 +87,14 @@ public class PacketEntityShulker extends PacketEntity {
         super.onFirstTransaction(relative, hasPos, relX, relY, relZ, packetXRot, packetYRot, player, path, positionSync, transaction);
         Vector3d after = trackedServerPosition.getPos();
         if (Math.floor(before.x) != Math.floor(after.x) || Math.floor(before.y + 0.5) != Math.floor(after.y + 0.5) || Math.floor(before.z) != Math.floor(after.z)) {
-            ticksSinceBoxMoved = 0;
+            ticksSinceBoxChanged = 0;
         }
     }
 
     @Override
     public void onMovement(boolean tickingReliably) {
         super.onMovement(tickingReliably);
-        if (ticksSinceBoxMoved < BOX_MOVED_TICKS) ticksSinceBoxMoved++;
+        if (ticksSinceBoxChanged < BOX_CHANGED_TICKS) ticksSinceBoxChanged++;
 
         lastLidLow = lidLow;
         lastLidHigh = lidHigh;
@@ -95,10 +104,7 @@ public class PacketEntityShulker extends PacketEntity {
             lidLow = Math.min(lidLow, targetLow);
             lidHigh = Math.max(lidHigh, targetHigh);
         }
-
-        if (targetSettleTicks > 0 && --targetSettleTicks == 0) {
-            targetLow = targetHigh = newestTarget;
-        }
+        if (lidLow != lastLidLow || lidHigh != lastLidHigh || lidLow != lidHigh) ticksSinceBoxChanged = 0;
     }
 
     // Shulker#updatePeekAmount
@@ -154,7 +160,7 @@ public class PacketEntityShulker extends PacketEntity {
         return facing.getOppositeFace();
     }
 
-    public boolean hasBoxMovedRecently() {
-        return ticksSinceBoxMoved < BOX_MOVED_TICKS;
+    public boolean hasBoxChangedRecently() {
+        return ticksSinceBoxChanged < BOX_CHANGED_TICKS;
     }
 }

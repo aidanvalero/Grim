@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class CompensatedEntities {
 
@@ -43,8 +44,9 @@ public class CompensatedEntities {
     public static final UUID SNOW_MODIFIER_UUID = UUID.fromString("1eaf83ff-7207-4596-b37a-d7a07b3ec4ce");
 
     public final Int2ObjectOpenHashMap<PacketEntity> entityMap = new Int2ObjectOpenHashMap<>(40, 0.7f);
-    // Collisions look at these on every query, so they aren't looked up in entityMap. Almost always empty
-    public final List<PacketEntityShulker> shulkers = new ArrayList<>(0);
+    // Collisions look at these on every query, so they aren't looked up in entityMap. Almost always empty, and read
+    // far more than written
+    public final List<PacketEntityShulker> shulkers = new CopyOnWriteArrayList<>();
     public final IntArraySet entitiesRemovedThisTick = new IntArraySet();
     public final Int2ObjectOpenHashMap<TrackerData> serverPositionsMap = new Int2ObjectOpenHashMap<>(40, 0.7f);
     public final Object2ObjectOpenHashMap<UUID, UserProfile> profiles = new Object2ObjectOpenHashMap<>();
@@ -344,6 +346,8 @@ public class CompensatedEntities {
             EntityData<?> mobFlags = WatchableIndexUtil.getIndex(watchableObjects, id - 1);
             if (mobFlags != null && mobFlags.getValue() instanceof Byte flags) {
                 shulker.noAI = (flags & 1) != 0;
+                // A shulker we collide with exactly tracks its own lid
+                if (shulker.noAI) player.compensatedWorld.openShulkerBoxes.removeIf(data -> data.entity == shulker);
             }
 
             EntityData<?> shulkerAttached = WatchableIndexUtil.getIndex(watchableObjects, id);
@@ -361,8 +365,7 @@ public class CompensatedEntities {
                 shulker.setPeek((byte) height.getValue());
                 ShulkerData data = new ShulkerData(shulker, player.lastTransactionSent.get(), (byte) height.getValue() == 0);
                 player.compensatedWorld.openShulkerBoxes.remove(data);
-                // A shulker we collide with exactly tracks its own lid
-                if (!shulker.hasExactBox()) player.compensatedWorld.openShulkerBoxes.add(data);
+                if (!shulker.isBox()) player.compensatedWorld.openShulkerBoxes.add(data);
             }
         }
 
