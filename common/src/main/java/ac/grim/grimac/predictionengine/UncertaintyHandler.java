@@ -379,19 +379,42 @@ public class UncertaintyHandler {
     // largest offset before any reduction, one console line every 20 movement ticks (totals, then the last 20 ticks)
     private int testTicks, testHard;
     private double testMaxRaw;
+    private int testBoxes;
     private final StringBuilder testBits = new StringBuilder();
 
     public void countHardState(double rawOffset) {
         boolean hard = lastHardCollidingLerpingEntity.hasOccurredSince(3);
         testTicks++;
+        // TEST ONLY: one line for every tick whose prediction is off at all, with what the shulker boxes were
+        int boxes = 0;
+        StringBuilder boxInfo = new StringBuilder();
+        for (PacketEntityShulker shulker : player.compensatedEntities.shulkers) {
+            if (!shulker.hasExactBox()) continue;
+            boxes++;
+            if (boxes <= 2) {
+                SimpleCollisionBox b = shulker.getSolidBox(), l = shulker.getLargestBox();
+                boxInfo.append(String.format(java.util.Locale.ROOT, " box[%.0f %.3f..%.3f %.0f lid %.3f..%.3f open %s]",
+                        b.minX, b.minY, b.maxY, b.minZ, l.minY, l.maxY, shulker.getOpenDirection()));
+            }
+        }
+        testBoxes = Math.max(testBoxes, boxes);
+        if (rawOffset > 5e-4) {
+            ac.grim.grimac.utils.anticheat.LogUtil.info(String.format(java.util.Locale.ROOT,
+                    "OFFSET %s t%d raw %.5f actual %.4f %.4f %.4f predicted %.4f %.4f %.4f pos %.3f %.3f %.3f pose %s ground %s/%s hard %s pushers %s boxes %d%s",
+                    player.getName(), testTicks, rawOffset, player.actualMovement.getX(), player.actualMovement.getY(), player.actualMovement.getZ(),
+                    player.predictedVelocity.vector.getX(), player.predictedVelocity.vector.getY(), player.predictedVelocity.vector.getZ(),
+                    player.x, player.y, player.z, player.pose, player.onGround, player.clientClaimsLastOnGround, hard,
+                    collidingEntities, boxes, boxInfo));
+        }
         if (hard) testHard++;
         testMaxRaw = Math.max(testMaxRaw, rawOffset);
         testBits.append(hard ? '1' : '0');
         if (testBits.length() >= 20) {
             ac.grim.grimac.utils.anticheat.LogUtil.info("HARDSTATE " + player.getName() + " " + testHard + "/" + testTicks + " " + testBits
-                    + " maxraw " + String.format(java.util.Locale.ROOT, "%.4f", testMaxRaw));
+                    + " maxraw " + String.format(java.util.Locale.ROOT, "%.4f", testMaxRaw) + " boxes " + testBoxes);
             testBits.setLength(0);
             testMaxRaw = 0;
+            testBoxes = 0;
         }
     }
 
