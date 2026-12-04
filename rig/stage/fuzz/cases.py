@@ -234,6 +234,48 @@ def fluid_lava_stand(client):
     return sc, POS_BEFORE, []
 
 
+def pose_log(p, client, ticks):
+    # whether the server has the player in the 0.6 tall crawl box: none of their box reaches the block above their feet
+    ev = []
+    for t in ticks:
+        vol, me = f'execute at {p} positioned ~-0.5 ~1 ~-0.5', f'@a[name={p},dx=0,dy=0,dz=0]'
+        ev += [(t, 'rcon', f'{vol} unless entity {me} run say POSE c{client} t{t} crawl'),
+               (t, 'rcon', f'{vol} if entity {me} run say POSE c{client} t{t} stand')]
+    return ev
+
+
+def gsit_crawl(client, crawl):
+    # 12-04, issue 2843's baseline on an honest client: GSit's crawl keeps an invisible shulker over the player (sent
+    # to them alone, moved on every step) so their client can't stand up. Started the way a player does it, GSit's
+    # double sneak while looking down (a plugin command under `execute as` from rcon keeps the console as its sender on
+    # Paper, so /crawl can't be run for them), and ended with its get up sneak. 40 ticks south, a turn, 40 ticks west.
+    # The control keeps every look and key but the sneaks, so it walks the same timeline standing
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+    ev = [(3, 'rcon', f'tp {p} {ox + 4.5} {y} {oz - 5.5} 0 0'), (6, 'flick', '0.0 80.0'), (24, 'flick', '0.0 0.0'),
+          (30, 'down', 'forward'), (70, 'up', 'forward'), (72, 'look', '90.0'), (78, 'down', 'forward'),
+          (118, 'up', 'forward')]
+    if crawl:
+        ev += [(14, 'down', 'sneak'), (16, 'up', 'sneak'), (18, 'down', 'sneak'), (20, 'up', 'sneak'),
+               (122, 'down', 'sneak'), (124, 'up', 'sneak')]
+    ev += pose_log(p, client, (12, 28, 60, 100, 120, 132)) + pos_log(p, (29, 71, 119, 134))
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 136, 'events': ev}
+    # GSit ends a crawl on any teleport: one in place afterwards, so a crawl a missed key left running can't reach the next run
+    return sc, POS_BEFORE, [f'execute as {p} at @s run tp @s ~ ~ ~'] if crawl else []
+
+
+# Third party plugins a case needs, by release and sha256 (fuzz/plugins.py puts them into the staged server, only for
+# the cases that name them). 'config' is a file from the jar written into plugins/ with the given edits
+PLUGINS = {
+    # GSit 3.8.0 (2026-11-04, GPL-3.0, github.com/gecolay/GSit), the newest release, with its 26.3 module. Its own
+    # config with double sneak crawling on and 2 s between the two presses, so a slow CI tick can't miss the window
+    'gsit': {'jar': 'GSit-3.8.0.jar', 'url': 'https://github.com/gecolay/GSit/releases/download/3.8.0/GSit-3.8.0.jar',
+             'sha256': '669820b42047eac476ec754142c682dca4f396e0b84f178e7959cf236e64cc4a',
+             'config': ('config.yml', 'GSit/config.yml', [('double-sneak: false', 'double-sneak: true'),
+                                                         ('double-sneak-time: 400', 'double-sneak-time: 2000')])},
+}
+
+
 CASES = {
     'dig-down-60': {'make': dig_down, 'expect': 'FastBreak on 2.0 until #2987 merges (#1281)'},
     'dismount-stand': {'make': lambda c: dismount(c, 'stand'), 'expect': 'Simulation on 2.0 until #3006 merges'},
@@ -294,11 +336,19 @@ BY_NAME.update({
                             'expect': '0 on 2.0, Simulation on test/fluid-update-mirror if one fluid update is over the threshold'},
     'fluid-lava-stand': {'make': fluid_lava_stand,
                          'expect': '0 on 2.0, Simulation on test/fluid-update-mirror if one fluid update is over the threshold'},
+    'gsit-crawl': {'make': lambda c: gsit_crawl(c, True), 'plugins': ['gsit'],
+                   'expect': '0 on every build: an honest client crawling with GSit (issue 2843 baseline)'},
+    'gsit-crawl-control': {'make': lambda c: gsit_crawl(c, False), 'plugins': ['gsit'],
+                           'expect': '0 on every build: the same looks and keys without the crawl'},
 })
 
 
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
+
+
+def plugins(names):
+    return sorted({p for n in names for p in (CASES.get(n) or BY_NAME.get(n) or {}).get('plugins', [])})
 
 
 def version(name):
