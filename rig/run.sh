@@ -40,6 +40,7 @@ if [ "${JCMD_PROBE:-0}" = 1 ]; then
     echo "seconds $(echo "$E - $S" | bc)"; echo "loaders $(grep -c "^0x" /tmp/cl.txt)"; grep "^0x" /tmp/cl.txt | awk '{print $NF}' | sort | uniq -c | sort -rn | head -8;
     echo "classes $(grep -cE "^ *[0-9]+:" /tmp/ch.txt)"; echo "minecraft classes $(grep -cE "net\.minecraft\." /tmp/ch.txt)"; echo "native libs $(grep -c "\.so" /tmp/dl.txt)";
     echo "agent flags $(grep -cE "javaagent|agentlib|agentpath" /tmp/cmd.txt)"; tail -3 /tmp/cl.txt; } > /out/jcmd.txt 2>&1
+  P2=$(pgrep -f "net.minecraft.client.main.Main" | sed -n 2p); python3 -I /rig/fuzz/jcmd_diff.py $P /opt/jdk/bin/jcmd $P2 >> /out/jcmd.txt 2>&1
 fi
 grep -h -E 'Using graphics (backend|device)' /rig/mc-fuzz/1/logs/latest.log | tee -a /out/timing.txt
 cd /rig && python3 -I fuzz/fuzz.py setup 2 > /out/setup.log 2>&1
