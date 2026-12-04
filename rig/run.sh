@@ -32,6 +32,15 @@ for i in 1 2; do
 done
 for i in $(seq 1 300); do [ "$(grep -c 'joined the game' /rig/repro263/console.log)" -ge 2 ] && break; sleep 1; done
 stamp "clients joined: $(grep -c 'joined the game' /rig/repro263/console.log)"
+# 12-04: what a running Minecraft client says about itself over the JDK's jcmd (loaders, classes, native libraries), one client
+if [ "${JCMD_PROBE:-0}" = 1 ]; then
+  P=$(pgrep -f "net.minecraft.client.main.Main" | head -1)
+  { echo "client pid $P"; S=$(date +%s.%N); /opt/jdk/bin/jcmd $P VM.classloader_stats > /tmp/cl.txt 2>&1; /opt/jdk/bin/jcmd $P GC.class_histogram > /tmp/ch.txt 2>&1;
+    /opt/jdk/bin/jcmd $P VM.dynlibs > /tmp/dl.txt 2>&1; /opt/jdk/bin/jcmd $P VM.command_line > /tmp/cmd.txt 2>&1; E=$(date +%s.%N);
+    echo "seconds $(echo "$E - $S" | bc)"; echo "loaders $(grep -c "^0x" /tmp/cl.txt)"; grep "^0x" /tmp/cl.txt | awk '{print $NF}' | sort | uniq -c | sort -rn | head -8;
+    echo "classes $(grep -cE "^ *[0-9]+:" /tmp/ch.txt)"; echo "minecraft classes $(grep -cE "net\.minecraft\." /tmp/ch.txt)"; echo "native libs $(grep -c "\.so" /tmp/dl.txt)";
+    echo "agent flags $(grep -cE "javaagent|agentlib|agentpath" /tmp/cmd.txt)"; tail -3 /tmp/cl.txt; } > /out/jcmd.txt 2>&1
+fi
 grep -h -E 'Using graphics (backend|device)' /rig/mc-fuzz/1/logs/latest.log | tee -a /out/timing.txt
 cd /rig && python3 -I fuzz/fuzz.py setup 2 > /out/setup.log 2>&1
 ( sleep 30; python3 /cpu.py > /out/cpu.txt 2>&1 ) &

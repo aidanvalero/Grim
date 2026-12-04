@@ -72,7 +72,7 @@ jobs:
           if [ -z "$SEEDS" ]; then echo "no 26.3 cases"; exit 0; fi
           # 12-04: a case's third party plugin (GSit for gsit-crawl), pinned by sha256 and only when a named case asks for it
           python3 rig/stage/fuzz/plugins.py "$CASES" rig/stage/repro263/plugins >> "$GITHUB_STEP_SUMMARY"
-          docker run --rm -e FUZZ_RETRY_TIMER=3 -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
+          docker run --rm -e FUZZ_RETRY_TIMER=3 -e JCMD_PROBE=1 -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds $SEEDS --runs $RUNS --clients 1,2"
           grep -h "failed\|FUZZ" out/console.log | tail -40 | tee -a "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
