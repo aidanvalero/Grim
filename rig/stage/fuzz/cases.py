@@ -315,7 +315,8 @@ def box_shulker(client, peek):
     sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': jump + 46, 'events': ev}
     # peaceful would take the shulker straight back out, and it is in place 2 s before the first key
     before = POS_BEFORE + ['difficulty easy', f'kill @e[tag={tag}]', f'summon minecraft:shulker {ox + 0.5} {y} {oz + 0.5} {nbt}']
-    return sc, before, [f'kill @e[tag={tag}]']
+    # moved away before it dies: a dying shulker is there for a second, and the next run starts by standing on this spot
+    return sc, before, [f'execute as @e[tag={tag}] at @s run tp @s ~ ~ ~-24', f'kill @e[tag={tag}]']
 
 
 # Third party plugins a case needs, by release and sha256 (fuzz/plugins.py puts them into the staged server, only for
