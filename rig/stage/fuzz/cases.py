@@ -296,15 +296,18 @@ def gsit_crawl_roof(client):
     return sc, POS_BEFORE, [f'execute as {p} at @s run tp @s ~ ~ ~']
 
 
-def gsit_crawl_walking(client):
+def gsit_crawl_walking(client, getup='sneak'):
     # 12-04, #2843: into the crawl and out of it without stopping. W is down the whole time, so the tick the box
     # arrives and the tick it goes are both ticks the player is moving on: slow from the tick they are under it, full
-    # speed again from the tick after it is gone
+    # speed again from the tick after it is gone. getup='tp': the crawl is ended by a teleport in place instead of the
+    # sneak (GSit ends it on any teleport). With the sneak the player is crouching on the tick the box goes, slow
+    # either way. With the teleport nothing slows them, they walk at full speed from the tick they have stood up
     ox, oz = fuzz.origin(client)
     p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
     ev = [(3, 'rcon', f'tp {p} {ox + 4.5} {y} {oz - 5.5} 0 0'), (6, 'flick', '0.0 80.0'), (8, 'down', 'forward'),
           (14, 'down', 'sneak'), (16, 'up', 'sneak'), (18, 'down', 'sneak'), (20, 'up', 'sneak'), (24, 'flick', '0.0 0.0'),
-          (90, 'down', 'sneak'), (92, 'up', 'sneak'), (130, 'up', 'forward')]
+          (130, 'up', 'forward')]
+    ev += [(90, 'down', 'sneak'), (92, 'up', 'sneak')] if getup == 'sneak' else [(90, 'rcon', f'execute as {p} at @s run tp @s ~ ~ ~')]
     ev += pose_log(p, client, (12, 28, 60, 88, 100, 128)) + pos_log(p, (13, 29, 89, 101, 131))
     sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 134, 'events': ev}
     return sc, POS_BEFORE, [f'execute as {p} at @s run tp @s ~ ~ ~']
@@ -453,6 +456,8 @@ BY_NAME.update({
                         'expect': '0 on every build: jumping into the box, then under a real roof and out (#2843)'},
     'gsit-crawl-walking': {'make': gsit_crawl_walking, 'plugins': ['gsit'],
                            'expect': '0 on every build: into the crawl and out of it with W held (#2843)'},
+    'gsit-crawl-tp': {'make': lambda c: gsit_crawl_walking(c, 'tp'), 'plugins': ['gsit'],
+                      'expect': '0 on every build: W held, the crawl ended by a teleport in place, no sneak (#2843)'},
     'box-shulker': {'make': lambda c: box_shulker(c, 0), 'expect': '0 on every build: into, onto and off a shulker with no AI (#2843)'},
     'box-shulker-open': {'make': lambda c: box_shulker(c, 100),
                          'expect': '0 on every build: against a no AI shulker whose lid starts open and closes (#2843)'},
@@ -469,6 +474,8 @@ for _v in ('1.21.8', '1.18.1', '1.14.4'):
                              'expect': f'0 on every build: gsit-crawl on a {_v} client (#2843)'},
         f'gsit-crawl-walking-{_v}': {'make': gsit_crawl_walking, 'plugins': ['gsit'], 'version': _v,
                                      'expect': f'0 on every build: gsit-crawl-walking on a {_v} client (#2843)'},
+        f'gsit-crawl-tp-{_v}': {'make': lambda c: gsit_crawl_walking(c, 'tp'), 'plugins': ['gsit'], 'version': _v,
+                                'expect': f'0 on every build: gsit-crawl-tp on a {_v} client (#2843)'},
         f'gsit-crawl-slab-{_v}': {'make': gsit_crawl_slab, 'plugins': ['gsit'], 'version': _v,
                                   'expect': f'0 on every build: gsit-crawl-slab on a {_v} client (#2843)'},
         f'gsit-crawl-roof-{_v}': {'make': gsit_crawl_roof, 'plugins': ['gsit'], 'version': _v,
