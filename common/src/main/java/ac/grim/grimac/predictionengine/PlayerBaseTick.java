@@ -33,12 +33,13 @@ public final class PlayerBaseTick {
 
     public static boolean canEnterPose(GrimPlayer player, Pose pose, double x, double y, double z) {
         SimpleCollisionBox box = getBoundingBoxForPose(player, pose, x, y, z).expand(-1.0E-7D);
-        if (!Collisions.isEmpty(player, box)) return false;
-        // A shulker box the client may or may not have: they can't grow into it, and it doesn't shrink them, so they keep
-        // the pose they had until we know. A box that only changes block stays over them either way
-        if (pose.height <= player.pose.height || !player.uncertaintyHandler.couldUncertainShulkerBoxBeIn(box)) return true;
-        player.uncertaintyHandler.lastPoseHeldByShulkerBox.reset(); // if it was gone they have stood up, and move like it
-        return false;
+        return Collisions.isEmpty(player, box) && !isHeldByShulkerBox(player, pose, box);
+    }
+
+    // A shulker box the client may or may not have: they can't grow into it, and it doesn't shrink them, so they keep
+    // the pose they had until we know. A box that only changes block stays over them either way
+    private static boolean isHeldByShulkerBox(GrimPlayer player, Pose pose, SimpleCollisionBox box) {
+        return pose.height > player.pose.height && player.uncertaintyHandler.couldUncertainShulkerBoxBeIn(box);
     }
 
     private static @NotNull SimpleCollisionBox getBoundingBoxForPose(GrimPlayer player, Pose pose, double x, double y, double z) {
@@ -225,6 +226,10 @@ public final class PlayerBaseTick {
             // In my testing this seems good but still don't have full confidence for versions like 1.13
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14) &&
                     !player.inVehicle() && !canEnterPose(player, pose, player.x, player.y, player.z)) {
+                // No block is in the way, so it is a shulker box in doubt: without it they are in that pose already
+                if (Collisions.isEmpty(player, getBoundingBoxForPose(player, pose, player.x, player.y, player.z).expand(-1.0E-7D))) {
+                    player.uncertaintyHandler.lastPoseHeldByShulkerBox.reset();
+                }
                 if (canEnterPose(player, Pose.CROUCHING, player.x, player.y, player.z)) {
                     pose = Pose.CROUCHING;
                 } else {

@@ -78,7 +78,7 @@ public class PacketEntityShulker extends PacketEntity {
         return noAI && !isDead && riding == null
                 && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17)
                 && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_17)
-                && getAttributeValue(Attributes.SCALE) == 1 && ticksUntilSettled == 0 && !oddPeek;
+                && getAttributeValue(Attributes.SCALE) == 1 && lastScale == 1 && ticksUntilSettled == 0 && !oddPeek;
     }
 
     /**

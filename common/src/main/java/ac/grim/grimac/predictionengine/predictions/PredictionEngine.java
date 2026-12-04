@@ -707,7 +707,9 @@ public class PredictionEngine {
         // If such a box did stop them, it took their speed that way with it, and a tick of gravity has gone by since.
         // We never collided with it, so our own speed for them still has the jump in it
         if (player.uncertaintyHandler.lastUncertainShulkerBox.hasOccurredSince(1)) {
-            box.minY = Math.min(box.minY, -player.gravity * 0.98F);
+            double afterStop = -player.gravity * 0.98F; // up for a player whose gravity is negative
+            box.minY = Math.min(box.minY, afterStop);
+            box.maxY = Math.max(box.maxY, afterStop);
         }
 
         // Handle missing a tick with friction in vehicles
