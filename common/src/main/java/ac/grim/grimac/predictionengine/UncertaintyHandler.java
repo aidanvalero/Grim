@@ -349,14 +349,23 @@ public class UncertaintyHandler {
         shulkerLidBox = null;
         if (player.compensatedEntities.shulkers.isEmpty()) return;
 
-        SimpleCollisionBox expandedBB = player.boundingBox.copy().expand(1);
+        // Only where the player can reach the lid this tick
+        SimpleCollisionBox reach = player.boundingBox.copy().expand(Math.abs(player.clientVelocity.getX()) + 0.1,
+                Math.abs(player.clientVelocity.getY()) + 0.1, Math.abs(player.clientVelocity.getZ()) + 0.1);
         for (PacketEntityShulker shulker : player.compensatedEntities.shulkers) {
             if (!shulker.hasExactBox()) continue;
             double lid = shulker.getLidUncertainty();
-            if (lid <= 0 || !shulker.getLargestBox().isIntersected(expandedBB)) continue;
+            if (lid <= 0 || !shulker.getLargestBox().isIntersected(reach)) continue;
+
+            BlockFace open = shulker.getOpenDirection();
+            // Standing on a lid as it rises or sinks changes the player's ground state as well, that stays with the
+            // hard entity state
+            if (open == BlockFace.UP && player.boundingBox.minY > shulker.getSolidBox().maxY - 0.1) {
+                lastHardCollidingLerpingEntity.reset();
+                continue;
+            }
 
             if (shulkerLidBox == null) shulkerLidBox = new SimpleCollisionBox(0, 0, 0, 0, 0, 0, false);
-            BlockFace open = shulker.getOpenDirection();
             shulkerLidBox.minX = Math.min(shulkerLidBox.minX, open.getModX() * lid);
             shulkerLidBox.minY = Math.min(shulkerLidBox.minY, open.getModY() * lid);
             shulkerLidBox.minZ = Math.min(shulkerLidBox.minZ, open.getModZ() * lid);
