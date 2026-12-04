@@ -70,22 +70,21 @@ public class MovementTicker {
             final EntityTeam playerTeam = teamHandler != null ? teamHandler.getPlayerTeam() : null;
             for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
                 // TODO actually handle entity collisions instead of this awfulness
-                SimpleCollisionBox entityBox = entity.getPossibleCollisionBoxes();
-                if (!playerBox.isCollided(entityBox)) continue;
-
-                possibleRiptideEntities++;
-
-                if (!entity.isPushable()) continue;
-
-                // We know this shulker's box, and it only pushes a player it is inside of
-                if (entity instanceof PacketEntityShulker shulker && shulker.hasExactBox()) {
+                if (entity instanceof PacketEntityShulker shulker && shulker.isBox()) {
+                    // We know where this shulker's box can be, and it only pushes a player it is inside of
                     if (pushedBox == null) {
                         pushedBox = player.boundingBox.copy();
                         pushedBox.encompass(GetBoundingBox.getPlayerBoundingBox(player, player.x, player.y, player.z));
                         pushedBox.expand(player.getMovementThreshold());
                     }
                     if (!shulker.couldBeInside(pushedBox)) continue;
+                } else if (!playerBox.isCollided(entity.getPossibleCollisionBoxes())) {
+                    continue;
                 }
+
+                possibleRiptideEntities++;
+
+                if (!entity.isPushable()) continue;
 
                 // Filters out entities that can't be pushed/collided because of team collision rules
                 // Also handles 1.9+ player on 1.8- server with ViaVersion prevent-collision disabled.

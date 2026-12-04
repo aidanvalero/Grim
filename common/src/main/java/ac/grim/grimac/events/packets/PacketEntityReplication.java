@@ -436,6 +436,11 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             boolean removesShulker = false;
             for (int entityID : destroyEntityIds) {
                 removesShulker |= isShulker(entityID);
+            }
+            // Before the IDs go on the list below, a transaction of ours empties it
+            if (removesShulker) sendPreWave();
+
+            for (int entityID : destroyEntityIds) {
                 despawnedEntitiesThisTransaction.add(entityID);
                 player.compensatedEntities.serverPositionsMap.remove(entityID);
                 // Remove the tracked vehicle (handling tracking knockback) if despawned
@@ -446,7 +451,6 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
             if (removesShulker) {
                 // The client stops colliding with a shulker when it reads this, which is before the entity is gone for us
-                sendPreWave();
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
                     for (int entityId : destroyEntityIds) {
                         if (player.compensatedEntities.getEntity(entityId) instanceof PacketEntityShulker shulker) shulker.removing = true;
@@ -600,10 +604,10 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         } else if (type == EntityTypes.SHULKER) {
             sendPreWave(); // the client can collide with it from the tick it arrives
         }
-        if (type == EntityTypes.SHULKER && entityMetadata != null) { // a spawn packet that carries the peek
+        if (type == EntityTypes.SHULKER) { // the client has it for sure from the transaction after
             final int spawnTransaction = player.lastTransactionSent.get();
             player.latencyUtils.addRealTimeTask(spawnTransaction + 1, () -> {
-                if (player.compensatedEntities.getEntity(entityID) instanceof PacketEntityShulker shulker) shulker.onMetadataArrived();
+                if (player.compensatedEntities.getEntity(entityID) instanceof PacketEntityShulker shulker) shulker.onSpawnArrived();
             });
         }
 

@@ -179,6 +179,9 @@ public class CompensatedEntities {
 
     public PacketEntity addEntity(int entityID, UUID uuid, EntityType entityType, Vector3d position, float xRot, int data) {
         // Dropped items are all server sided and players can't interact with them (except create them!), save the performance
+        // A spawn packet for an ID the client already has replaces that entity, whatever the new one is
+        if (entityMap.get(entityID) instanceof PacketEntityShulker replaced) shulkers.remove(replaced);
+
         if (entityType == EntityTypes.ITEM) return null;
 
         PacketEntity packetEntity;
@@ -198,8 +201,6 @@ public class CompensatedEntities {
             packetEntity = new PacketEntityRideable(player, uuid, entityType, position.getX(), position.getY(), position.getZ());
         } else if (EntityTypes.SHULKER.equals(entityType)) {
             packetEntity = new PacketEntityShulker(player, uuid, entityType, position.getX(), position.getY(), position.getZ());
-            PacketEntity replaced = entityMap.get(entityID);
-            if (replaced instanceof PacketEntityShulker) shulkers.remove(replaced);
             shulkers.add((PacketEntityShulker) packetEntity);
         } else if (EntityTypes.STRIDER.equals(entityType)) {
             packetEntity = new PacketEntityStrider(player, uuid, entityType, position.getX(), position.getY(), position.getZ());
@@ -347,14 +348,14 @@ public class CompensatedEntities {
             if (mobFlags != null && mobFlags.getValue() instanceof Byte flags) {
                 shulker.noAI = (flags & 1) != 0;
                 // A shulker we collide with exactly tracks its own lid
-                if (shulker.noAI) player.compensatedWorld.openShulkerBoxes.removeIf(data -> data.entity == shulker);
+                if (shulker.isBox()) player.compensatedWorld.openShulkerBoxes.removeIf(data -> data.entity == shulker);
             }
 
             EntityData<?> shulkerAttached = WatchableIndexUtil.getIndex(watchableObjects, id);
 
             if (shulkerAttached != null) {
                 // This NMS -> Bukkit conversion is great and works in all 11 versions.
-                shulker.facing = BlockFace.valueOf(shulkerAttached.getValue().toString().toUpperCase());
+                shulker.setFacing(BlockFace.valueOf(shulkerAttached.getValue().toString().toUpperCase()));
             }
 
             // ATTACH_POS was removed in 1.17, shifting PEEK from id+2 to id+1

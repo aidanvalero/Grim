@@ -653,11 +653,9 @@ public class PredictionEngine {
             box.expandMax(rod.maxX, rod.maxY, rod.maxZ);
         }
 
-        SimpleCollisionBox lid = player.uncertaintyHandler.shulkerLidBox;
-        if (lid != null) {
-            box.expandMin(lid.minX, lid.minY, lid.minZ);
-            box.expandMax(lid.maxX, lid.maxY, lid.maxZ);
-        }
+        // An opening shulker lid moves what is in its way by the step it took
+        box.expandMin(-player.uncertaintyHandler.lidPushX, -player.uncertaintyHandler.lidPushY, -player.uncertaintyHandler.lidPushZ);
+        box.expandMax(player.uncertaintyHandler.lidPushX, player.uncertaintyHandler.lidPushY, player.uncertaintyHandler.lidPushZ);
 
         // Player velocity can multiply 0.4-0.45 (guess on max) when the player is on slime with
         // a Y velocity of 0 to 0.1.  Because 0.03 we don't know this so just give lenience here
@@ -700,7 +698,9 @@ public class PredictionEngine {
         //
         // Or the player is switching in and out of controlling a vehicle, in which friction messes it up
         //
-        if (player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(0) || player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(3) || (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13) && vector.vector.getY() > 0 && vector.isZeroPointZeroThree() && !Collisions.isEmpty(player, GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.lastX, vector.vector.getY() + player.lastY + 0.6, player.lastZ, 0.6f, 1.26f)))) {
+        // A shulker box the client may have and we don't collide with can only stop the player short, the same way
+        if (player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(0) || player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(3)
+                || player.uncertaintyHandler.lastUncertainShulkerBox.hasOccurredSince(1) || (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13) && vector.vector.getY() > 0 && vector.isZeroPointZeroThree() && !Collisions.isEmpty(player, GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.lastX, vector.vector.getY() + player.lastY + 0.6, player.lastZ, 0.6f, 1.26f)))) {
             box.expandToAbsoluteCoordinates(0, 0, 0);
         }
 

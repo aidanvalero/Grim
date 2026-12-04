@@ -255,15 +255,15 @@ public final class Collisions {
         return false;
     }
 
-    // A shulker a plugin holds still is a solid box on the client, the same as a block
+    // A shulker a plugin holds still is a solid box on the client, the same as a block. Only once the client has it for
+    // sure, and only the part its lid has reached for sure (PacketEntityShulker#isUncertain for the rest)
     private static boolean addShulkerBoxes(GrimPlayer player, SimpleCollisionBox wantedBB, List<SimpleCollisionBox> listOfBlocks, boolean onlyCheckCollide) {
         List<PacketEntityShulker> shulkers = player.compensatedEntities.shulkers;
         if (shulkers.isEmpty()) return false;
 
         PacketEntity root = player.compensatedEntities.self.getRootVehicle();
         SimpleCollisionBox nearby = null;
-        for (int i = 0; i < shulkers.size(); i++) {
-            PacketEntityShulker shulker = shulkers.get(i);
+        for (PacketEntityShulker shulker : shulkers) {
             // Entities in our own vehicle stack can't be collided with
             if (!shulker.hasExactBox() || shulker.getRootVehicle() == root) continue;
 
