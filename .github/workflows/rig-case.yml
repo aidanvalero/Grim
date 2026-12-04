@@ -117,9 +117,16 @@ jobs:
           # 12-04: ping for the clients on the join relay (fuzz/hold_join.py reads this file a few times a second)
           # it starts at none, fuzz/suite.py switches it on once the clients are in
           mkdir -p out && echo "0 0" > out/lag.txt && chmod 666 out/lag.txt && echo "ping: ${PING:-none}" >> "$GITHUB_STEP_SUMMARY"
-          docker run --rm -e FUZZ_RETRY_TIMER=3 -e HOLD_LAG_FILE=/out/lag.txt -e FUZZ_PING="$PING" -e OLD_VERSIONS="${{ steps.old.outputs.versions }}" \
-            -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
-            bash /run_old.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds ${{ steps.old.outputs.seeds }} --runs $RUNS"
+          # 12-04: an old client times out on the join relay in about one job in five ("Failed to connect to the
+          # server: Timed out" on its screen, stock builds too) and then no case runs. Such a job is flown again
+          for try in 1 2 3; do
+            echo "0 0" > out/lag.txt
+            docker run --rm -e FUZZ_RETRY_TIMER=3 -e HOLD_LAG_FILE=/out/lag.txt -e FUZZ_PING="$PING" -e OLD_VERSIONS="${{ steps.old.outputs.versions }}" \
+              -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+              bash /run_old.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds ${{ steps.old.outputs.seeds }} --runs $RUNS"
+            grep -q "driver errors 0" out/timing.txt && break
+            echo "try $try: a client dropped, flying the job again" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
           grep -h "failed\|FUZZ" out/*.log | tail -40 | tee -a "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always() && steps.old.outputs.seeds != ''
