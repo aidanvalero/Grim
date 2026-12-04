@@ -115,8 +115,9 @@ jobs:
           # 12-04: the same pinned third party plugin step as the fly job, for old client cases that name one
           python3 rig/stage/fuzz/plugins.py "$CASES" rig/stage/repro263/plugins >> "$GITHUB_STEP_SUMMARY"
           # 12-04: ping for the clients on the join relay (fuzz/hold_join.py reads this file a few times a second)
-          mkdir -p out && echo "${PING:-0 0}" > out/lag.txt && echo "ping: $(cat out/lag.txt)" >> "$GITHUB_STEP_SUMMARY"
-          docker run --rm -e FUZZ_RETRY_TIMER=3 -e HOLD_LAG_FILE=/out/lag.txt -e OLD_VERSIONS="${{ steps.old.outputs.versions }}" \
+          # it starts at none, fuzz/suite.py switches it on once the clients are in
+          mkdir -p out && echo "0 0" > out/lag.txt && chmod 666 out/lag.txt && echo "ping: ${PING:-none}" >> "$GITHUB_STEP_SUMMARY"
+          docker run --rm -e FUZZ_RETRY_TIMER=3 -e HOLD_LAG_FILE=/out/lag.txt -e FUZZ_PING="$PING" -e OLD_VERSIONS="${{ steps.old.outputs.versions }}" \
             -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run_old.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds ${{ steps.old.outputs.seeds }} --runs $RUNS"
           grep -h "failed\|FUZZ" out/*.log | tail -40 | tee -a "$GITHUB_STEP_SUMMARY" || true

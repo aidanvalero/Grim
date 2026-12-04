@@ -38,6 +38,13 @@ for k in range(a.runs):
         queues.setdefault(v, queue.Queue()).put((key, k))
 tail = fuzz.Tail()
 tail.start()
+# 12-04: FUZZ_PING="<min ms> <max ms>", the one-way delay for the clients on the join relay (fuzz/hold_join.py). It goes
+# into the relay's file here and not before, a 1.18.1 client that joined with the delay already on dropped after 11 s
+if os.environ.get('FUZZ_PING', '').strip() and os.environ.get('HOLD_LAG_FILE'):
+    with open(os.environ['HOLD_LAG_FILE'], 'w') as f:
+        f.write(os.environ['FUZZ_PING'].strip() + chr(10))
+    time.sleep(1.5)                   # the relay rereads its file a few times a second
+    print('ping', os.environ['FUZZ_PING'].strip(), flush=True)
 results, lock = {}, threading.Lock()
 errors = {c: 0 for c in clients}
 GIVE_UP = 15                          # driver errors before a client stops taking work (its seeds go to the others)
