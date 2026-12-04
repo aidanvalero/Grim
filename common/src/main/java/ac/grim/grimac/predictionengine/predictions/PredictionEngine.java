@@ -704,6 +704,12 @@ public class PredictionEngine {
             box.expandToAbsoluteCoordinates(0, 0, 0);
         }
 
+        // If such a box did stop them, it took their speed that way with it, and a tick of gravity has gone by since.
+        // We never collided with it, so our own speed for them still has the jump in it
+        if (player.uncertaintyHandler.lastUncertainShulkerBox.hasOccurredSince(1)) {
+            box.expandToAbsoluteCoordinates(0, -player.gravity * 0.98F, 0);
+        }
+
         // Handle missing a tick with friction in vehicles
         // TODO: Attempt to fix mojang's netcode here
         if (player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(1)) {
