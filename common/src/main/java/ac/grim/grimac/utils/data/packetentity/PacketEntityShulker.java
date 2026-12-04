@@ -17,6 +17,8 @@ import java.util.UUID;
 public class PacketEntityShulker extends PacketEntity {
     // How far the lid eases towards its target each client tick, Shulker#updatePeekAmount
     private static final float LID_STEP = 0.05F;
+    // The most one of those steps moves the lid, at half open
+    private static final double LARGEST_LID_PUSH = 0.0786;
     // Ticks after a box appears, changes block or moves its lid where Phase lets a player be found inside it
     private static final int BOX_CHANGED_TICKS = 3;
 
@@ -25,6 +27,8 @@ public class PacketEntityShulker extends PacketEntity {
     // Mob flag 1. Without AI a shulker only moves, turns or opens when a plugin makes it, and plugins use them as solid
     // boxes: GSit's crawl holds one over the player's head
     public boolean noAI = false;
+    // The spawn packet has passed its first transaction but not its second, so the client may not have this box yet
+    private boolean arriving = true;
     // The destroy packet has passed its first transaction, so the client may not have this box anymore
     public boolean removing = false;
 
@@ -32,6 +36,7 @@ public class PacketEntityShulker extends PacketEntity {
     // bounds only differ while it is moving
     private float lidLow, lidHigh;
     private float lastLidLow, lastLidHigh;
+    private float lidLowTwoTicksAgo;
     // The peeks the client can be easing towards. They differ from when the client may have a new peek (the transaction
     // before its packet) until it must have it (the one after)
     private float targetLow, targetHigh;
@@ -40,9 +45,12 @@ public class PacketEntityShulker extends PacketEntity {
     private float newestLow, newestHigh;
     private int metadataInFlight;
     private int ticksSinceBoxChanged;
-    // A move to another block the client may not have yet, and the box it leaves
+    // A move to another block or a turn the client may not have yet, and the box it leaves
     private boolean blockChangeInFlight;
-    private SimpleCollisionBox boxBeforeMove;
+    private boolean turnInFlight;
+    private SimpleCollisionBox boxBeforeChange;
+    // Player ticks left where the box isn't trusted after it stopped riding something
+    private int ticksUntilSettled;
     // The client's shulker has ticked, which is when a move to another block starts resetting its peek
     private final int createdAtTransaction;
     private boolean hasTicked;
@@ -71,9 +79,44 @@ public class PacketEntityShulker extends PacketEntity {
                 && getAttributeValue(Attributes.SCALE) == 1;
     }
 
-    /** {@link #isBox()} and the client still has it */
+    /**
+     * {@link #isBox()} and the client has it where we do for sure. Around a packet that adds, moves, turns or removes
+     * it the client has the box or doesn't, from the transaction before the packet to the one after. In that time it
+     * is in no collision here, see {@link #isUncertain()}.
+     */
     public boolean hasExactBox() {
-        return isBox() && !removing;
+        return isBox() && !arriving && !removing && !blockChangeInFlight && !turnInFlight && ticksUntilSettled == 0;
+    }
+
+    /**
+     * A box of this shulker, or a part of one, that the client may have and we don't collide with: the whole box
+     * while a packet is on the way, and the stretch of a moving lid that we can't place.
+     */
+    public boolean isUncertain() {
+        return !hasExactBox() || getLidUncertainty() > 0;
+    }
+
+    /** The transaction after its spawn packet */
+    public void onSpawnArrived() {
+        arriving = false;
+        ticksSinceBoxChanged = 0;
+        onMetadataArrived();
+    }
+
+    public void setFacing(BlockFace face) {
+        if (face == facing) return;
+        rememberBoxBeforeChange(getLargestBox());
+        turnInFlight = true;
+        facing = face;
+    }
+
+    // The client may still have this box until the packet that changes it has arrived for sure
+    private void rememberBoxBeforeChange(SimpleCollisionBox box) {
+        if (boxBeforeChange == null) {
+            boxBeforeChange = box;
+        } else {
+            boxBeforeChange.encompass(box);
+        }
     }
 
     public void setPeek(int rawPeek) {
@@ -93,6 +136,11 @@ public class PacketEntityShulker extends PacketEntity {
         if (metadataInFlight == 0) {
             targetLow = newestLow;
             targetHigh = newestHigh;
+            if (turnInFlight) {
+                turnInFlight = false;
+                ticksSinceBoxChanged = 0;
+            }
+            if (!blockChangeInFlight) boxBeforeChange = null;
         }
     }
 
@@ -107,9 +155,8 @@ public class PacketEntityShulker extends PacketEntity {
             return;
         }
 
-        ticksSinceBoxChanged = 0;
         blockChangeInFlight = true;
-        boxBeforeMove = boxBefore;
+        rememberBoxBeforeChange(boxBefore);
         // Shulker#setPos closes the lid when the block changes, unless the shulker hasn't ticked yet
         if (hasTicked) newestHigh = 0;
         newestLow = 0;
@@ -122,7 +169,7 @@ public class PacketEntityShulker extends PacketEntity {
         super.onSecondTransaction(transaction);
         if (blockChangeInFlight) {
             blockChangeInFlight = false;
-            boxBeforeMove = null;
+            ticksSinceBoxChanged = 0;
             onMetadataArrived();
         }
     }
@@ -133,7 +180,14 @@ public class PacketEntityShulker extends PacketEntity {
         if (ticksSinceBoxChanged < BOX_CHANGED_TICKS) ticksSinceBoxChanged++;
         // The player has ticked with the shulker there for sure, and so has the shulker
         if (!hasTicked && player.lastTransactionReceived.get() > createdAtTransaction) hasTicked = true;
+        // After a ride it is wherever its vehicle left it until the server says, give that a moment
+        if (riding != null) {
+            ticksUntilSettled = 5;
+        } else if (ticksUntilSettled > 0) {
+            ticksUntilSettled--;
+        }
 
+        lidLowTwoTicksAgo = lastLidLow;
         lastLidLow = lidLow;
         lastLidHigh = lidHigh;
         lidLow = easeLid(lidLow, targetLow);
@@ -142,7 +196,7 @@ public class PacketEntityShulker extends PacketEntity {
             lidLow = Math.min(lidLow, targetLow);
             lidHigh = Math.max(lidHigh, targetHigh);
         }
-        if (lidLow != lastLidLow || lidHigh != lastLidHigh || lidLow != lidHigh) ticksSinceBoxChanged = 0;
+        if (lidLow != lastLidLow || lidHigh != lastLidHigh) ticksSinceBoxChanged = 0;
     }
 
     // Shulker#updatePeekAmount
@@ -193,7 +247,17 @@ public class PacketEntityShulker extends PacketEntity {
         return lidReach(highestLid()) - lidReach(lowestLid());
     }
 
-    /** The way the lid opens, and the only way it can stop or push a player */
+    /**
+     * The most the lid can have moved a player this tick. An opening lid moves whatever is in its way by the step it
+     * took (Shulker#onPeekAmountChange), a closing one moves nothing. The step is the one of this tick or of the one
+     * before, the shulker ticks after the player on the client.
+     */
+    public double getLargestLidPush() {
+        double push = Math.max(lidReach(lidHigh) - lidReach(lastLidLow), lidReach(lastLidHigh) - lidReach(lidLowTwoTicksAgo));
+        return Math.max(0, Math.min(push, LARGEST_LID_PUSH));
+    }
+
+    /** The way the lid opens, and the only way it can push a player */
     public BlockFace getOpenDirection() {
         return facing.getOppositeFace();
     }
@@ -203,7 +267,20 @@ public class PacketEntityShulker extends PacketEntity {
      * theirs (LivingEntity#pushEntities), which is all an entity that can't be walked into has left to do
      */
     public boolean couldBeInside(SimpleCollisionBox box) {
-        return getLargestBox().isIntersected(box) || (boxBeforeMove != null && boxBeforeMove.isIntersected(box));
+        return getLargestBox().isIntersected(box) || (boxBeforeChange != null && boxBeforeChange.isIntersected(box));
+    }
+
+    /**
+     * Whether a box the client may have of this shulker could be what a player with this box stands on. Only then
+     * is their ground state in doubt, a box over their head can't hold them up.
+     */
+    public boolean couldBeUnder(SimpleCollisionBox playerBox) {
+        return couldBeUnder(getLargestBox(), playerBox) || (boxBeforeChange != null && couldBeUnder(boxBeforeChange, playerBox));
+    }
+
+    private boolean couldBeUnder(SimpleCollisionBox box, SimpleCollisionBox playerBox) {
+        return box.minX < playerBox.maxX && box.maxX > playerBox.minX && box.minZ < playerBox.maxZ && box.maxZ > playerBox.minZ
+                && playerBox.minY <= box.maxY + 0.1 && playerBox.minY >= box.maxY - 0.1 - getLidUncertainty();
     }
 
     public boolean hasBoxChangedRecently() {
