@@ -296,6 +296,20 @@ def gsit_crawl_roof(client):
     return sc, POS_BEFORE, [f'execute as {p} at @s run tp @s ~ ~ ~']
 
 
+def gsit_crawl_walking(client):
+    # 12-04, #2843: into the crawl and out of it without stopping. W is down the whole time, so the tick the box
+    # arrives and the tick it goes are both ticks the player is moving on: slow from the tick they are under it, full
+    # speed again from the tick after it is gone
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+    ev = [(3, 'rcon', f'tp {p} {ox + 4.5} {y} {oz - 5.5} 0 0'), (6, 'flick', '0.0 80.0'), (8, 'down', 'forward'),
+          (14, 'down', 'sneak'), (16, 'up', 'sneak'), (18, 'down', 'sneak'), (20, 'up', 'sneak'), (24, 'flick', '0.0 0.0'),
+          (90, 'down', 'sneak'), (92, 'up', 'sneak'), (130, 'up', 'forward')]
+    ev += pose_log(p, client, (12, 28, 60, 88, 100, 128)) + pos_log(p, (13, 29, 89, 101, 131))
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 134, 'events': ev}
+    return sc, POS_BEFORE, [f'execute as {p} at @s run tp @s ~ ~ ~']
+
+
 def box_shulker(client, peek):
     # 12-04, #2843: a shulker with no AI is what plugins use as a solid box. One on the floor in the player's way:
     # walk into its side, jump onto it holding forward, across the top and off the far side. With peek its lid starts
@@ -437,6 +451,8 @@ BY_NAME.update({
                         'expect': '0 on every build: the crawl on slabs, where GSit opens the lid (#2843)'},
     'gsit-crawl-roof': {'make': gsit_crawl_roof, 'plugins': ['gsit'],
                         'expect': '0 on every build: jumping into the box, then under a real roof and out (#2843)'},
+    'gsit-crawl-walking': {'make': gsit_crawl_walking, 'plugins': ['gsit'],
+                           'expect': '0 on every build: into the crawl and out of it with W held (#2843)'},
     'box-shulker': {'make': lambda c: box_shulker(c, 0), 'expect': '0 on every build: into, onto and off a shulker with no AI (#2843)'},
     'box-shulker-open': {'make': lambda c: box_shulker(c, 100),
                          'expect': '0 on every build: against a no AI shulker whose lid starts open and closes (#2843)'},
@@ -451,6 +467,8 @@ for _v in ('1.21.8', '1.18.1', '1.14.4'):
     BY_NAME.update({
         f'gsit-crawl-{_v}': {'make': lambda c: gsit_crawl(c, True), 'plugins': ['gsit'], 'version': _v,
                              'expect': f'0 on every build: gsit-crawl on a {_v} client (#2843)'},
+        f'gsit-crawl-walking-{_v}': {'make': gsit_crawl_walking, 'plugins': ['gsit'], 'version': _v,
+                                     'expect': f'0 on every build: gsit-crawl-walking on a {_v} client (#2843)'},
         f'gsit-crawl-slab-{_v}': {'make': gsit_crawl_slab, 'plugins': ['gsit'], 'version': _v,
                                   'expect': f'0 on every build: gsit-crawl-slab on a {_v} client (#2843)'},
         f'gsit-crawl-roof-{_v}': {'make': gsit_crawl_roof, 'plugins': ['gsit'], 'version': _v,
@@ -475,6 +493,8 @@ BY_NAME.update({
                              'expect': '0 on every build: standing on a no AI shulker when it is moved away (#2843)'},
     'gsit-crawl-3x3': {'make': lambda c: gsit_crawl(c, True), 'plugins': ['gsit-3x3'],
                        'expect': '0 on every build: gsit-crawl under nine boxes (#2843)'},
+    'gsit-crawl-walking-3x3': {'make': gsit_crawl_walking, 'plugins': ['gsit-3x3'],
+                               'expect': '0 on every build: gsit-crawl-walking under nine boxes (#2843)'},
     'gsit-crawl-slab-3x3': {'make': gsit_crawl_slab, 'plugins': ['gsit-3x3'],
                             'expect': '0 on every build: gsit-crawl-slab under nine boxes (#2843)'},
     'gsit-crawl-roof-3x3': {'make': gsit_crawl_roof, 'plugins': ['gsit-3x3'],
