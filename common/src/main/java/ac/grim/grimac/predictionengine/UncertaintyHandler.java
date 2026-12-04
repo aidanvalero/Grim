@@ -93,6 +93,8 @@ public class UncertaintyHandler {
     public final LastInstance lastUncertainShulkerBox;
     // And it was where it could be what they stand on
     public final LastInstance lastUncertainShulkerBoxUnderfoot;
+    // Such a box was all that kept the player in a smaller pose, so they may be in the taller one already
+    public final LastInstance lastPoseHeldByShulkerBox;
     public final LastInstance lastThirtyMillionHardBorder;
     public final LastInstance lastTeleportTicks;
     public final LastInstance lastPointThree;
@@ -114,6 +116,7 @@ public class UncertaintyHandler {
         this.lastHardCollidingLerpingEntity = new LastInstance(player);
         this.lastUncertainShulkerBox = new LastInstance(player);
         this.lastUncertainShulkerBoxUnderfoot = new LastInstance(player);
+        this.lastPoseHeldByShulkerBox = new LastInstance(player);
         this.lastThirtyMillionHardBorder = new LastInstance(player);
         this.lastTeleportTicks = new LastInstance(player);
         this.lastPointThree = new LastInstance(player);
@@ -362,7 +365,7 @@ public class UncertaintyHandler {
         if (!player.compensatedEntities.shulkers.isEmpty()) {
             // Where the player was and where they got to this tick, and what touches that
             SimpleCollisionBox reach = player.boundingBox.copy();
-            reach.encompass(GetBoundingBox.getPlayerBoundingBox(player, player.x, player.y, player.z));
+            reach.encompass(GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z));
             reach.expand(player.getMovementThreshold() + 0.01);
 
             // TEST ONLY: what the check saw, kept for the OFFSET line of this tick and the next

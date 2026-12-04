@@ -707,7 +707,7 @@ public class PredictionEngine {
         // If such a box did stop them, it took their speed that way with it, and a tick of gravity has gone by since.
         // We never collided with it, so our own speed for them still has the jump in it
         if (player.uncertaintyHandler.lastUncertainShulkerBox.hasOccurredSince(1)) {
-            box.expandToAbsoluteCoordinates(0, -player.gravity * 0.98F, 0);
+            box.minY = Math.min(box.minY, -player.gravity * 0.98F);
         }
 
         // Handle missing a tick with friction in vehicles
@@ -802,7 +802,9 @@ public class PredictionEngine {
             for (int loopUsingItem = 0; loopUsingItem <= 1; loopUsingItem++) {
                 for (VectorData possibleLastTickOutput : possibleVectors) {
                     // Only do this when there is tick skipping (unless we want to allow cheating)
-                    if (loopSlowed == 1 && !possibleLastTickOutput.isZeroPointZeroThree() && player.isForceSlowMovement())
+                    // Or when a shulker box the client may not have anymore is all that keeps them from standing up
+                    if (loopSlowed == 1 && !possibleLastTickOutput.isZeroPointZeroThree() && player.isForceSlowMovement()
+                            && !player.uncertaintyHandler.lastPoseHeldByShulkerBox.hasOccurredSince(1))
                         continue;
                     for (int strafe = strafeMin; strafe <= strafeMax; strafe++) {
                         for (int forward = forwardMin; forward <= forwardMax; forward++) {

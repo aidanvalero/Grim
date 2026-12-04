@@ -54,6 +54,8 @@ public class PacketEntityShulker extends PacketEntity {
     // The client's shulker has ticked, which is when a move to another block starts resetting its peek
     private final int createdAtTransaction;
     private boolean hasTicked;
+    private boolean oddPeek;
+    private double lastScale = 1;
 
     public PacketEntityShulker(GrimPlayer player, UUID uuid, EntityType type, double x, double y, double z) {
         super(player, uuid, type, x, y, z);
@@ -76,7 +78,7 @@ public class PacketEntityShulker extends PacketEntity {
         return noAI && !isDead && riding == null
                 && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17)
                 && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_17)
-                && getAttributeValue(Attributes.SCALE) == 1;
+                && getAttributeValue(Attributes.SCALE) == 1 && ticksUntilSettled == 0 && !oddPeek;
     }
 
     /**
@@ -85,7 +87,7 @@ public class PacketEntityShulker extends PacketEntity {
      * is in no collision here, see {@link #isUncertain()}.
      */
     public boolean hasExactBox() {
-        return isBox() && !arriving && !removing && !blockChangeInFlight && !turnInFlight && ticksUntilSettled == 0;
+        return isBox() && !arriving && !removing && !blockChangeInFlight && !turnInFlight;
     }
 
     /**
@@ -120,6 +122,8 @@ public class PacketEntityShulker extends PacketEntity {
     }
 
     public void setPeek(int rawPeek) {
+        // Outside of 0 to 100 the lid doesn't reach further the higher the peek is, such a shulker is never a box here
+        if (rawPeek < 0 || rawPeek > 100) oddPeek = true;
         newestLow = newestHigh = rawPeek * 0.01F;
         targetLow = Math.min(targetLow, newestLow);
         targetHigh = Math.max(targetHigh, newestHigh);
@@ -180,12 +184,15 @@ public class PacketEntityShulker extends PacketEntity {
         if (ticksSinceBoxChanged < BOX_CHANGED_TICKS) ticksSinceBoxChanged++;
         // The player has ticked with the shulker there for sure, and so has the shulker
         if (!hasTicked && player.lastTransactionReceived.get() > createdAtTransaction) hasTicked = true;
-        // After a ride it is wherever its vehicle left it until the server says, give that a moment
-        if (riding != null) {
+        // After a ride it is wherever its vehicle left it until the server says, and a new size is on the client
+        // somewhere around its packet. Not a box we know until that has settled
+        double scale = getAttributeValue(Attributes.SCALE);
+        if (riding != null || scale != lastScale) {
             ticksUntilSettled = 5;
         } else if (ticksUntilSettled > 0) {
             ticksUntilSettled--;
         }
+        lastScale = scale;
 
         lidLowTwoTicksAgo = lastLidLow;
         lastLidLow = lidLow;
