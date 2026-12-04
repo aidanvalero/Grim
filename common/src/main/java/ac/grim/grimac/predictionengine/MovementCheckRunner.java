@@ -575,6 +575,7 @@ public class MovementCheckRunner extends GrimProcessor {
 
         // No, don't comment about the sqrt call.  It doesn't matter unless you run sqrt thousands of times a second.
         double offset = player.predictedVelocity.vector.distance(player.actualMovement);
+        player.uncertaintyHandler.countHardState(offset); // TEST ONLY (fork, never a PR)
         offset = player.uncertaintyHandler.reduceOffset(offset);
 
         if (player.packetStateData.tryingToRiptide != clientClaimsRiptide) {
