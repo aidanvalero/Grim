@@ -15,6 +15,7 @@ on:
       runs: {description: 'runs per case and client', default: '6'}
       pr: {description: 'GrimAnticheat/Grim PR number or owner/repo:branch to fly next to stock (blank = stock only)', default: ''}
       base: {description: 'Grim commit or branch', default: '2.0'}
+      ping: {description: 'old client job only: one-way delay "<min ms> <max ms>" for the clients on the join relay (1.14.4, 1.18.1), blank = none', default: ''}
 permissions:
   contents: read
 env:
@@ -22,6 +23,7 @@ env:
   RUNS: ${{ inputs.runs || '6' }}
   PR: ${{ inputs.pr || '' }}
   BASE: ${{ inputs.base || '2.0' }}
+  PING: ${{ inputs.ping || '' }}
   PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
 jobs:
   jars:
@@ -112,7 +114,9 @@ jobs:
           mkdir -p mc-cache-old
           # 12-04: the same pinned third party plugin step as the fly job, for old client cases that name one
           python3 rig/stage/fuzz/plugins.py "$CASES" rig/stage/repro263/plugins >> "$GITHUB_STEP_SUMMARY"
-          docker run --rm -e FUZZ_RETRY_TIMER=3 -e OLD_VERSIONS="${{ steps.old.outputs.versions }}" \
+          # 12-04: ping for the clients on the join relay (fuzz/hold_join.py reads this file a few times a second)
+          mkdir -p out && echo "${PING:-0 0}" > out/lag.txt && echo "ping: $(cat out/lag.txt)" >> "$GITHUB_STEP_SUMMARY"
+          docker run --rm -e FUZZ_RETRY_TIMER=3 -e HOLD_LAG_FILE=/out/lag.txt -e OLD_VERSIONS="${{ steps.old.outputs.versions }}" \
             -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run_old.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds ${{ steps.old.outputs.seeds }} --runs $RUNS"
           grep -h "failed\|FUZZ" out/*.log | tail -40 | tee -a "$GITHUB_STEP_SUMMARY" || true
