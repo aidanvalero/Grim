@@ -204,7 +204,10 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_METADATA) {
             WrapperPlayServerEntityMetadata entityMetadata = new WrapperPlayServerEntityMetadata(event);
             schedulePoseTransition(entityMetadata, event);
-            if (isShulker(entityMetadata.getEntityId())) sendPreWave(); // its lid and AI flag change what the player collides with
+            if (isShulker(entityMetadata.getEntityId())) { // its lid and AI flag change what the player collides with
+                sendPreWave();
+                trackShulkerMetadata(entityMetadata.getEntityId(), player.lastTransactionSent.get());
+            }
             player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> player.compensatedEntities.updateEntityMetadata(entityMetadata.getEntityId(), entityMetadata.getEntityMetadata()));
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_EQUIPMENT) {
             WrapperPlayServerEntityEquipment equipment = new WrapperPlayServerEntityEquipment(event);
@@ -597,6 +600,12 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         } else if (type == EntityTypes.SHULKER) {
             sendPreWave(); // the client can collide with it from the tick it arrives
         }
+        if (type == EntityTypes.SHULKER && entityMetadata != null) { // a spawn packet that carries the peek
+            final int spawnTransaction = player.lastTransactionSent.get();
+            player.latencyUtils.addRealTimeTask(spawnTransaction + 1, () -> {
+                if (player.compensatedEntities.getEntity(entityID) instanceof PacketEntityShulker shulker) shulker.onMetadataArrived();
+            });
+        }
 
         player.compensatedEntities.serverPositionsMap.put(entityID, new TrackerData(position.getX(), position.getY(), position.getZ(), xRot, yRot, type, player.lastTransactionSent.get()));
 
@@ -680,6 +689,17 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
     // One transaction right before the first packet of the tick that needs to land on an exact client tick
     private void sendPreWave() {
         if (hasSentPreWavePacket.compareAndSet(false, true)) player.sendTransaction();
+    }
+
+    // A shulker eases its lid towards the peek in its metadata from the tick the client reads the packet, which is
+    // somewhere between the transaction before it and the one after
+    private void trackShulkerMetadata(int entityId, int transaction) {
+        player.latencyUtils.addRealTimeTask(transaction, () -> {
+            if (player.compensatedEntities.getEntity(entityId) instanceof PacketEntityShulker shulker) shulker.onMetadataSent();
+        });
+        player.latencyUtils.addRealTimeTask(transaction + 1, () -> {
+            if (player.compensatedEntities.getEntity(entityId) instanceof PacketEntityShulker shulker) shulker.onMetadataArrived();
+        });
     }
 
     private boolean isShulker(int entityId) {

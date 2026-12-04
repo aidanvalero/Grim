@@ -36,7 +36,7 @@ public class Phase extends Check implements PostPredictionListener {
 
             for (SimpleCollisionBox box : boxes) {
                 if (newBB.isIntersected(box) && !oldBB.isIntersected(box)) {
-                    if (isNewShulkerBox(box)) continue; // it arrived around the player, like a block placed inside them
+                    if (isChangedShulkerBox(box)) continue; // it arrived or grew around the player, like a block placed inside them
                     if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8)) {
                         // A bit of a hacky way to get the block state, but this is much faster to use the tuinity method for grabbing collision boxes
                         WrappedBlockState state = player.compensatedWorld.getBlock((box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, (box.minZ + box.maxZ) / 2);
@@ -54,9 +54,12 @@ public class Phase extends Check implements PostPredictionListener {
         reward();
     }
 
-    private boolean isNewShulkerBox(SimpleCollisionBox box) {
+    private boolean isChangedShulkerBox(SimpleCollisionBox box) {
         for (PacketEntityShulker shulker : player.compensatedEntities.shulkers) {
-            if (shulker.hasExactBox() && shulker.hasBoxMovedRecently() && shulker.getLargestBox().isIntersected(box)) return true;
+            if (!shulker.hasExactBox() || !shulker.hasBoxChangedRecently()) continue;
+            SimpleCollisionBox solid = shulker.getSolidBox();
+            if (solid.minX == box.minX && solid.minY == box.minY && solid.minZ == box.minZ
+                    && solid.maxX == box.maxX && solid.maxY == box.maxY && solid.maxZ == box.maxZ) return true;
         }
         return false;
     }
