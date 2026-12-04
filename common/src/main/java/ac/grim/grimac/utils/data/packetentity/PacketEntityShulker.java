@@ -286,6 +286,12 @@ public class PacketEntityShulker extends PacketEntity {
                 && playerBox.minY <= box.maxY + 0.1 && playerBox.minY >= box.maxY - 0.1 - getLidUncertainty();
     }
 
+    // TEST ONLY
+    public String debugState() {
+        return (isBox() ? "B" : "-") + (arriving ? "a" : "") + (removing ? "r" : "") + (blockChangeInFlight ? "m" : "") + (turnInFlight ? "t" : "")
+                + (ticksUntilSettled > 0 ? "s" : "") + String.format(java.util.Locale.ROOT, " lid %.2f..%.2f>%.2f..%.2f inflight %d", lidLow, lidHigh, targetLow, targetHigh, metadataInFlight);
+    }
+
     public boolean hasBoxChangedRecently() {
         return ticksSinceBoxChanged < BOX_CHANGED_TICKS;
     }

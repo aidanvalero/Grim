@@ -365,6 +365,16 @@ public class UncertaintyHandler {
             reach.encompass(GetBoundingBox.getPlayerBoundingBox(player, player.x, player.y, player.z));
             reach.expand(player.getMovementThreshold() + 0.01);
 
+            // TEST ONLY: what the check saw, kept for the OFFSET line of this tick and the next
+            testLastSnapshot = testSnapshot;
+            StringBuilder snap = new StringBuilder(String.format(java.util.Locale.ROOT, "pose %s h %.2f reach y %.3f..%.3f", player.pose,
+                    player.boundingBox.maxY - player.boundingBox.minY, reach.minY, reach.maxY));
+            for (PacketEntityShulker shulker : player.compensatedEntities.shulkers) {
+                snap.append(" {").append(shulker.debugState()).append(" exact ").append(shulker.hasExactBox()).append(" unsure ").append(shulker.isUncertain())
+                        .append(" reach ").append(shulker.couldBeInside(reach)).append(" under ").append(shulker.couldBeUnder(reach)).append("}");
+            }
+            testSnapshot = snap.toString();
+
             for (PacketEntityShulker shulker : player.compensatedEntities.shulkers) {
                 if (!shulker.isBox() || !shulker.isUncertain() || !shulker.couldBeInside(reach)) continue;
                 lastUncertainShulkerBox.reset();
@@ -388,6 +398,7 @@ public class UncertaintyHandler {
     private int testTicks, testHard;
     private double testMaxRaw;
     private int testBoxes;
+    private String testSnapshot = "", testLastSnapshot = "";
     private final StringBuilder testBits = new StringBuilder();
 
     public void countHardState(double rawOffset) {
@@ -414,7 +425,8 @@ public class UncertaintyHandler {
                     player.getName(), testTicks, rawOffset, player.actualMovement.getX(), player.actualMovement.getY(), player.actualMovement.getZ(),
                     player.predictedVelocity.vector.getX(), player.predictedVelocity.vector.getY(), player.predictedVelocity.vector.getZ(),
                     player.x, player.y, player.z, player.pose, player.onGround, player.clientClaimsLastOnGround, hard,
-                    collidingEntities, uncertain, lastUncertainShulkerBox.hasOccurredSince(1), lastUncertainShulkerBoxUnderfoot.hasOccurredSince(1), boxes, boxInfo));
+                    collidingEntities, uncertain, lastUncertainShulkerBox.hasOccurredSince(1), lastUncertainShulkerBoxUnderfoot.hasOccurredSince(1), boxes, boxInfo)
+                    + " || at check: " + testSnapshot + " || tick before: " + testLastSnapshot + " || push " + lidPushX + " " + lidPushY + " " + lidPushZ);
         }
         if (hard) testHard++;
         testMaxRaw = Math.max(testMaxRaw, rawOffset);
