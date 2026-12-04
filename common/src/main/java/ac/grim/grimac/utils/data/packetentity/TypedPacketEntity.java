@@ -31,7 +31,8 @@ public abstract class TypedPacketEntity {
         // Players can only push living entities
         // Minecarts and boats are the only non-living that can push
         // Bats, parrots, and armor stands cannot
-        if (getType() == EntityTypes.ARMOR_STAND || getType() == EntityTypes.BAT || getType() == EntityTypes.PARROT)
+        // Shulker#push is empty
+        if (getType() == EntityTypes.ARMOR_STAND || getType() == EntityTypes.BAT || getType() == EntityTypes.PARROT || getType() == EntityTypes.SHULKER)
             return false;
         return isLivingEntity || isBoat || isMinecart;
     }

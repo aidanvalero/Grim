@@ -653,6 +653,12 @@ public class PredictionEngine {
             box.expandMax(rod.maxX, rod.maxY, rod.maxZ);
         }
 
+        SimpleCollisionBox lid = player.uncertaintyHandler.shulkerLidBox;
+        if (lid != null) {
+            box.expandMin(lid.minX, lid.minY, lid.minZ);
+            box.expandMax(lid.maxX, lid.maxY, lid.maxZ);
+        }
+
         // Player velocity can multiply 0.4-0.45 (guess on max) when the player is on slime with
         // a Y velocity of 0 to 0.1.  Because 0.03 we don't know this so just give lenience here
         //

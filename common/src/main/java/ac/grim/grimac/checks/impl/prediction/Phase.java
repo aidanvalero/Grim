@@ -6,6 +6,7 @@ import ac.grim.grimac.checks.type.PostPredictionListener;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
+import ac.grim.grimac.utils.data.packetentity.PacketEntityShulker;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
@@ -35,6 +36,7 @@ public class Phase extends Check implements PostPredictionListener {
 
             for (SimpleCollisionBox box : boxes) {
                 if (newBB.isIntersected(box) && !oldBB.isIntersected(box)) {
+                    if (isNewShulkerBox(box)) continue; // it arrived around the player, like a block placed inside them
                     if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8)) {
                         // A bit of a hacky way to get the block state, but this is much faster to use the tuinity method for grabbing collision boxes
                         WrappedBlockState state = player.compensatedWorld.getBlock((box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, (box.minZ + box.maxZ) / 2);
@@ -50,5 +52,12 @@ public class Phase extends Check implements PostPredictionListener {
 
         oldBB = player.boundingBox;
         reward();
+    }
+
+    private boolean isNewShulkerBox(SimpleCollisionBox box) {
+        for (PacketEntityShulker shulker : player.compensatedEntities.shulkers) {
+            if (shulker.hasExactBox() && shulker.hasBoxMovedRecently() && shulker.getLargestBox().isIntersected(box)) return true;
+        }
+        return false;
     }
 }

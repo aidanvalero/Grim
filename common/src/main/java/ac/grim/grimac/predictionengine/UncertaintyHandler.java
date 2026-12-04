@@ -6,6 +6,7 @@ import ac.grim.grimac.utils.data.LastInstance;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityRideable;
+import ac.grim.grimac.utils.data.packetentity.PacketEntityShulker;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityStrider;
 import ac.grim.grimac.utils.lists.EvictingQueue;
 import ac.grim.grimac.utils.math.Vector3dm;
@@ -58,6 +59,8 @@ public class UncertaintyHandler {
     public boolean isSteppingNearBubbleColumn = false;
     public boolean isSteppingNearScaffolding = false;
     public boolean isSteppingNearShulker = false;
+    // How far the moving lid of a shulker we collide with exactly could have stopped or pushed the player, by axis
+    public SimpleCollisionBox shulkerLidBox = null;
     public boolean isNearGlitchyBlock = false;
     public boolean isOrWasNearGlitchyBlock = false;
     // Give horizontal lenience if the previous movement was 0.03 because their velocity is unknown
@@ -337,6 +340,30 @@ public class UncertaintyHandler {
     public void checkForHardCollision() {
         // Look for boats the player could collide with
         if (hasHardCollision()) player.uncertaintyHandler.lastHardCollidingLerpingEntity.reset();
+        checkForMovingShulkerLids();
+    }
+
+    // The box of a shulker we collide with exactly is only unknown where its lid is moving, and a lid can only stop or
+    // push a player the way it opens
+    private void checkForMovingShulkerLids() {
+        shulkerLidBox = null;
+        if (player.compensatedEntities.shulkers.isEmpty()) return;
+
+        SimpleCollisionBox expandedBB = player.boundingBox.copy().expand(1);
+        for (PacketEntityShulker shulker : player.compensatedEntities.shulkers) {
+            if (!shulker.hasExactBox()) continue;
+            double lid = shulker.getLidUncertainty();
+            if (lid <= 0 || !shulker.getLargestBox().isIntersected(expandedBB)) continue;
+
+            if (shulkerLidBox == null) shulkerLidBox = new SimpleCollisionBox(0, 0, 0, 0, 0, 0, false);
+            BlockFace open = shulker.getOpenDirection();
+            shulkerLidBox.minX = Math.min(shulkerLidBox.minX, open.getModX() * lid);
+            shulkerLidBox.minY = Math.min(shulkerLidBox.minY, open.getModY() * lid);
+            shulkerLidBox.minZ = Math.min(shulkerLidBox.minZ, open.getModZ() * lid);
+            shulkerLidBox.maxX = Math.max(shulkerLidBox.maxX, open.getModX() * lid);
+            shulkerLidBox.maxY = Math.max(shulkerLidBox.maxY, open.getModY() * lid);
+            shulkerLidBox.maxZ = Math.max(shulkerLidBox.maxZ, open.getModZ() * lid);
+        }
     }
 
     private boolean hasHardCollision() {
@@ -350,6 +377,8 @@ public class UncertaintyHandler {
 
     private boolean regularHardCollision(SimpleCollisionBox expandedBB, PacketEntity root) {
         for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
+            // A shulker we collide with exactly isn't an unknown
+            if (entity instanceof PacketEntityShulker shulker && shulker.isBox()) continue;
             if ((entity.isBoat || entity.getType() == EntityTypes.SHULKER || entity.isHappyGhast) && entity.getRootVehicle() != root
                     && entity.getPossibleCollisionBoxes().isIntersected(expandedBB)) {
                 return true;

@@ -276,6 +276,7 @@ public class CompensatedWorld implements PacketWorld {
 
     public boolean isNearHardEntity(@NotNull SimpleCollisionBox playerBox) {
         for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
+            if (entity instanceof PacketEntityShulker shulker && shulker.isBox()) continue;
             if ((entity.isBoat || entity.getType() == EntityTypes.SHULKER || entity.isHappyGhast) && player.compensatedEntities.self.getRiding() != entity) {
                 SimpleCollisionBox box = entity.getPossibleCollisionBoxes();
                 if (box.isIntersected(playerBox)) {

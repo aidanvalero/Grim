@@ -13,6 +13,7 @@ import ac.grim.grimac.utils.data.interpolation.EntityMovementTransaction;
 import ac.grim.grimac.utils.data.packetentity.DashableEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityHook;
+import ac.grim.grimac.utils.data.packetentity.PacketEntityShulker;
 import ac.grim.grimac.utils.enums.Pose;
 import ac.grim.grimac.utils.nmsutil.EntityMetadataPoseUtil;
 import ac.grim.grimac.utils.viaversion.ViaMovementTranslator;
@@ -203,6 +204,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_METADATA) {
             WrapperPlayServerEntityMetadata entityMetadata = new WrapperPlayServerEntityMetadata(event);
             schedulePoseTransition(entityMetadata, event);
+            if (isShulker(entityMetadata.getEntityId())) sendPreWave(); // its lid and AI flag change what the player collides with
             player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> player.compensatedEntities.updateEntityMetadata(entityMetadata.getEntityId(), entityMetadata.getEntityMetadata()));
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_EQUIPMENT) {
             WrapperPlayServerEntityEquipment equipment = new WrapperPlayServerEntityEquipment(event);
@@ -428,13 +430,25 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
             int[] destroyEntityIds = destroy.getEntityIds();
 
+            boolean removesShulker = false;
             for (int entityID : destroyEntityIds) {
+                removesShulker |= isShulker(entityID);
                 despawnedEntitiesThisTransaction.add(entityID);
                 player.compensatedEntities.serverPositionsMap.remove(entityID);
                 // Remove the tracked vehicle (handling tracking knockback) if despawned
                 if (player.compensatedEntities.serverPlayerVehicle != null && player.compensatedEntities.serverPlayerVehicle == entityID) {
                     player.compensatedEntities.serverPlayerVehicle = null;
                 }
+            }
+
+            if (removesShulker) {
+                // The client stops colliding with a shulker when it reads this, which is before the entity is gone for us
+                sendPreWave();
+                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
+                    for (int entityId : destroyEntityIds) {
+                        if (player.compensatedEntities.getEntity(entityId) instanceof PacketEntityShulker shulker) shulker.removing = true;
+                    }
+                });
             }
 
             final int destroyTransaction = player.lastTransactionSent.get() + 1;
@@ -580,6 +594,8 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
     public void addEntity(int entityID, UUID uuid, EntityType type, Vector3d position, float xRot, float yRot, List<EntityData<?>> entityMetadata, int extraData) {
         if (despawnedEntitiesThisTransaction.contains(entityID)) {
             player.sendTransaction();
+        } else if (type == EntityTypes.SHULKER) {
+            sendPreWave(); // the client can collide with it from the tick it arrives
         }
 
         player.compensatedEntities.serverPositionsMap.put(entityID, new TrackerData(position.getX(), position.getY(), position.getZ(), xRot, yRot, type, player.lastTransactionSent.get()));
@@ -659,6 +675,16 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         // The attributes for this entity is active, currently
         return (player.compensatedEntities.serverPlayerVehicle == null && entityID == player.entityID) ||
                 (player.compensatedEntities.serverPlayerVehicle != null && entityID == player.compensatedEntities.serverPlayerVehicle);
+    }
+
+    // One transaction right before the first packet of the tick that needs to land on an exact client tick
+    private void sendPreWave() {
+        if (hasSentPreWavePacket.compareAndSet(false, true)) player.sendTransaction();
+    }
+
+    private boolean isShulker(int entityId) {
+        TrackerData data = player.compensatedEntities.serverPositionsMap.get(entityId);
+        return data != null && data.getEntityType() == EntityTypes.SHULKER;
     }
 
     public void onEndOfTickEvent(boolean async, boolean flush) {
