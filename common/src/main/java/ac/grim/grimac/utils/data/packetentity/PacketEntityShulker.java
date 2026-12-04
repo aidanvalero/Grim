@@ -205,13 +205,15 @@ public class PacketEntityShulker extends PacketEntity {
         return current > target ? Math.max(current - LID_STEP, target) : Math.min(current + LID_STEP, target);
     }
 
-    // The shulker ticks after the player on the client, so the lid a movement saw is this tick's or the one before
+    // The lid a movement saw. Entities here tick after the movement is checked, the same as a shulker that ticks after
+    // the player on the client. One that ticks before the player is a step ahead of that, and the step before is kept
+    // for a packet that landed a tick apart from where we put it
     private float lowestLid() {
-        return Math.min(lidLow, lastLidLow);
+        return Math.min(Math.min(lidLow, lastLidLow), easeLid(lidLow, targetLow));
     }
 
     private float highestLid() {
-        return Math.max(lidHigh, lastLidHigh);
+        return Math.max(Math.max(lidHigh, lastLidHigh), easeLid(lidHigh, targetHigh));
     }
 
     // Shulker#getPhysicalPeek, how far the lid reaches out of the block
@@ -249,11 +251,12 @@ public class PacketEntityShulker extends PacketEntity {
 
     /**
      * The most the lid can have moved a player this tick. An opening lid moves whatever is in its way by the step it
-     * took (Shulker#onPeekAmountChange), a closing one moves nothing. The step is the one of this tick or of the one
-     * before, the shulker ticks after the player on the client.
+     * took (Shulker#onPeekAmountChange), a closing one moves nothing. Which step that was depends on whether the
+     * shulker ticks before or after the player on the client, so it is the largest of the ones it can be.
      */
     public double getLargestLidPush() {
-        double push = Math.max(lidReach(lidHigh) - lidReach(lastLidLow), lidReach(lastLidHigh) - lidReach(lidLowTwoTicksAgo));
+        double push = Math.max(lidReach(easeLid(lidHigh, targetHigh)) - lidReach(lidLow),
+                Math.max(lidReach(lidHigh) - lidReach(lastLidLow), lidReach(lastLidHigh) - lidReach(lidLowTwoTicksAgo)));
         return Math.max(0, Math.min(push, LARGEST_LID_PUSH));
     }
 
