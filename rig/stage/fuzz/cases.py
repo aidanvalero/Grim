@@ -172,9 +172,18 @@ def piston_arm(client, facing):
         (sx, sz), yaw = (1.0, 1.75), -90.0
     ev = [(3, 'rcon', f'tp {p} {ox + sx} {fuzz.FLOOR_Y + 1} {oz + sz} {yaw} 0'), (6, 'flick', f'{yaw} 0'),
           (12, 'down', 'forward'), (52, 'up', 'forward')]
+    # 12-03 night: where the player stood, in the client's chat log (rcon output isn't logged), and that the head was
+    # there, so a run that flags nothing shows whether the client reached the arm at all
+    hx, hz = (3, 2) if facing == 'east' else (2, 1)
+    ev += [(10, 'rcon', f'execute if block {ox + hx} {fuzz.FLOOR_Y + 1} {oz + hz} minecraft:piston_head run say HEAD {facing} ok')]
+    for t in (11, 25, 35, 50):
+        ev += [(t, 'rcon', f'execute store result score {p} px run data get entity {p} Pos[0] 1000'),
+               (t, 'rcon', f'execute store result score {p} pz run data get entity {p} Pos[2] 1000'),
+               (t, 'rcon', f'tellraw @a ["POS t{t} ",{{"score":{{"name":"{p}","objective":"px"}}}}," ",'
+                           f'{{"score":{{"name":"{p}","objective":"pz"}}}}]')]
     sc = {'build': [('set', (2, 0, 2), 'redstone_block'), ('set', (2, 1, 2), f'piston[facing={facing}]')],
           'effects': [], 'yaw': yaw, 'ticks': 60, 'events': ev}
-    return sc, [], []
+    return sc, ['scoreboard objectives add px dummy', 'scoreboard objectives add pz dummy'], []
 
 
 CASES = {
