@@ -396,7 +396,9 @@ public class UncertaintyHandler {
         // TEST ONLY: one line for every tick whose prediction is off at all, with what the shulker boxes were
         int boxes = 0;
         StringBuilder boxInfo = new StringBuilder();
+        int uncertain = 0;
         for (PacketEntityShulker shulker : player.compensatedEntities.shulkers) {
+            if (shulker.isBox() && shulker.isUncertain()) uncertain++;
             if (!shulker.hasExactBox()) continue;
             boxes++;
             if (boxes <= 2) {
@@ -408,11 +410,11 @@ public class UncertaintyHandler {
         testBoxes = Math.max(testBoxes, boxes);
         if (rawOffset > 5e-4) {
             ac.grim.grimac.utils.anticheat.LogUtil.info(String.format(java.util.Locale.ROOT,
-                    "OFFSET %s t%d raw %.5f actual %.4f %.4f %.4f predicted %.4f %.4f %.4f pos %.3f %.3f %.3f pose %s ground %s/%s hard %s pushers %s boxes %d%s",
+                    "OFFSET %s t%d raw %.5f actual %.4f %.4f %.4f predicted %.4f %.4f %.4f pos %.3f %.3f %.3f pose %s ground %s/%s hard %s pushers %s unsure %d/%s/%s boxes %d%s",
                     player.getName(), testTicks, rawOffset, player.actualMovement.getX(), player.actualMovement.getY(), player.actualMovement.getZ(),
                     player.predictedVelocity.vector.getX(), player.predictedVelocity.vector.getY(), player.predictedVelocity.vector.getZ(),
                     player.x, player.y, player.z, player.pose, player.onGround, player.clientClaimsLastOnGround, hard,
-                    collidingEntities, boxes, boxInfo));
+                    collidingEntities, uncertain, lastUncertainShulkerBox.hasOccurredSince(1), lastUncertainShulkerBoxUnderfoot.hasOccurredSince(1), boxes, boxInfo));
         }
         if (hard) testHard++;
         testMaxRaw = Math.max(testMaxRaw, rawOffset);
