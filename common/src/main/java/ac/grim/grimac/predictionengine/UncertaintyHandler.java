@@ -375,6 +375,26 @@ public class UncertaintyHandler {
         }
     }
 
+    // TEST ONLY (fork, never a PR): counts the movement ticks that run with the hard entity offset reduction on and the
+    // largest offset before any reduction, one console line every 20 movement ticks (totals, then the last 20 ticks)
+    private int testTicks, testHard;
+    private double testMaxRaw;
+    private final StringBuilder testBits = new StringBuilder();
+
+    public void countHardState(double rawOffset) {
+        boolean hard = lastHardCollidingLerpingEntity.hasOccurredSince(3);
+        testTicks++;
+        if (hard) testHard++;
+        testMaxRaw = Math.max(testMaxRaw, rawOffset);
+        testBits.append(hard ? '1' : '0');
+        if (testBits.length() >= 20) {
+            ac.grim.grimac.utils.anticheat.LogUtil.info("HARDSTATE " + player.getName() + " " + testHard + "/" + testTicks + " " + testBits
+                    + " maxraw " + String.format(java.util.Locale.ROOT, "%.4f", testMaxRaw));
+            testBits.setLength(0);
+            testMaxRaw = 0;
+        }
+    }
+
     private boolean hasHardCollision() {
         // This bounding box can be infinitely large without crashing the server.
         // This works by the proof that if you collide with an object, you will stop near the object
