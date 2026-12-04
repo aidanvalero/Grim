@@ -329,6 +329,9 @@ PLUGINS = {
              'config': ('config.yml', 'GSit/config.yml', [('double-sneak: false', 'double-sneak: true'),
                                                          ('double-sneak-time: 400', 'double-sneak-time: 2000')])},
 }
+# the same GSit with 'layers: 2', nine boxes in a 3x3 over the player. It writes the same config file, so its cases go
+# in a run of their own
+PLUGINS['gsit-3x3'] = dict(PLUGINS['gsit'], config=('config.yml', 'GSit/config.yml', PLUGINS['gsit']['config'][2] + [('layers: 1', 'layers: 2')]))
 
 
 CASES = {
@@ -424,6 +427,16 @@ for _v in ('1.21.8', '1.18.1', '1.14.4'):
         f'box-shulker-open-{_v}': {'make': lambda c: box_shulker(c, 100), 'version': _v,
                                    'expect': f'0 on every build: box-shulker-open on a {_v} client (#2843)'},
     })
+
+
+BY_NAME.update({
+    'gsit-crawl-3x3': {'make': lambda c: gsit_crawl(c, True), 'plugins': ['gsit-3x3'],
+                       'expect': '0 on every build: gsit-crawl under nine boxes (#2843)'},
+    'gsit-crawl-slab-3x3': {'make': gsit_crawl_slab, 'plugins': ['gsit-3x3'],
+                            'expect': '0 on every build: gsit-crawl-slab under nine boxes (#2843)'},
+    'gsit-crawl-roof-3x3': {'make': gsit_crawl_roof, 'plugins': ['gsit-3x3'],
+                            'expect': '0 on every build: gsit-crawl-roof under nine boxes (#2843)'},
+})
 
 
 def build(name, client):
