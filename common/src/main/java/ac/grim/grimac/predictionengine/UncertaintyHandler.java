@@ -395,7 +395,7 @@ public class UncertaintyHandler {
 
     // TEST ONLY (fork, never a PR): counts the movement ticks that run with the hard entity offset reduction on and the
     // largest offset before any reduction, one console line every 20 movement ticks (totals, then the last 20 ticks)
-    private int testTicks, testHard;
+    private int testTicks, testHard, testUnsure;
     private double testMaxRaw;
     private int testBoxes;
     private String testSnapshot = "", testLastSnapshot = "";
@@ -429,11 +429,12 @@ public class UncertaintyHandler {
                     + " || at check: " + testSnapshot + " || tick before: " + testLastSnapshot + " || push " + lidPushX + " " + lidPushY + " " + lidPushZ);
         }
         if (hard) testHard++;
+        if (lastUncertainShulkerBox.hasOccurredSince(0)) testUnsure++;
         testMaxRaw = Math.max(testMaxRaw, rawOffset);
         testBits.append(hard ? '1' : '0');
         if (testBits.length() >= 20) {
             ac.grim.grimac.utils.anticheat.LogUtil.info("HARDSTATE " + player.getName() + " " + testHard + "/" + testTicks + " " + testBits
-                    + " maxraw " + String.format(java.util.Locale.ROOT, "%.4f", testMaxRaw) + " boxes " + testBoxes);
+                    + " maxraw " + String.format(java.util.Locale.ROOT, "%.4f", testMaxRaw) + " boxes " + testBoxes + " unsure " + testUnsure);
             testBits.setLength(0);
             testMaxRaw = 0;
             testBoxes = 0;
