@@ -32,7 +32,11 @@ import java.util.Optional;
 public final class PlayerBaseTick {
 
     public static boolean canEnterPose(GrimPlayer player, Pose pose, double x, double y, double z) {
-        return Collisions.isEmpty(player, getBoundingBoxForPose(player, pose, x, y, z).expand(-1.0E-7D));
+        SimpleCollisionBox box = getBoundingBoxForPose(player, pose, x, y, z).expand(-1.0E-7D);
+        if (!Collisions.isEmpty(player, box)) return false;
+        // A shulker box the client may or may not have: they can't grow into it, and it doesn't shrink them, so they keep
+        // the pose they had until we know. A box that only changes block stays over them either way
+        return pose.height <= player.pose.height || !player.uncertaintyHandler.couldUncertainShulkerBoxBeIn(box);
     }
 
     private static @NotNull SimpleCollisionBox getBoundingBoxForPose(GrimPlayer player, Pose pose, double x, double y, double z) {
