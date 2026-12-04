@@ -42,9 +42,17 @@ public class PistonHeadCollision implements CollisionFactory {
             case UP -> new ComplexCollisionBox(2,
                     new HexCollisionBox(0, 12, 0, 16, 16, 16),
                     new HexCollisionBox(6, 0 - longAmount, 6, 10, 12, 10));
-            case NORTH -> new ComplexCollisionBox(2,
-                    new HexCollisionBox(0, 0, 0, 16, 16, 4),
-                    new HexCollisionBox(6, 6, 4, 10, 10, 16 + longAmount));
+            case NORTH -> {
+                // NORTH has the same 8 pixel wide arm as SOUTH in 1.7 and 1.8
+                if (version.isOlderThanOrEquals(ClientVersion.V_1_8))
+                    yield new ComplexCollisionBox(2,
+                            new HexCollisionBox(0, 0, 0, 16, 16, 4),
+                            new HexCollisionBox(4, 6, 4, 12, 10, 16));
+
+                yield new ComplexCollisionBox(2,
+                        new HexCollisionBox(0, 0, 0, 16, 16, 4),
+                        new HexCollisionBox(6, 6, 4, 10, 10, 16 + longAmount));
+            }
             case SOUTH -> {
                 // SOUTH piston is glitched in 1.7 and 1.8, fixed in 1.9
                 // Don't bother with short piston boxes as 1.7/1.8 clients don't have them
@@ -69,9 +77,17 @@ public class PistonHeadCollision implements CollisionFactory {
                         new HexCollisionBox(0, 0, 0, 4, 16, 16),
                         new HexCollisionBox(4, 6, 6, 16 + longAmount, 10, 10));
             }
-            case EAST -> new ComplexCollisionBox(2,
-                    new HexCollisionBox(12, 0, 0, 16, 16, 16),
-                    new HexCollisionBox(0 - longAmount, 6, 4, 12, 10, 12));
+            case EAST -> {
+                // The 8 pixel wide arm is only 1.7 and 1.8, from 1.9 it's 4 like the other sides
+                if (version.isOlderThanOrEquals(ClientVersion.V_1_8))
+                    yield new ComplexCollisionBox(2,
+                            new HexCollisionBox(12, 0, 0, 16, 16, 16),
+                            new HexCollisionBox(0, 6, 4, 12, 10, 12));
+
+                yield new ComplexCollisionBox(2,
+                        new HexCollisionBox(12, 0, 0, 16, 16, 16),
+                        new HexCollisionBox(0 - longAmount, 6, 6, 12, 10, 10));
+            }
             default -> new ComplexCollisionBox(2,
                     new HexCollisionBox(0, 0, 0, 16, 4, 16),
                     new HexCollisionBox(6, 4, 6, 10, 16 + longAmount, 10));
