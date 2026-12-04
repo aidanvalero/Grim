@@ -110,6 +110,8 @@ jobs:
         if: steps.old.outputs.seeds != ''
         run: |
           mkdir -p mc-cache-old
+          # 12-04: the same pinned third party plugin step as the fly job, for old client cases that name one
+          python3 rig/stage/fuzz/plugins.py "$CASES" rig/stage/repro263/plugins >> "$GITHUB_STEP_SUMMARY"
           docker run --rm -e FUZZ_RETRY_TIMER=3 -e OLD_VERSIONS="${{ steps.old.outputs.versions }}" \
             -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run_old.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds ${{ steps.old.outputs.seeds }} --runs $RUNS"

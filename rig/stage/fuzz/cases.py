@@ -410,6 +410,21 @@ BY_NAME.update({
 })
 
 
+# 12-04, #2843 on older clients through ViaBackwards: a shulker is on the block grid from 1.17 on and sat on a block
+# position from its metadata before that, so 1.14.4 is here to see what an old client does with the same box
+for _v in ('1.21.8', '1.18.1', '1.14.4'):
+    BY_NAME.update({
+        f'gsit-crawl-{_v}': {'make': lambda c: gsit_crawl(c, True), 'plugins': ['gsit'], 'version': _v,
+                             'expect': f'0 on every build: gsit-crawl on a {_v} client (#2843)'},
+        f'gsit-crawl-slab-{_v}': {'make': gsit_crawl_slab, 'plugins': ['gsit'], 'version': _v,
+                                  'expect': f'0 on every build: gsit-crawl-slab on a {_v} client (#2843)'},
+        f'box-shulker-{_v}': {'make': lambda c: box_shulker(c, 0), 'version': _v,
+                              'expect': f'0 on every build: box-shulker on a {_v} client (#2843)'},
+        f'box-shulker-open-{_v}': {'make': lambda c: box_shulker(c, 100), 'version': _v,
+                                   'expect': f'0 on every build: box-shulker-open on a {_v} client (#2843)'},
+    })
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
