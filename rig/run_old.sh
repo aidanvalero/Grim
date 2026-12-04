@@ -25,7 +25,8 @@ if [ "${LEGACY_SUPPORT:-0}" = 1 ]; then cp /rig/via-legacy/*.jar /rig/repro263/p
 sed -i 's/^use-native-transport=.*/use-native-transport=false/' /rig/repro263/server.properties
 sed -i 's/^useNativeTransport:.*/useNativeTransport:false/' /rig/options.txt
 export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null
-Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 &
+mkdir -p /tmp/fb
+Xvfb :99 -screen 0 1280x720x24 -nolisten tcp -fbdir /tmp/fb > /out/xvfb.log 2>&1 &
 stamp "start: $(nproc) cpus"
 cd /rig/repro263 && /opt/jdk/bin/java -Xms1G -Xmx3G -jar paper.jar --nogui > console.log 2>&1 &
 for v in "${VERSIONS[@]}"; do
@@ -73,6 +74,8 @@ if [ -n "$EXTRA" ]; then
   PAIRS=$PAIRS bash -c "$EXTRA" 2>&1 | tail -5 | tee -a /out/timing.txt
 fi
 stamp "done"
+# 12-04: a client that dropped says why on its screen and nowhere else, keep the screen of a run with driver errors
+if ! grep -q "driver errors 0" /out/timing.txt; then cp /tmp/fb/Xvfb_screen0 /out/screen.xwd 2>/dev/null; fi
 cp /rig/fuzz/out/suite-*.json /rig/fuzz/out/voided.jsonl /out/ 2>/dev/null
 cp /rig/repro263/console.log /out/console.log
 for i in $(seq 1 $N); do
