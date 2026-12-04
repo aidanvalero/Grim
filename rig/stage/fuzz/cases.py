@@ -186,6 +186,54 @@ def piston_arm(client, facing):
     return sc, ['scoreboard objectives add px dummy', 'scoreboard objectives add pz dummy'], []
 
 
+def pos_log(p, ticks):
+    # where the player stood, in the client's chat log (rcon output isn't logged), x y z in thousandths
+    ev = []
+    for t in ticks:
+        ev += [(t, 'rcon', f'execute store result score {p} px run data get entity {p} Pos[0] 1000'),
+               (t, 'rcon', f'execute store result score {p} py run data get entity {p} Pos[1] 1000'),
+               (t, 'rcon', f'execute store result score {p} pz run data get entity {p} Pos[2] 1000'),
+               (t, 'rcon', f'tellraw @a ["POS t{t} ",{{"score":{{"name":"{p}","objective":"px"}}}}," ",'
+                           f'{{"score":{{"name":"{p}","objective":"py"}}}}," ",{{"score":{{"name":"{p}","objective":"pz"}}}}]')]
+    return ev
+
+
+POS_BEFORE = ['scoreboard objectives add px dummy', 'scoreboard objectives add py dummy', 'scoreboard objectives add pz dummy']
+
+
+def fluid_walk_in(client):
+    # 12-04: 26.4 drops the fluid update LivingEntity.checkFallDamage runs during movement (26.3: `if (!isInWater())
+    # updateFluidInteraction()`, gone in 26.4-rc-1), and packetevents reports a protocol past 26.3 as 26.3, so on a via
+    # server grim runs one fluid update more than a 26.4 client. No public via has 26.4 yet, so this sizes it mirrored:
+    # real 26.3 clients against test/fluid-update-mirror, which skips the update for 26.3. Walk from dry grass into the
+    # thin end of a flowing water channel (source at z 9, flowing toward -z, last water at z 2), against the current
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+    build = [('fill', (-2, 1, 1, -2, 2, 10), 'glass'), ('fill', (2, 1, 1, 2, 2, 10), 'glass'),
+             ('fill', (-2, 1, 10, 2, 2, 10), 'glass'), ('set', (0, 1, 9), 'water')]
+    # the water needs 35 ticks to spread 7 blocks, so the walk starts at 45
+    ev = [(3, 'rcon', f'tp {p} {ox + 0.5} {y} {oz - 3.5} 0 0'), (6, 'flick', '0.0 0.0'),
+          (40, 'rcon', f'execute if block {ox} {y} {oz + 2} minecraft:water run say WATER edge ok'),
+          (45, 'down', 'forward'), (95, 'up', 'forward')] + pos_log(p, (44, 65, 75, 85, 98))
+    sc = {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 100, 'events': ev}
+    return sc, POS_BEFORE, []
+
+
+def fluid_lava_stand(client):
+    # 12-04, same mirror as fluid_walk_in: standing still in flowing lava. 26.3 pushes twice a tick there (the extra
+    # update fires every tick since lava never counts as water), 26.4 once (26.4 snapshot 8 clients, no keys: .0070 a
+    # tick on 26.3, .0047 on 26.4). Overworld lava spreads a block every 30 ticks, so the player waits off to the side
+    # until it reaches z 1 (2 from the source), then is put in it for 60 ticks with fire resistance
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+    ev = [(3, 'rcon', f'tp {p} {ox + 0.5} {y} {oz - 5.5} 0 0'), (6, 'flick', '0.0 0.0'),
+          (95, 'rcon', f'execute if block {ox} {y} {oz + 1} minecraft:lava run say LAVA ok'),
+          (100, 'rcon', f'tp {p} {ox + 0.5} {y} {oz + 1.5} 0 0')] + pos_log(p, (104, 120, 140, 160))
+    sc = {'build': [('set', (0, 1, 3), 'lava')], 'effects': [('fire_resistance', 0)], 'yaw': 0.0, 'ticks': 162,
+          'events': ev}
+    return sc, POS_BEFORE, []
+
+
 CASES = {
     'dig-down-60': {'make': dig_down, 'expect': 'FastBreak on 2.0 until #2987 merges (#1281)'},
     'dismount-stand': {'make': lambda c: dismount(c, 'stand'), 'expect': 'Simulation on 2.0 until #3006 merges'},
@@ -242,6 +290,10 @@ BY_NAME.update({
                                'expect': 'Simulation on 2.0 until the piston arm fix, 0 after'},
     'piston-east-arm-1.8.9': {'make': lambda c: piston_arm(c, 'east'), 'version': '1.8.9',
                               'expect': '0 on every build, the 1.8.9 control'},
+    'fluid-water-walk-in': {'make': fluid_walk_in,
+                            'expect': '0 on 2.0, Simulation on test/fluid-update-mirror if one fluid update is over the threshold'},
+    'fluid-lava-stand': {'make': fluid_lava_stand,
+                         'expect': '0 on 2.0, Simulation on test/fluid-update-mirror if one fluid update is over the threshold'},
 })
 
 
