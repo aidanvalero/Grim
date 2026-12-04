@@ -159,6 +159,24 @@ def tp_in_place(seed):
     return make
 
 
+def piston_arm(client, facing):
+    # 12-03, lowercase's 1.8.9 piston report: walk into the side of an extended piston's arm, in the gap between its
+    # head and its base. The arm is 8 pixels wide on north, south and east heads in 1.7 and 1.8 and 4 from 1.9 (the
+    # 1.8.8, 1.9.4, 1.11.2, 1.12.2 and 26.3 code), and grim had north at 4 on 1.8 and east at 8 on every version. A
+    # redstone block under the base extends it and keeps it out
+    ox, oz = fuzz.origin(client)
+    p = f'AidanFuzz{client}'
+    if facing == 'east':      # head at (3, 1, 2), arm along x: walk south into its side
+        (sx, sz), yaw = (3.25, 1.0), 0.0
+    else:                     # north, head at (2, 1, 1), arm along z: walk east into its side
+        (sx, sz), yaw = (1.0, 1.75), -90.0
+    ev = [(3, 'rcon', f'tp {p} {ox + sx} {fuzz.FLOOR_Y + 1} {oz + sz} {yaw} 0'), (6, 'flick', f'{yaw} 0'),
+          (12, 'down', 'forward'), (52, 'up', 'forward')]
+    sc = {'build': [('set', (2, 0, 2), 'redstone_block'), ('set', (2, 1, 2), f'piston[facing={facing}]')],
+          'effects': [], 'yaw': yaw, 'ticks': 60, 'events': ev}
+    return sc, [], []
+
+
 CASES = {
     'dig-down-60': {'make': dig_down, 'expect': 'FastBreak on 2.0 until #2987 merges (#1281)'},
     'dismount-stand': {'make': lambda c: dismount(c, 'stand'), 'expect': 'Simulation on 2.0 until #3006 merges'},
@@ -207,6 +225,15 @@ CASES = {
 # flown by name only (rig-case): never part of 'all' or a shard, so the PR gate's case list stays what it was
 BY_NAME = {f'tpin-{s}': {'make': tp_in_place(s), 'expect': '0 on every build: a legit client teleported in place stays clean'}
            for s in range(7_000_000, 7_000_040)}
+BY_NAME.update({
+    'piston-east-arm': {'make': lambda c: piston_arm(c, 'east'),
+                        'expect': 'Phase and Simulation on 2.0 until the piston arm fix, 0 after'},
+    'piston-north-arm': {'make': lambda c: piston_arm(c, 'north'), 'expect': '0 on every build, the 26.3 control'},
+    'piston-north-arm-1.8.9': {'make': lambda c: piston_arm(c, 'north'), 'version': '1.8.9',
+                               'expect': 'Simulation on 2.0 until the piston arm fix, 0 after'},
+    'piston-east-arm-1.8.9': {'make': lambda c: piston_arm(c, 'east'), 'version': '1.8.9',
+                              'expect': '0 on every build, the 1.8.9 control'},
+})
 
 
 def build(name, client):

@@ -1,6 +1,7 @@
 # One or a few known-bug cases (rig/stage/fuzz/cases.py) on real 26.3 clients, without the 120 seeds: 3 jobs instead of
 # the suite gate's 26 (12-01, after GitHub switched the fork's workflows off for a day of 130 runs). Stock alone, or stock
 # next to a PR / branch.
+# 12-03: a case with an older version (1.8.9 and up) flies in the fly-old job, through rig/run_old.sh.
 #   gh workflow run rig-case.yml --repo aidanvalero/Grim --ref rig -f cases=creative-land [-f runs=6] [-f pr=<number or owner/repo:branch>] [-f base=2.0]
 # A push that changes this file flies the default case once (that is also what registers the workflow).
 name: rig-case
@@ -64,10 +65,53 @@ jobs:
         with: {name: jars, path: rig/stage/grim-jars}
       - name: the cases
         run: |
-          SEEDS=$(python3 -c "print(','.join('case:' + c.strip() for c in '$CASES'.split(',') if c.strip()))")
+          # only the 26.3 ones here, a case with an older 'version' flies in fly-old
+          SEEDS=$(python3 -c "import sys; sys.path.insert(0, 'rig/stage/fuzz'); import cases; print(','.join('case:' + c.strip() for c in '$CASES'.split(',') if c.strip() and cases.version(c.strip()) == '26.3'))")
+          if [ -z "$SEEDS" ]; then echo "no 26.3 cases"; exit 0; fi
           docker run --rm -e FUZZ_RETRY_TIMER=3 -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds $SEEDS --runs $RUNS --clients 1,2"
           grep -h "failed\|FUZZ" out/console.log | tail -40 | tee -a "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: 'case-${{ matrix.build }}', path: out/}
+
+  fly-old:
+    # 12-03: the cases with an older 'version' (1.8.9, 1.14.4, 1.21.8) through rig/run_old.sh, one client per version
+    needs: jars
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.jars.outputs.builds) }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: old
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import os, sys
+          sys.path.insert(0, 'rig/stage/fuzz')
+          import cases
+          names = [c.strip() for c in os.environ['CASES'].split(',') if c.strip() and cases.version(c.strip()) != '26.3']
+          print('seeds=' + ','.join('case:' + c for c in names))
+          print('versions=' + ' '.join(dict.fromkeys(cases.version(c) for c in names)))
+          EOF
+      - uses: ./.github/actions/rig-setup
+        if: steps.old.outputs.seeds != ''
+      - uses: actions/cache@v4
+        if: steps.old.outputs.seeds != ''
+        with: {path: mc-cache-old, key: 'mc-old-${{ steps.old.outputs.versions }}-portablemc-5.0.6-v1'}
+      - uses: actions/download-artifact@v4
+        if: steps.old.outputs.seeds != ''
+        with: {name: jars, path: rig/stage/grim-jars}
+      - name: the old client cases
+        if: steps.old.outputs.seeds != ''
+        run: |
+          mkdir -p mc-cache-old
+          docker run --rm -e FUZZ_RETRY_TIMER=3 -e OLD_VERSIONS="${{ steps.old.outputs.versions }}" \
+            -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            bash /run_old.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds ${{ steps.old.outputs.seeds }} --runs $RUNS"
+          grep -h "failed\|FUZZ" out/*.log | tail -40 | tee -a "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.old.outputs.seeds != ''
+        with: {name: 'case-old-${{ matrix.build }}', path: out/}
