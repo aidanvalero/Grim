@@ -324,6 +324,32 @@ def box_shulker(client, peek):
     return sc, before, [f'execute as @e[tag={tag}] at @s run tp @s ~ ~ ~-24', f'kill @e[tag={tag}]']
 
 
+def box_shulker_top(client, mode):
+    # 12-04, #2843, from review: on top of a shulker with no AI when its box changes under the player's feet. Up
+    # onto it from the side, sneaking so the far edge holds them, then standing there. 'lid': it opens under them
+    # (a block up in a second) and closes again. 'gone': it is moved away and they drop to the floor
+    ox, oz = fuzz.origin(client)
+    p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, f'box{client}'
+    nbt = f'{{NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Peek:0b,Tags:["{tag}"]}}'
+    box = f'@e[tag={tag},limit=1]'
+    ev = [(3, 'rcon', f'tp {p} {ox + 0.5} {y} {oz - 2.5} 0 0'), (6, 'flick', '0.0 0.0'),
+          (8, 'rcon', f'execute if entity @e[tag={tag}] run say BOX c{client} top {mode} ok'),
+          (20, 'down', 'forward'), (40, 'down', 'jump'), (43, 'up', 'jump'), (46, 'down', 'sneak'), (60, 'up', 'forward')]
+    if mode == 'lid':
+        ev += [(70, 'rcon', f'data merge entity {box} {{Peek:100b}}'), (100, 'rcon', f'data merge entity {box} {{Peek:0b}}'),
+               (130, 'up', 'sneak'), (132, 'down', 'forward'), (150, 'up', 'forward')]
+        logs, ticks = (62, 95, 126, 152), 156
+    else:
+        ev += [(70, 'rcon', f'execute as {box} at @s run tp @s ~ ~ ~-16'), (90, 'up', 'sneak')]
+        logs, ticks = (62, 68, 92), 100
+    ev += pos_log(p, logs)
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': ticks, 'events': ev}
+    before = POS_BEFORE + ['gamerule spawn_mobs false', 'gamerule spawn_monsters false', 'gamerule doMobSpawning false',
+                           'difficulty easy', 'kill @e[type=minecraft:slime]', f'kill @e[tag={tag}]',
+                           f'summon minecraft:shulker {ox + 0.5} {y} {oz + 0.5} {nbt}']
+    return sc, before, [f'execute as @e[tag={tag}] at @s run tp @s ~ ~ ~-24', f'kill @e[tag={tag}]']
+
+
 # Third party plugins a case needs, by release and sha256 (fuzz/plugins.py puts them into the staged server, only for
 # the cases that name them). 'config' is a file from the jar written into plugins/ with the given edits
 PLUGINS = {
@@ -431,6 +457,10 @@ for _v in ('1.21.8', '1.18.1', '1.14.4'):
                                   'expect': f'0 on every build: gsit-crawl-roof on a {_v} client (#2843)'},
         f'gsit-crawl-control-{_v}': {'make': lambda c: gsit_crawl(c, False), 'plugins': ['gsit'], 'version': _v,
                                      'expect': f'0 on every build: gsit-crawl-control on a {_v} client'},
+        f'box-shulker-top-lid-{_v}': {'make': lambda c: box_shulker_top(c, 'lid'), 'version': _v,
+                                      'expect': f'0 on every build: box-shulker-top-lid on a {_v} client (#2843)'},
+        f'box-shulker-top-gone-{_v}': {'make': lambda c: box_shulker_top(c, 'gone'), 'version': _v,
+                                       'expect': f'0 on every build: box-shulker-top-gone on a {_v} client (#2843)'},
         f'box-shulker-{_v}': {'make': lambda c: box_shulker(c, 0), 'version': _v,
                               'expect': f'0 on every build: box-shulker on a {_v} client (#2843)'},
         f'box-shulker-open-{_v}': {'make': lambda c: box_shulker(c, 100), 'version': _v,
@@ -439,6 +469,10 @@ for _v in ('1.21.8', '1.18.1', '1.14.4'):
 
 
 BY_NAME.update({
+    'box-shulker-top-lid': {'make': lambda c: box_shulker_top(c, 'lid'),
+                            'expect': '0 on every build: standing on a no AI shulker while its lid opens and closes (#2843)'},
+    'box-shulker-top-gone': {'make': lambda c: box_shulker_top(c, 'gone'),
+                             'expect': '0 on every build: standing on a no AI shulker when it is moved away (#2843)'},
     'gsit-crawl-3x3': {'make': lambda c: gsit_crawl(c, True), 'plugins': ['gsit-3x3'],
                        'expect': '0 on every build: gsit-crawl under nine boxes (#2843)'},
     'gsit-crawl-slab-3x3': {'make': gsit_crawl_slab, 'plugins': ['gsit-3x3'],
