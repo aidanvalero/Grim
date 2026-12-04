@@ -71,6 +71,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class PacketEntityReplication extends GrimProcessor implements PacketReceiveListener, PacketSendListener {
 
     private final AtomicBoolean hasSentPreWavePacket = new AtomicBoolean(true);
+    private final AtomicBoolean hasSentShulkerPreWave = new AtomicBoolean(false);
 
     // Let's imagine the player is on a boat.
     // The player breaks this boat
@@ -690,9 +691,12 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 (player.compensatedEntities.serverPlayerVehicle != null && entityID == player.compensatedEntities.serverPlayerVehicle);
     }
 
-    // One transaction right before the first packet of the tick that needs to land on an exact client tick
+    // One transaction right before the first shulker packet of the tick, so the box changes on the client tick it lands
+    // on. hasSentPreWavePacket alone doesn't give that: a task of ours resets it, and a plugin whose own task runs
+    // before that one still finds it set from the tick before, with no transaction since the end of that tick
     private void sendPreWave() {
-        if (hasSentPreWavePacket.compareAndSet(false, true)) player.sendTransaction();
+        boolean firstOfTick = hasSentPreWavePacket.compareAndSet(false, true);
+        if (hasSentShulkerPreWave.compareAndSet(false, true) || firstOfTick) player.sendTransaction();
     }
 
     // A shulker eases its lid towards the peek in its metadata from the tick the client reads the packet, which is
@@ -714,6 +718,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
     public void onEndOfTickEvent(boolean async, boolean flush) {
         // Only send a transaction at the end of the tick if we are tracking players
         player.sendTransaction(async);
+        hasSentShulkerPreWave.set(false);
         if (flush) player.user.flushPackets();
     }
 

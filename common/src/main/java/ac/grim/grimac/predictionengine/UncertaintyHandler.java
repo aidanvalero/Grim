@@ -440,6 +440,13 @@ public class UncertaintyHandler {
         }
     }
 
+    public boolean couldUncertainShulkerBoxBeIn(SimpleCollisionBox box) {
+        for (PacketEntityShulker shulker : player.compensatedEntities.shulkers) {
+            if (shulker.isBox() && shulker.isUncertain() && shulker.couldBeInside(box)) return true;
+        }
+        return false;
+    }
+
     private boolean hasHardCollision() {
         // This bounding box can be infinitely large without crashing the server.
         // This works by the proof that if you collide with an object, you will stop near the object
