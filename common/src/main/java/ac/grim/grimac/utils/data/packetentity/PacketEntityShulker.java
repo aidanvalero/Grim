@@ -209,11 +209,19 @@ public class PacketEntityShulker extends PacketEntity {
     // the player on the client. One that ticks before the player is a step ahead of that, and the step before is kept
     // for a packet that landed a tick apart from where we put it
     private float lowestLid() {
-        return Math.min(Math.min(lidLow, lastLidLow), easeLid(lidLow, targetLow));
+        float lid = Math.min(Math.min(lidLow, lastLidLow), easeLid(lidLow, targetLow));
+        return mayHaveSkippedTicks() ? Math.min(lid, targetLow) : lid;
     }
 
     private float highestLid() {
-        return Math.max(Math.max(lidHigh, lastLidHigh), easeLid(lidHigh, targetHigh));
+        float lid = Math.max(Math.max(lidHigh, lastLidHigh), easeLid(lidHigh, targetHigh));
+        return mayHaveSkippedTicks() ? Math.max(lid, targetHigh) : lid;
+    }
+
+    // A client that doesn't send every tick (no movement under 0.03 before 1.18.2, nothing while still before 1.21.2)
+    // has ticked the lid some number of times we didn't see, so it is anywhere between where we have it and its target
+    private boolean mayHaveSkippedTicks() {
+        return !player.isTickingReliablyFor(3);
     }
 
     // Shulker#getPhysicalPeek, how far the lid reaches out of the block
@@ -255,6 +263,9 @@ public class PacketEntityShulker extends PacketEntity {
      * shulker ticks before or after the player on the client, so it is the largest of the ones it can be.
      */
     public double getLargestLidPush() {
+        // Several steps can sit in one movement when the client skipped sending some
+        if (mayHaveSkippedTicks()) return Math.max(0, lidReach(highestLid()) - lidReach(Math.min(lowestLid(), lidLowTwoTicksAgo)));
+
         double push = Math.max(lidReach(easeLid(lidHigh, targetHigh)) - lidReach(lidLow),
                 Math.max(lidReach(lidHigh) - lidReach(lastLidLow), lidReach(lastLidHigh) - lidReach(lidLowTwoTicksAgo)));
         return Math.max(0, Math.min(push, LARGEST_LID_PUSH));
