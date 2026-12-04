@@ -8,6 +8,7 @@ import ac.grim.grimac.predictionengine.predictions.PredictionEngineElytra;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
+import ac.grim.grimac.utils.data.packetentity.PacketEntityShulker;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityStrider;
 import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.enums.FluidTag;
@@ -63,6 +64,8 @@ public class MovementTicker {
             playerBox.encompass(GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.x, player.y, player.z, 0.6f, 1.8f).expand(player.getMovementThreshold()));
             playerBox.expand(0.2);
 
+            SimpleCollisionBox pushedBox = null;
+
             final TeamHandler teamHandler = player.checkManager.get(TeamHandler.class);
             final EntityTeam playerTeam = teamHandler != null ? teamHandler.getPlayerTeam() : null;
             for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
@@ -73,6 +76,16 @@ public class MovementTicker {
                 possibleRiptideEntities++;
 
                 if (!entity.isPushable()) continue;
+
+                // We know this shulker's box, and it only pushes a player it is inside of
+                if (entity instanceof PacketEntityShulker shulker && shulker.hasExactBox()) {
+                    if (pushedBox == null) {
+                        pushedBox = player.boundingBox.copy();
+                        pushedBox.encompass(GetBoundingBox.getPlayerBoundingBox(player, player.x, player.y, player.z));
+                        pushedBox.expand(player.getMovementThreshold());
+                    }
+                    if (!shulker.couldBeInside(pushedBox)) continue;
+                }
 
                 // Filters out entities that can't be pushed/collided because of team collision rules
                 // Also handles 1.9+ player on 1.8- server with ViaVersion prevent-collision disabled.
