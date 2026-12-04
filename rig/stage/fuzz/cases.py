@@ -314,7 +314,12 @@ def box_shulker(client, peek):
     ev += pos_log(p, (29, 58, jump - 2, jump + 12, jump + 42))
     sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': jump + 46, 'events': ev}
     # peaceful would take the shulker straight back out, and it is in place 2 s before the first key
-    before = POS_BEFORE + ['difficulty easy', f'kill @e[tag={tag}]', f'summon minecraft:shulker {ox + 0.5} {y} {oz + 0.5} {nbt}']
+    # 12-04: off peaceful slimes spawn on the flat world and hit the players (15 deaths in run 47397724676, and the
+    # flags that came with them), so nothing may spawn by itself while the world is on easy. The rule's name changed
+    # with the versions, the ones this server doesn't have just answer with an error
+    before = POS_BEFORE + ['gamerule spawn_mobs false', 'gamerule spawn_monsters false', 'gamerule doMobSpawning false',
+                           'difficulty easy', 'kill @e[type=minecraft:slime]', f'kill @e[tag={tag}]',
+                           f'summon minecraft:shulker {ox + 0.5} {y} {oz + 0.5} {nbt}']
     # moved away before it dies: a dying shulker is there for a second, and the next run starts by standing on this spot
     return sc, before, [f'execute as @e[tag={tag}] at @s run tp @s ~ ~ ~-24', f'kill @e[tag={tag}]']
 
