@@ -186,6 +186,29 @@ def piston_arm(client, facing):
     return sc, ['scoreboard objectives add px dummy', 'scoreboard objectives add pz dummy'], []
 
 
+def post_gap(client, post, neighbour, loose=False):
+    # 12-04, lowercase's second 1.8.9 report on anticheat-test.com: an oak fence next to a sea lantern. A 1.8 fence or
+    # wall only joins a full cube of an opaque material, so that client has a bare post there, and since April grim
+    # gives the post an arm toward the lantern. The post is half a block taller than the lantern, so the arm is in
+    # the way of a player who walks off the lantern's top at the post: the client steps up at the post, grim has the
+    # step at the arm. loose: the post is placed strict with no arms, which is what a 1.8 server has there. Without
+    # it the 26.3 server joins the two itself and its own arm is in the client's way as well
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+    off = 'none' if post.endswith('_wall') else 'false'
+    block = f'{post}[east={off},north={off},south={off},west={off}] strict' if loose else post
+    at = f'{ox + 2} {y} {oz + 2}'
+    ev = [(3, 'rcon', f'tp {p} {ox + 3.5} {y + 1} {oz + 2.5} 90 0'), (6, 'flick', '90.0 0'),
+          (10, 'rcon', f'execute if block {at} minecraft:{post}[east={off}] run say GAP c{client} {post} server arm off'),
+          (10, 'rcon', f'execute if block {at} minecraft:{post} unless block {at} minecraft:{post}[east={off}] '
+                       f'run say GAP c{client} {post} server arm on'),
+          (12, 'down', 'forward'), (44, 'up', 'forward')]
+    ev += pos_log(p, (11, 16, 20, 26, 46))
+    sc = {'build': [('set', (3, 1, 2), neighbour), ('set', (2, 1, 2), block)], 'effects': [], 'yaw': 90.0,
+          'ticks': 50, 'events': ev}
+    return sc, POS_BEFORE, []
+
+
 def pos_log(p, ticks):
     # where the player stood, in the client's chat log (rcon output isn't logged), x y z in thousandths
     ev = []
@@ -438,6 +461,16 @@ BY_NAME.update({
                                'expect': 'Simulation on 2.0 until the piston arm fix, 0 after'},
     'piston-east-arm-1.8.9': {'make': lambda c: piston_arm(c, 'east'), 'version': '1.8.9',
                               'expect': '0 on every build, the 1.8.9 control'},
+    'fence-sea-lantern-1.8.9': {'make': lambda c: post_gap(c, 'oak_fence', 'sea_lantern'), 'version': '1.8.9',
+                                'expect': 'the report as it is on a 26.3 server, where the server joins the two itself'},
+    'fence-sea-lantern-loose-1.8.9': {'make': lambda c: post_gap(c, 'oak_fence', 'sea_lantern', True), 'version': '1.8.9',
+                                      'expect': 'Phase and Simulation on 2.0 until the 1.8 fence fix, 0 after'},
+    'fence-glass-loose-1.8.9': {'make': lambda c: post_gap(c, 'oak_fence', 'glass', True), 'version': '1.8.9',
+                                'expect': 'Phase and Simulation on 2.0 until the 1.8 fence fix, 0 after'},
+    'wall-sea-lantern-loose-1.8.9': {'make': lambda c: post_gap(c, 'cobblestone_wall', 'sea_lantern', True),
+                                     'version': '1.8.9', 'expect': 'Phase and Simulation on 2.0 until the 1.8 fence fix, 0 after'},
+    'fence-stone-1.8.9': {'make': lambda c: post_gap(c, 'oak_fence', 'stone'), 'version': '1.8.9',
+                          'expect': '0 on every build, the control: a 1.8 fence does join stone'},
     'fluid-water-walk-in': {'make': fluid_walk_in,
                             'expect': '0 on 2.0, Simulation on test/fluid-update-mirror if one fluid update is over the threshold'},
     'fluid-lava-stand': {'make': fluid_lava_stand,
