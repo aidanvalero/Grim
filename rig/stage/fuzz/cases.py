@@ -584,7 +584,22 @@ def spear_melee_mix(client, seed):
     return sc, [f'clear {p}', f'kill @e[tag={tag}]'], [f'clear {p}', f'kill @e[tag={tag}]']
 
 
+def spear_respawn(client):
+    # a click every tick through three deaths: the rig has immediate respawn on, so each kill is a new LocalPlayer that
+    # starts at 0 charge and waits to load, and the first stab after it is on the first tick that player could
+    p = f'AidanFuzz{client}'
+    ev = _spear_hotbar(p, {0: IRON_SPEAR}) + [(t, 'lclick', '') for t in range(30, 330)]
+    for k in (90, 170, 250):
+        ev += [(k, 'rcon', f'kill {p}'), (k + 3, 'rcon', f'item replace entity {p} hotbar.0 with {IRON_SPEAR}'),
+               (k + 3, 'press', 'hotbar 0')]
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 340, 'events': ev}
+    keep = ['gamerule keepInventory true', 'gamerule keep_inventory true']
+    return sc, [f'clear {p}'] + keep, [f'clear {p}', 'gamerule keepInventory false', 'gamerule keep_inventory false']
+
+
 BY_NAME.update({
+    'spear-respawn': {'make': spear_respawn,
+                      'expect': '0 on every build: an iron spear clicked every tick through three respawns'},
     'spear-stab-spam': {'make': lambda c: spear_spam(c, IRON_SPEAR),
                         'expect': '0 on every build: an iron spear clicked every tick, so each stab is on the first tick it charges'},
     'spear-stab-spam-lunge': {'make': lambda c: spear_spam(c, LUNGE_SPEAR, SATURATION),
