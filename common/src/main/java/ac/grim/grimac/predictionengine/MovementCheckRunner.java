@@ -330,6 +330,13 @@ public class MovementCheckRunner extends GrimProcessor {
             player.compensatedEntities.hasSprintingAttributeEnabled = player.isSprinting;
         }
 
+        // The client changing its own sprint state puts the bonus back in step with it, whatever it was before
+        if (player.isSprinting != player.lastClientSprinting) {
+            player.sprintBonusAmbiguous = false;
+        }
+        player.sprintBonusAltOffered = false;
+        player.frictionSpeedAlt = Float.NaN;
+
         player.lastJumping = player.isJumping;
         player.isJumping = player.packetStateData.knownInput.jump();
 
@@ -359,12 +366,20 @@ public class MovementCheckRunner extends GrimProcessor {
         //
         // Sprinting status itself does not desync, only the attribute as mojang forgot that the server
         // can change the attribute
+        player.sprintBonusAltSpeed = Float.NaN;
         if (!player.inVehicle()) {
             double movementSpeed = player.speed;
+            double otherMovementSpeed = movementSpeed;
             if (player.compensatedEntities.hasSprintingAttributeEnabled) {
                 movementSpeed += movementSpeed * 0.3F;
+            } else {
+                otherMovementSpeed += otherMovementSpeed * 0.3F;
             }
             player.speed = (float) movementSpeed;
+            // While we can't know whether the client kept its sprint speed bonus, the engine tries both
+            if (player.sprintBonusAmbiguous || player.sprintBonusWindowsOpen > 0) {
+                player.sprintBonusAltSpeed = (float) otherMovementSpeed;
+            }
         }
 
         boolean clientClaimsRiptide = player.packetStateData.tryingToRiptide;
@@ -576,6 +591,7 @@ public class MovementCheckRunner extends GrimProcessor {
         // No, don't comment about the sqrt call.  It doesn't matter unless you run sqrt thousands of times a second.
         double offset = player.predictedVelocity.vector.distance(player.actualMovement);
         offset = player.uncertaintyHandler.reduceOffset(offset);
+        resolveSprintBonus(offset);
 
         if (player.packetStateData.tryingToRiptide != clientClaimsRiptide) {
             player.getSetbackTeleportUtil().executeForceResync(); // Could technically be lag due to packet timings.
@@ -638,6 +654,7 @@ public class MovementCheckRunner extends GrimProcessor {
         player.lastOnGround = player.onGround;
         player.lastSprinting = player.isSprinting;
         player.lastSprintingForSpeed = player.isSprinting;
+        player.lastClientSprinting = oldSprinting;
         player.wasFlying = player.isFlying;
         player.wasGliding = player.isGliding;
         player.wasSwimming = player.isSwimming;
@@ -707,6 +724,30 @@ public class MovementCheckRunner extends GrimProcessor {
      * @param pushingMovement The collision result when trying to move the player upwards by 1.2f
      * @return Whether it is more likely that this player was on the ground the tick they riptided
      */
+    // Settles the client's sprint speed bonus once a clean ground movement could only have come from one of the two
+    // speeds. A movement made while the sprint-off or speed update may or may not have reached the client settles
+    // nothing, the client can still pick it up after
+    private void resolveSprintBonus(double offset) {
+        if (player.sprintBonusWindowsOpen > 0) {
+            player.sprintBonusAmbiguous = true;
+            return;
+        }
+
+        if (!player.sprintBonusAmbiguous || !player.sprintBonusAltOffered) return;
+
+        VectorData best = player.predictedVelocity;
+        if (best.input == null || best.isZeroPointZeroThree() || offset > 1e-3) return;
+
+        // The other speed has to land far enough away for this movement to rule it out
+        double gap = Math.abs(player.frictionSpeedAlt - player.frictionSpeedPrimary) * Math.min(1, Math.sqrt(best.input.lengthSquared()));
+        if (gap < 3e-3) return;
+
+        if (best.isAltSprintBonus()) {
+            player.compensatedEntities.hasSprintingAttributeEnabled = !player.compensatedEntities.hasSprintingAttributeEnabled;
+        }
+        player.sprintBonusAmbiguous = false;
+    }
+
     private boolean likelyGroundRiptide(Vector3dm pushingMovement) {
         // Y velocity gets reset if the player collides vertically
         double riptideYResult = Riptide.getRiptideVelocity(player).getY();

@@ -14,6 +14,7 @@ import ac.grim.grimac.utils.data.packetentity.DashableEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityHook;
 import ac.grim.grimac.utils.enums.Pose;
+import ac.grim.grimac.utils.latency.CompensatedEntities;
 import ac.grim.grimac.utils.nmsutil.EntityMetadataPoseUtil;
 import ac.grim.grimac.utils.viaversion.ViaMovementTranslator;
 import ac.grim.grimac.utils.viaversion.ViaVersionUtil;
@@ -288,6 +289,13 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
             player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(),
                     () -> player.compensatedEntities.updateAttributes(entityID, attributes.getProperties()));
+
+            // Taking the sprint speed bonus away from a player that says it's sprinting (or giving it to one that says it
+            // isn't): the client wipes or adds it whenever it handles this, which can be a tick after we apply it
+            if (entityID == player.entityID) {
+                Boolean sprintModifier = CompensatedEntities.findSprintingModifier(attributes.getProperties());
+                if (sprintModifier != null && sprintModifier != player.isSprinting) player.trackSprintBonusWindow(event);
+            }
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_STATUS) {
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
             // This hasn't changed from 1.7.2 to 1.17

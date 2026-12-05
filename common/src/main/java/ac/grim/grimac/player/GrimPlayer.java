@@ -171,6 +171,17 @@ public class GrimPlayer implements GrimUser {
     // The client updates sprinting attribute at end of each tick
     // Don't false if the server update's the player's sprinting status
     public boolean lastSprintingForSpeed;
+    // The server's sprint-off and speed update count as applied once the client answers the transaction sent just
+    // before each, but a client tick can land between that answer and the packet. The client then re-sprints before
+    // or after the update wipes its sprint speed bonus, and we can't tell which, so until a movement settles it the
+    // engine tries both speeds on the ground (issue 838)
+    public int sprintBonusWindowsOpen;
+    public boolean sprintBonusAmbiguous;
+    public boolean lastClientSprinting;
+    public float sprintBonusAltSpeed = Float.NaN;
+    public float frictionSpeedPrimary = Float.NaN;
+    public float frictionSpeedAlt = Float.NaN;
+    public boolean sprintBonusAltOffered;
     public boolean isFlying;
     public boolean canFly;
     public boolean wasFlying;
@@ -541,6 +552,17 @@ public class GrimPlayer implements GrimUser {
         }
     }
 
+    // From the send event of a packet that can flip the client's sprint speed bonus, right after the transaction in
+    // front of it went out. Between the client's answer to that one and its answer to one sent after the packet, the
+    // client may or may not have handled it
+    public void trackSprintBonusWindow(PacketSendEvent event) {
+        latencyUtils.addRealTimeTask(lastTransactionSent.get(), () -> sprintBonusWindowsOpen++);
+        event.getTasksAfterSend().add(() -> {
+            sendTransaction();
+            latencyUtils.addRealTimeTask(lastTransactionSent.get(), () -> sprintBonusWindowsOpen--);
+        });
+    }
+
     public void addTransactionSend(short id) {
         didWeSendThatTrans.add(id);
     }
@@ -857,6 +879,7 @@ public class GrimPlayer implements GrimUser {
             // 1.21.5 introduced this again! (only in dummy vehicles?)
             if (getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_14)) {
                 compensatedEntities.hasSprintingAttributeEnabled = false;
+                sprintBonusAmbiguous = false;
             }
         });
     }

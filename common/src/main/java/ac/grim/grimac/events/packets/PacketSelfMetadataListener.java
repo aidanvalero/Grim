@@ -94,6 +94,10 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
                 }
                 player.isGliding = isGliding;
             });
+
+            // The server turning sprint off (or on) against what the client last told us. The client puts its own state
+            // back on its next tick after handling this, before or after the speed update that follows (issue 838)
+            if (isSprinting != player.isSprinting) player.trackSprintBonusWindow(event);
         }
 
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_10)) {

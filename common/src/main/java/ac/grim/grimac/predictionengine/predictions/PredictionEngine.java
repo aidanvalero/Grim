@@ -291,6 +291,17 @@ public class PredictionEngine {
     public List<VectorData> applyInputsToVelocityPossibilities(GrimPlayer player, Set<VectorData> possibleVectors, float speed) {
         List<VectorData> returnVectors = new ArrayList<>();
         loopVectors(player, possibleVectors, speed, returnVectors, true);
+
+        // While the client's sprint speed bonus is uncertain, also try every input with it the other way
+        if (!Float.isNaN(player.frictionSpeedAlt) && speed == player.frictionSpeedPrimary) {
+            List<VectorData> otherSpeed = new ArrayList<>();
+            loopVectors(player, possibleVectors, player.frictionSpeedAlt, otherSpeed, true);
+            for (VectorData data : otherSpeed) {
+                returnVectors.add(data.returnNewModified(VectorData.VectorType.AltSprintBonus));
+            }
+            player.sprintBonusAltOffered = true;
+        }
+
         return returnVectors;
     }
 

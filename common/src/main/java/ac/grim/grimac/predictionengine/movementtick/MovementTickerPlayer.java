@@ -29,6 +29,15 @@ public class MovementTickerPlayer extends MovementTicker {
 
     @Override
     public void doNormalMove(float blockFriction) {
-        new PredictionEngineNormal().guessBestMovement(BlockProperties.getFrictionInfluencedSpeed(blockFriction, player), player);
+        float speed = BlockProperties.getFrictionInfluencedSpeed(blockFriction, player);
+        player.frictionSpeedPrimary = speed;
+        if (!Float.isNaN(player.sprintBonusAltSpeed)) {
+            double primarySpeed = player.speed;
+            player.speed = player.sprintBonusAltSpeed;
+            float alt = BlockProperties.getFrictionInfluencedSpeed(blockFriction, player);
+            player.speed = primarySpeed;
+            if (alt != speed) player.frictionSpeedAlt = alt;
+        }
+        new PredictionEngineNormal().guessBestMovement(speed, player);
     }
 }
