@@ -288,6 +288,19 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
             player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(),
                     () -> player.compensatedEntities.updateAttributes(entityID, attributes.getProperties()));
+
+            // debug 838 (fork only, never a PR): hold the player's own speed update back 60 ms. We apply it when the client
+            // answers the transaction sent just before it, so this puts a client tick between the two every time
+            if (entityID == player.entityID) {
+                java.util.List<WrapperPlayServerUpdateAttributes.Property> held = attributes.getProperties();
+                event.setCancelled(true);
+                LogUtil.info("G838 held " + System.nanoTime() + " e" + entityID + " attr");
+                java.util.concurrent.CompletableFuture.delayedExecutor(60, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() -> {
+                    PacketEvents.getAPI().getProtocolManager().sendPacketSilently(player.user.getChannel(),
+                            new WrapperPlayServerUpdateAttributes(entityID, held));
+                    LogUtil.info("G838 sent " + System.nanoTime() + " e" + entityID + " attr");
+                });
+            }
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_STATUS) {
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
             // This hasn't changed from 1.7.2 to 1.17
