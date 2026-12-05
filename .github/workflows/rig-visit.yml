@@ -1,0 +1,642 @@
+# 12-04: a vanilla 1.8.9 client that joins a server that isn't ours (rig/visit/visit.sh) and is steered a turn at a time:
+# each turn waits for rig/visit/cmd/<run id>/<turn>.txt on the rig-visit-ctl branch, runs it and uploads a screenshot,
+# so whoever steers sees the game after every turn while the job is still going. The turn steps below are generated
+name: rig-visit
+on:
+  push:
+    branches: [rig-visit]
+    paths: ['.github/workflows/rig-visit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: {path: mc-cache-old, key: 'mc-old-1.8.9-portablemc-5.0.6-v1'}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
+      - name: start the client
+        run: |
+          mkdir -p out mc-cache-old
+          docker run -d --name visit -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/rig/visit:/visit:ro"             -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci bash /visit/visit.sh
+          echo "run id $GITHUB_RUN_ID"
+      - name: turn 0
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 0
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-0.png') != ''
+        with:
+          name: turn-0
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-0.png
+            out/shot-0-*.png
+            out/turn-0.log
+      - name: turn 1
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 1
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-1.png') != ''
+        with:
+          name: turn-1
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-1.png
+            out/shot-1-*.png
+            out/turn-1.log
+      - name: turn 2
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 2
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-2.png') != ''
+        with:
+          name: turn-2
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-2.png
+            out/shot-2-*.png
+            out/turn-2.log
+      - name: turn 3
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 3
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-3.png') != ''
+        with:
+          name: turn-3
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-3.png
+            out/shot-3-*.png
+            out/turn-3.log
+      - name: turn 4
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 4
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-4.png') != ''
+        with:
+          name: turn-4
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-4.png
+            out/shot-4-*.png
+            out/turn-4.log
+      - name: turn 5
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 5
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-5.png') != ''
+        with:
+          name: turn-5
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-5.png
+            out/shot-5-*.png
+            out/turn-5.log
+      - name: turn 6
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 6
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-6.png') != ''
+        with:
+          name: turn-6
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-6.png
+            out/shot-6-*.png
+            out/turn-6.log
+      - name: turn 7
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 7
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-7.png') != ''
+        with:
+          name: turn-7
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-7.png
+            out/shot-7-*.png
+            out/turn-7.log
+      - name: turn 8
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 8
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-8.png') != ''
+        with:
+          name: turn-8
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-8.png
+            out/shot-8-*.png
+            out/turn-8.log
+      - name: turn 9
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 9
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-9.png') != ''
+        with:
+          name: turn-9
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-9.png
+            out/shot-9-*.png
+            out/turn-9.log
+      - name: turn 10
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 10
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-10.png') != ''
+        with:
+          name: turn-10
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-10.png
+            out/shot-10-*.png
+            out/turn-10.log
+      - name: turn 11
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 11
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-11.png') != ''
+        with:
+          name: turn-11
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-11.png
+            out/shot-11-*.png
+            out/turn-11.log
+      - name: turn 12
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 12
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-12.png') != ''
+        with:
+          name: turn-12
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-12.png
+            out/shot-12-*.png
+            out/turn-12.log
+      - name: turn 13
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 13
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-13.png') != ''
+        with:
+          name: turn-13
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-13.png
+            out/shot-13-*.png
+            out/turn-13.log
+      - name: turn 14
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 14
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-14.png') != ''
+        with:
+          name: turn-14
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-14.png
+            out/shot-14-*.png
+            out/turn-14.log
+      - name: turn 15
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 15
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-15.png') != ''
+        with:
+          name: turn-15
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-15.png
+            out/shot-15-*.png
+            out/turn-15.log
+      - name: turn 16
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 16
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-16.png') != ''
+        with:
+          name: turn-16
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-16.png
+            out/shot-16-*.png
+            out/turn-16.log
+      - name: turn 17
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 17
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-17.png') != ''
+        with:
+          name: turn-17
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-17.png
+            out/shot-17-*.png
+            out/turn-17.log
+      - name: turn 18
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 18
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-18.png') != ''
+        with:
+          name: turn-18
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-18.png
+            out/shot-18-*.png
+            out/turn-18.log
+      - name: turn 19
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 19
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-19.png') != ''
+        with:
+          name: turn-19
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-19.png
+            out/shot-19-*.png
+            out/turn-19.log
+      - name: turn 20
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 20
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-20.png') != ''
+        with:
+          name: turn-20
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-20.png
+            out/shot-20-*.png
+            out/turn-20.log
+      - name: turn 21
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 21
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-21.png') != ''
+        with:
+          name: turn-21
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-21.png
+            out/shot-21-*.png
+            out/turn-21.log
+      - name: turn 22
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 22
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-22.png') != ''
+        with:
+          name: turn-22
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-22.png
+            out/shot-22-*.png
+            out/turn-22.log
+      - name: turn 23
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 23
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-23.png') != ''
+        with:
+          name: turn-23
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-23.png
+            out/shot-23-*.png
+            out/turn-23.log
+      - name: turn 24
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 24
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-24.png') != ''
+        with:
+          name: turn-24
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-24.png
+            out/shot-24-*.png
+            out/turn-24.log
+      - name: turn 25
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 25
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-25.png') != ''
+        with:
+          name: turn-25
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-25.png
+            out/shot-25-*.png
+            out/turn-25.log
+      - name: turn 26
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 26
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-26.png') != ''
+        with:
+          name: turn-26
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-26.png
+            out/shot-26-*.png
+            out/turn-26.log
+      - name: turn 27
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 27
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-27.png') != ''
+        with:
+          name: turn-27
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-27.png
+            out/shot-27-*.png
+            out/turn-27.log
+      - name: turn 28
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 28
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-28.png') != ''
+        with:
+          name: turn-28
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-28.png
+            out/shot-28-*.png
+            out/turn-28.log
+      - name: turn 29
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 29
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-29.png') != ''
+        with:
+          name: turn-29
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-29.png
+            out/shot-29-*.png
+            out/turn-29.log
+      - name: turn 30
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 30
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-30.png') != ''
+        with:
+          name: turn-30
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-30.png
+            out/shot-30-*.png
+            out/turn-30.log
+      - name: turn 31
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 31
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-31.png') != ''
+        with:
+          name: turn-31
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-31.png
+            out/shot-31-*.png
+            out/turn-31.log
+      - name: turn 32
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 32
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-32.png') != ''
+        with:
+          name: turn-32
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-32.png
+            out/shot-32-*.png
+            out/turn-32.log
+      - name: turn 33
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 33
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-33.png') != ''
+        with:
+          name: turn-33
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-33.png
+            out/shot-33-*.png
+            out/turn-33.log
+      - name: turn 34
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 34
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-34.png') != ''
+        with:
+          name: turn-34
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-34.png
+            out/shot-34-*.png
+            out/turn-34.log
+      - name: turn 35
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 35
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-35.png') != ''
+        with:
+          name: turn-35
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-35.png
+            out/shot-35-*.png
+            out/turn-35.log
+      - name: turn 36
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 36
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-36.png') != ''
+        with:
+          name: turn-36
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-36.png
+            out/shot-36-*.png
+            out/turn-36.log
+      - name: turn 37
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 37
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-37.png') != ''
+        with:
+          name: turn-37
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-37.png
+            out/shot-37-*.png
+            out/turn-37.log
+      - name: turn 38
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 38
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-38.png') != ''
+        with:
+          name: turn-38
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-38.png
+            out/shot-38-*.png
+            out/turn-38.log
+      - name: turn 39
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 39
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-39.png') != ''
+        with:
+          name: turn-39
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-39.png
+            out/shot-39-*.png
+            out/turn-39.log
+      - name: turn 40
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 40
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-40.png') != ''
+        with:
+          name: turn-40
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-40.png
+            out/shot-40-*.png
+            out/turn-40.log
+      - name: turn 41
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 41
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-41.png') != ''
+        with:
+          name: turn-41
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-41.png
+            out/shot-41-*.png
+            out/turn-41.log
+      - name: turn 42
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 42
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-42.png') != ''
+        with:
+          name: turn-42
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-42.png
+            out/shot-42-*.png
+            out/turn-42.log
+      - name: turn 43
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 43
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-43.png') != ''
+        with:
+          name: turn-43
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-43.png
+            out/shot-43-*.png
+            out/turn-43.log
+      - name: turn 44
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 44
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-44.png') != ''
+        with:
+          name: turn-44
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-44.png
+            out/shot-44-*.png
+            out/turn-44.log
+      - name: turn 45
+        if: hashFiles('out/quit') == ''
+        run: bash rig/visit/poll.sh 45
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/quit') == '' || hashFiles('out/shot-45.png') != ''
+        with:
+          name: turn-45
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            out/shot-45.png
+            out/shot-45-*.png
+            out/turn-45.log
+      - name: the logs
+        if: always()
+        run: |
+          docker logs visit > out/docker.log 2>&1 || true
+          docker exec visit cp /rig/mc-visit/logs/latest.log /out/client-latest.log 2>/dev/null || true
+          docker rm -f visit > /dev/null 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visit-logs
+          retention-days: 1
+          path: |
+            out/*.log
+            out/sched-*.txt
+            out/cmd-*.txt
