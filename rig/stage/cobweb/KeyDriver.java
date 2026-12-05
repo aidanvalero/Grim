@@ -506,7 +506,7 @@ public class KeyDriver {
             if (!lp.isEmpty() && lp.get(0).fieldByName(n.getProperty("crouching")) != null)
                 crouch = ((BooleanValue) p.getValue(lp.get(0).fieldByName(n.getProperty("crouching")))).value() ? "1" : "0";
             return "pos=" + pos[0] + "," + pos[1] + "," + pos[2] + " dm=" + dm[0] + "," + dm[1] + "," + dm[2]
-                    + " g=" + (ground ? 1 : 0) + " bb=" + minY + "," + maxY + " crouching=" + crouch + sprintLine(vm, p, entity) + vehicleLine(p, entity, n);
+                    + " g=" + (ground ? 1 : 0) + " bb=" + minY + "," + maxY + " crouching=" + crouch + sprintLine(vm, p, entity, n) + vehicleLine(p, entity, n);
         } catch (Exception ex) {
             return "trace-error " + ex;
         }
@@ -742,9 +742,10 @@ public class KeyDriver {
     // SPRINT_TRACE=1 (26.x names, 10-29 dismount runs): the client's sprint flag (shared flag bit 3), the sprint state it
     // last sent the server (LocalPlayer.wasSprinting) and its movement speed attribute as of its last aiStep
     // (LivingEntity.speed: 0.1 walking, 0.13 with the sprint modifier). Off by default so the trace format doesn't change
-    static String sprintLine(VirtualMachine vm, ObjectReference p, ReferenceType entity) {
+    static String sprintLine(VirtualMachine vm, ObjectReference p, ReferenceType entity, Properties n) {
         if (System.getenv("SPRINT_TRACE") == null) return "";
         try {
+            if (n.getProperty("dataWatcher") != null) return sprintLineLegacy(vm, p, entity, n);
             ObjectReference data = (ObjectReference) p.getValue(entity.fieldByName("entityData"));
             ArrayReference items = (ArrayReference) data.getValue(data.referenceType().fieldByName("itemsById"));
             ObjectReference flags = (ObjectReference) items.getValue(0);
@@ -758,6 +759,33 @@ public class KeyDriver {
         } catch (Exception ex) {
             return " sprint=err:" + ex.getClass().getSimpleName();
         }
+    }
+
+    // 12-04, the same three on 1.8 names (issue 838), read without calling into the client: the sprint flag is bit 3
+    // of the byte at index 0 in Entity.dataWatcher's watchedObjects (a HashMap), the sprint state the client last
+    // sent is EntityPlayerSP.serverSprintState, and the speed its last move used is EntityLivingBase.landMovementFactor,
+    // which onLivingUpdate sets from the movement speed attribute (0.1 walking, 0.13 with the sprint modifier)
+    static String sprintLineLegacy(VirtualMachine vm, ObjectReference p, ReferenceType entity, Properties n) {
+        ObjectReference watcher = (ObjectReference) p.getValue(entity.fieldByName(n.getProperty("dataWatcher")));
+        ObjectReference map = (ObjectReference) watcher.getValue(watcher.referenceType().fieldByName(n.getProperty("watchedObjects")));
+        ArrayReference table = (ArrayReference) map.getValue(map.referenceType().fieldByName("table"));
+        Integer flags = null;
+        for (Value v : table.getValues()) {
+            for (ObjectReference node = (ObjectReference) v; node != null && flags == null;
+                 node = (ObjectReference) node.getValue(node.referenceType().fieldByName("next"))) {
+                ObjectReference key = (ObjectReference) node.getValue(node.referenceType().fieldByName("key"));
+                if (((IntegerValue) key.getValue(key.referenceType().fieldByName("value"))).value() != 0) continue;
+                ObjectReference watched = (ObjectReference) node.getValue(node.referenceType().fieldByName("value"));
+                ObjectReference boxed = (ObjectReference) watched.getValue(watched.referenceType().fieldByName(n.getProperty("watchedObject")));
+                flags = (int) ((ByteValue) boxed.getValue(boxed.referenceType().fieldByName("value"))).value();
+            }
+            if (flags != null) break;
+        }
+        ReferenceType lp = vm.classesByName(n.getProperty("localPlayer")).get(0);
+        boolean sent = ((BooleanValue) p.getValue(lp.fieldByName(n.getProperty("serverSprintState")))).value();
+        ReferenceType le = vm.classesByName(n.getProperty("livingEntity")).get(0);
+        float speed = ((FloatValue) p.getValue(le.fieldByName(n.getProperty("moveSpeed")))).value();
+        return " sprint=" + (flags == null ? "?" : (flags & 8) != 0 ? "1" : "0") + " sent=" + (sent ? 1 : 0) + " speedattr=" + speed;
     }
 
     // The vehicle the player rides, as the previous tick left it: position, velocity, onGround, and for a horse the jump

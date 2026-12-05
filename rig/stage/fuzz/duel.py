@@ -112,10 +112,13 @@ def target_schedule(rng, b, ox, oz, y, mode=''):
     return ''.join(f'{t} {what}\n' for t, what in sorted(ev, key=lambda x: x[0]))
 
 
-def driver(client, sched_path, trace=None):
+def driver(client, sched_path, trace=None, exact=None):
     env = dict(os.environ, JDWP_PORT=str(5005 + client))
     if trace:
         env['HIT_TRACE'] = trace
+    if exact:
+        # 12-04 (issue 838 modes): every tick's position, velocity, sprint flag, the sprint state last sent and the speed used
+        env['EXACT_TRACE'], env['SPRINT_TRACE'] = exact, '1'
     nm = os.environ.get(f'NAMES_{client}') or os.environ.get('NAMES')
     names = [os.path.join(COBWEB, nm)] if nm else []
     return [JAVA, '-cp', COBWEB, 'KeyDriver', sched_path] + names, env
@@ -166,7 +169,8 @@ def main():
         trace = f'{a.label}-r{r:02d}-{mode}.txt'
         rec = {'round': r, 'mode': mode, 'marker': marker, 'trace': trace}
         cmd_b, env_b = driver(B, sb)
-        cmd_a, env_a = driver(A, sa, os.path.join(OUT, trace))
+        exact = os.path.join(OUT, f'{a.label}-r{r:02d}-{mode}-exact.txt') if mode in SPRINT_MODES else None
+        cmd_a, env_a = driver(A, sa, os.path.join(OUT, trace), exact)
         tb = subprocess.Popen(cmd_b, env=env_b, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         t1 = time.time()
         try:
