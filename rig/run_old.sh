@@ -48,6 +48,9 @@ for i in $(seq 1 $N); do
     python3 -I /rig/fuzz/hold_join.py $PORT 25600 /rig/mc-fuzz/$i/logs/latest.log 240 > /out/hold$i.log 2>&1 &
     sleep 1
   fi
+  # 12-04, the cause: portablemc unpacks natives into <main-dir>/bin/<hash of the version's libraries>, shared by
+  # every client of one version, and a second 1.8.9 launch rewrote the LWJGL libraries the first had loaded (SIGSEGV /
+  # SIGBUS in the first client a second after the second started, 3 tries of 3). Each client gets its own --bin-dir now
   # 12-04: two 1.8.9 clients started two seconds apart never both got in (one joined, 3 tries of 3, and the job log
   # doesn't say why), so a 1.8 client after the first starts once the clients before it are in
   if [ "$i" -gt 1 ] && [[ "$v" == 1.8* ]]; then
@@ -55,7 +58,7 @@ for i in $(seq 1 $N); do
     stamp "client $i ($v) starts after $((i - 1)) joined, waited ${w}s"
   fi
   JAVA_TOOL_OPTIONS="-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:$((5005 + i))" \
-    /opt/pmc/bin/portablemc --main-dir /cache/mc start --mc-dir /rig/mc-fuzz/$i $v -u AidanFuzz$i --join-server localhost \
+    /opt/pmc/bin/portablemc --main-dir /cache/mc start --mc-dir /rig/mc-fuzz/$i --bin-dir /rig/mc-fuzz/$i/bin $v -u AidanFuzz$i --join-server localhost \
     --join-server-port $PORT --jvm ${JVM[$v]} --resolution 320x240 > /out/client$i.log 2>&1 &
   export "NAMES_$i=names-$v.properties"
   PAIRS="$PAIRS${PAIRS:+,}$i=$v"
