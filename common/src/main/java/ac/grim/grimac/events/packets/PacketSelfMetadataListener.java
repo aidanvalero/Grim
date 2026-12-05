@@ -85,6 +85,7 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
             player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
                 player.isSwimming = isSwimming;
                 player.lastSprinting = isSprinting;
+                ac.grim.grimac.utils.anticheat.LogUtil.info("G838 meta " + System.nanoTime() + " e" + player.entityID + " sprint=" + (isSprinting ? 1 : 0));
                 if (!isSprinting) {
                     player.vehicleData.camelSprintingState = SprintingState.STOPPING;
                 }

@@ -328,6 +328,7 @@ public class MovementCheckRunner extends GrimProcessor {
 
         if (player.isSprinting != player.lastSprinting) {
             player.compensatedEntities.hasSprintingAttributeEnabled = player.isSprinting;
+            ac.grim.grimac.utils.anticheat.LogUtil.info("G838 toggle " + System.nanoTime() + " e" + player.entityID + " bonus=" + (player.isSprinting ? 1 : 0));
         }
 
         player.lastJumping = player.isJumping;
@@ -576,6 +577,9 @@ public class MovementCheckRunner extends GrimProcessor {
         // No, don't comment about the sqrt call.  It doesn't matter unless you run sqrt thousands of times a second.
         double offset = player.predictedVelocity.vector.distance(player.actualMovement);
         offset = player.uncertaintyHandler.reduceOffset(offset);
+        ac.grim.grimac.utils.anticheat.LogUtil.info("G838 tick " + System.nanoTime() + " e" + player.entityID + " sprint=" + (player.isSprinting ? 1 : 0)
+                + " last=" + (player.lastSprinting ? 1 : 0) + " bonus=" + (player.compensatedEntities.hasSprintingAttributeEnabled ? 1 : 0)
+                + " speed=" + player.speed + " off=" + offset);
 
         if (player.packetStateData.tryingToRiptide != clientClaimsRiptide) {
             player.getSetbackTeleportUtil().executeForceResync(); // Could technically be lag due to packet timings.

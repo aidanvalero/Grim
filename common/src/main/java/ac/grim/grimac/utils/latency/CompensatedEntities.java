@@ -130,6 +130,7 @@ public class CompensatedEntities {
 
                 // The server can set the player's sprinting attribute
                 hasSprintingAttributeEnabled = found;
+                ac.grim.grimac.utils.anticheat.LogUtil.info("G838 attr " + System.nanoTime() + " e" + entityID + " found=" + (found ? 1 : 0));
                 break;
             }
         }
