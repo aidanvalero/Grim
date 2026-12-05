@@ -97,8 +97,11 @@ public class PredictionEngine {
 
         player.skippedTickInActualMovement = false;
 
-        // Issue 838: while the speed without the sprint bonus is tried too, keep the best result of each speed apart
-        final boolean sprintBonusFamilies = !Float.isNaN(player.frictionSpeedSlow);
+        // Issue 838: while the speed without the sprint bonus is tried too, keep the best result of each speed apart.
+        // When the two speeds are too close for any movement to tell them apart (ice, cobwebs), don't bother
+        final boolean sprintBonusFamilies = !Float.isNaN(player.frictionSpeedSlow)
+                && player.frictionSpeedPrimary - player.frictionSpeedSlow >= GrimPlayer.SPRINT_BONUS_FIT + GrimPlayer.SPRINT_BONUS_MARGIN;
+        final double sprintBonusClose = (GrimPlayer.SPRINT_BONUS_FIT + GrimPlayer.SPRINT_BONUS_MARGIN) * (GrimPlayer.SPRINT_BONUS_FIT + GrimPlayer.SPRINT_BONUS_MARGIN);
         player.sprintBonusExactPrimary = player.sprintBonusExactSlow = Double.MAX_VALUE;
         player.sprintBonusBoundPrimary = player.sprintBonusBoundSlow = Double.MAX_VALUE;
 
@@ -110,7 +113,9 @@ public class PredictionEngine {
             double theoreticalAccuracy = bestTheoreticalCollisionResult.distanceSquared(player.actualMovement);
             // Check if this vector could ever possible beat the last vector in terms of accuracy
             // This is quite a good optimization :)
-            if (theoreticalAccuracy > bestInput && !clientVelAfterInput.isKnockback() && !clientVelAfterInput.isExplosion()) {
+            // (a vector that could come close enough to matter for the sprint bonus gets its real result instead)
+            if (theoreticalAccuracy > bestInput && !clientVelAfterInput.isKnockback() && !clientVelAfterInput.isExplosion()
+                    && !(sprintBonusFamilies && theoreticalAccuracy < sprintBonusClose)) {
                 if (sprintBonusFamilies) recordSprintBonusFamily(player, clientVelAfterInput, theoreticalAccuracy, false);
                 continue;
             }

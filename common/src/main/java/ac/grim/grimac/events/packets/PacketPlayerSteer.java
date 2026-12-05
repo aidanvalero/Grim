@@ -164,9 +164,8 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             // 1.21.5+ sprint desync
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)) {
                 player.compensatedEntities.hasSprintingAttributeEnabled = false;
+                player.sprintBonusAmbiguous = false; // set outright, so no doubt from before carries on (issue 838)
             }
-            // The sprint bonus is set outright here, so no doubt about it from before carries on (issue 838)
-            player.sprintBonusAmbiguous = false;
         }
 
         player.packetStateData.receivedSteerVehicle = true;

@@ -125,11 +125,15 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
                     player.maxAttackSlow = player.minAttackSlow = 1;
                 }
 
-                // A sprinting client's own hit turns sprint off and, with the key still held, back on in the same tick,
-                // which puts its sprint speed bonus back without sending anything (issue 838)
-                if (player.lastSprinting && player.isSprinting && !hasNegativeKB && sufficientCooldownProgress) {
+                // A sprinting client's own hit on another player turns sprint off and, with the key still held, back on
+                // in the same tick, which puts its sprint speed bonus back without sending anything (issue 838). Its hit
+                // on anything else doesn't get that far
+                if (player.lastSprinting && player.isSprinting && entity.getType() == EntityTypes.PLAYER
+                        && player.gamemode != GameMode.SPECTATOR) {
+                    // The hit is a client tick, so it can land inside a speed update's window as well
+                    player.updateSprintBonusWindows();
                     player.compensatedEntities.hasSprintingAttributeEnabled = true;
-                    player.sprintBonusAmbiguous = false;
+                    if (!player.insideSprintBonusWindow) player.sprintBonusAmbiguous = false;
                 }
             } else if (!isLegacyPlayer && player.lastSprinting) {
                 // 1.9+ players who have attack speed cannot slow themselves twice in one tick because their attack cooldown gets reset on swing.

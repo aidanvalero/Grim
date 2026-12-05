@@ -229,6 +229,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     // The server doesn't even use it... what do we do?
                     player.compensatedEntities.hasSprintingAttributeEnabled = false;
                     player.sprintBonusAmbiguous = false;
+                    player.sprintBonusWindows.clear(); // updates for the old player can't arm a doubt on the new one
                 }
                 player.pose = Pose.STANDING;
                 if (!keepTrackedData || player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2)) {
@@ -246,6 +247,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     player.compensatedEntities.self.resetAttributes();
                     player.compensatedEntities.hasSprintingAttributeEnabled = false;
                     player.sprintBonusAmbiguous = false;
+                    player.sprintBonusWindows.clear(); // updates for the old player can't arm a doubt on the new one
                 }
             });
         }
