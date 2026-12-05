@@ -165,6 +165,8 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)) {
                 player.compensatedEntities.hasSprintingAttributeEnabled = false;
             }
+            // The sprint bonus is set outright here, so no doubt about it from before carries on (issue 838)
+            player.sprintBonusAmbiguous = false;
         }
 
         player.packetStateData.receivedSteerVehicle = true;
