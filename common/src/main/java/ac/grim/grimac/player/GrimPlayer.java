@@ -563,30 +563,34 @@ public class GrimPlayer implements GrimUser {
     // out (issue 838). A transaction right behind the packet, flushed so it travels with it: answered before the
     // client's next movement, it shows the client had the update before that tick
     public void trackSprintBonusWindow(PacketSendEvent event, boolean stripsBonus) {
-        sprintBonusWindows.add(new SprintBonusWindow(lastTransactionSent.get(), stripsBonus));
+        SprintBonusWindow window = new SprintBonusWindow(lastTransactionSent.get(), stripsBonus);
+        sprintBonusWindows.add(window);
         event.getTasksAfterSend().add(() -> {
             sendTransaction();
+            window.closingTransaction = lastTransactionSent.get();
             user.flushPackets();
         });
     }
 
-    // Before each movement. A window closes once the client answers anything past its transaction, so one can't stay
-    // open if the transaction behind the packet never goes out
+    // Before each movement. A window is open from the client's answer to the transaction in front of the update until
+    // its answer to the one behind it. If that one never goes out, the window closes anyway after a while
     public void updateSprintBonusWindows() {
         int answered = lastTransactionReceived.get();
         insideSprintBonusWindow = false;
-        SprintBonusWindow window;
-        while ((window = sprintBonusWindows.peek()) != null && window.transaction <= answered) {
-            if (window.transaction == answered) {
-                // The client answered the transaction in front of the update and nothing newer, so it may or may not
-                // have handled the update before this tick
+        for (Iterator<SprintBonusWindow> it = sprintBonusWindows.iterator(); it.hasNext(); ) {
+            SprintBonusWindow window = it.next();
+            if (window.transaction > answered) break; // the client hasn't reached this update yet
+
+            if (answered < window.closingTransaction && answered - window.transaction <= SPRINT_BONUS_WINDOW_LIMIT) {
+                // The client answered the transaction in front of the update but not the one behind it, so it may or
+                // may not have handled the update before this tick
                 insideSprintBonusWindow = true;
                 window.tickInside = true;
                 if (window.stripsBonus) sprintBonusAmbiguous = true;
-                break;
+                continue;
             }
 
-            sprintBonusWindows.poll();
+            it.remove();
             if (window.tickInside) {
                 if (window.stripsBonus) sprintBonusAmbiguous = true;
             } else {
@@ -596,10 +600,14 @@ public class GrimPlayer implements GrimUser {
         }
     }
 
+    // Transactions answered past a window's opening one before it closes even if its closing one never went out
+    private static final int SPRINT_BONUS_WINDOW_LIMIT = 40;
+
     public static final class SprintBonusWindow {
         private final int transaction;
         private final boolean stripsBonus;
         private boolean tickInside;
+        private int closingTransaction = Integer.MAX_VALUE;
 
         private SprintBonusWindow(int transaction, boolean stripsBonus) {
             this.transaction = transaction;
