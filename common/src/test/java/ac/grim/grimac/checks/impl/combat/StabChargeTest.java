@@ -3,6 +3,7 @@ package ac.grim.grimac.checks.impl.combat;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -10,88 +11,128 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A 26.3 client's own attack charge rules (Player#tick, Minecraft#startAttack, MultiPlayerGameMode#attack and
- * #piercingAttack, #stopDestroyBlock, #ensureHasSentCarriedItem), played at random against StabCharge, with the
- * server's attack speed updates arriving late and our copy applying each one up to a tick before the client does.
- * Every stab this client sends passed its own charge check, so StabCharge must never call one of them early.
+ * A 26.3 client's own attack charge rules (Player#tick, Minecraft#startAttack, MultiPlayerGameMode#attack, #piercingAttack,
+ * #stopDestroyBlock and #ensureHasSentCarriedItem, LocalPlayer#tick waiting for the client to load), played at random
+ * against StabCharge. The server's packets reach the client late, our copy applies each one up to a tick before the
+ * client does, the server changes held items on its own, slots get flicked away and back inside one tick, and players
+ * respawn. Every stab this client sends passed its own charge check, so StabCharge must never call one early.
  */
 class StabChargeTest {
-    // what's in each hotbar slot: an item, its attack speed, its minimum attack charge
-    private static final String[] ITEM = {"netherite_sword", "iron_spear", "air", "netherite_pickaxe", "iron_spear", "wooden_spear"};
-    private static final double[] SPEED = {1.6, 1.0 / 0.95, 4.0, 1.2, 1.0 / 0.95, 1.0 / 0.75};
-    private static final float[] MINIMUM = {0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 1.0F};
+    // items with their attack speed (the 26.3 values: a spear's is 1.0F / its swing time) and minimum attack charge
+    private static final String[] ITEM = {"netherite_sword", "iron_spear", "air", "netherite_pickaxe", "copper_spear",
+            "wooden_spear", "diamond_spear", "netherite_spear"};
+    private static final double[] SPEED = {1.6, 1.0F / 0.95F, 4.0, 1.2, 1.0F / 0.85F, 1.0F / 0.65F, 1.0F / 1.05F, 1.0F / 1.15F};
+    private static final float[] MINIMUM = {0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F, 1.0F};
+    private static final double BASE = 4.0;
+    private static final int SLOTS = 6;
 
     private static final class Game {
         final Random random;
         final StabCharge grim = new StabCharge();
         final boolean skipCheck;
         final int lag;
-        int ticker, clientSlot, lastHandSlot, sentSlot;
+        // what the server, the client and our copy have in each slot
+        final int[] server = new int[SLOTS], client = new int[SLOTS], copy = new int[SLOTS];
+        int ticker, clientSlot, sentSlot, lastHand, loading;
         boolean mining;
-        double clientSpeed = SPEED[0], grimSpeed = SPEED[0];
-        // {tick, speed} for the client and for our copy, {tick, transaction} for the transaction after each update
-        final ArrayDeque<double[]> forClient = new ArrayDeque<>(), forGrim = new ArrayDeque<>(), acks = new ArrayDeque<>();
+        double clientSpeed, grimSpeed;
+        // packets on their way: {tick it lands, kind, a, b}; kind 0 = attack speed, 1 = slot contents, 2 = respawn
+        final ArrayDeque<double[]> forClient = new ArrayDeque<>(), forCopy = new ArrayDeque<>(), acks = new ArrayDeque<>();
         int nextTransaction, lastReceived = -1;
         int tick, stabs, early, firstTick;
-        final ArrayDeque<String> trace = new ArrayDeque<>();
-        final StringBuilder now = new StringBuilder();
-        String firstEarly;
 
         Game(long seed, boolean skipCheck) {
             random = new Random(seed);
             this.skipCheck = skipCheck;
             lag = random.nextInt(16);
+            for (int s = 0; s < SLOTS; s++) server[s] = client[s] = copy[s] = random.nextInt(ITEM.length);
+            lastHand = client[0];
+            clientSpeed = grimSpeed = SPEED[client[0]];
+        }
+
+        /** The server sends a packet with a transaction on each side; our copy applies it when the first comes back. */
+        int send(double kind, double a, double b) {
+            nextTransaction++;
+            int after = nextTransaction++;
+            int clientAt = tick + lag;
+            forClient.add(new double[]{clientAt, kind, a, b});
+            forCopy.add(new double[]{Math.max(tick, clientAt - random.nextInt(2)), kind, a, b});
+            acks.add(new double[]{clientAt + random.nextInt(3), after});
+            return after;
+        }
+
+        void sendSpeed(double speed) {
+            grim.onSpeedSent(speed, send(0, speed, 0), grimSpeed);
+        }
+
+        void apply(double[] packet, boolean onClient) {
+            int kind = (int) packet[1];
+            if (kind == 0) {
+                if (onClient) clientSpeed = packet[2];
+                else grimSpeed = packet[2];
+            } else if (kind == 1) {
+                (onClient ? client : copy)[(int) packet[2]] = (int) packet[3];
+            } else if (onClient) {       // a respawn: a new LocalPlayer at 0 that waits to load, on the base attack speed
+                ticker = 0;
+                clientSpeed = BASE;
+                lastHand = client[clientSlot];
+                loading = 1 + random.nextInt(10);
+                mining = false;
+            } else {
+                grimSpeed = BASE;
+            }
+        }
+
+        void packets() {
+            while (!forClient.isEmpty() && forClient.peek()[0] <= tick) apply(forClient.poll(), true);
+            while (!forCopy.isEmpty() && forCopy.peek()[0] <= tick) apply(forCopy.poll(), false);
+            while (!acks.isEmpty() && acks.peek()[0] <= tick) lastReceived = (int) acks.poll()[1];
         }
 
         /** MultiPlayerGameMode#ensureHasSentCarriedItem: sends the slot only if it isn't the last one sent. */
         void sendSlot() {
             if (clientSlot == sentSlot) return;
             sentSlot = clientSlot;
-            grim.onHandPacket();
-            now.append(" slot>").append(sentSlot);
-            // The server applies the new item's attributes and sends them with a transaction on each side. We apply them
-            // when the first one comes back, which can be a tick before the client gets to the packet itself
-            nextTransaction++;
-            int after = nextTransaction++;
-            int clientAt = tick + lag;
-            forClient.add(new double[]{clientAt, SPEED[sentSlot]});
-            forGrim.add(new double[]{Math.max(tick, clientAt - random.nextInt(2)), SPEED[sentSlot]});
-            acks.add(new double[]{clientAt + random.nextInt(3), after});
-            grim.onSpeedSent(SPEED[sentSlot], after, grimSpeed);
-        }
-
-        void packets() {
-            while (!forClient.isEmpty() && forClient.peek()[0] <= tick) clientSpeed = forClient.poll()[1];
-            while (!forGrim.isEmpty() && forGrim.peek()[0] <= tick) grimSpeed = forGrim.poll()[1];
-            while (!acks.isEmpty() && acks.peek()[0] <= tick) lastReceived = (int) acks.poll()[1];
+            sendSpeed(SPEED[server[sentSlot]]);      // the server swaps the item's attributes in
         }
 
         void stab() {
             stabs++;
-            // the first tick this client would have let it through
-            if ((float) (ticker - 1) / (float) (1.0 / clientSpeed * 20.0) < MINIMUM[clientSlot]) firstTick++;
-            double speed = grim.attackSpeed(grimSpeed, lastReceived);
-            now.append(" STAB(client ").append(ticker).append(" at ").append(clientSpeed)
-                    .append(", grim ").append(grim.ticks()).append(" at ").append(speed).append(')');
-            if (StabCharge.tooEarly(MINIMUM[clientSlot], grim.ticks(), speed)) {
-                early++;
-                if (firstEarly == null) firstEarly = String.join("\n", trace) + "\n" + tick + ":" + now;
-            }
+            if ((float) (ticker - 1) / (float) (1.0 / clientSpeed * 20.0) < MINIMUM[client[clientSlot]]) firstTick++;
+            if (StabCharge.tooEarly(MINIMUM[copy[sentSlot]], grim.ticks(), grim.attackSpeed(grimSpeed, lastReceived))) early++;
             grim.onStab();
             ticker = 0;      // Player#onAttack
         }
 
         void clientTick() {
-            packets();       // what the client handles before its tick
-            sendSlot();      // MultiPlayerGameMode#tick
-            // handleKeybinds: hotbar keys first, then the attack key
-            if (random.nextInt(6) == 0) {
-                clientSlot = random.nextInt(ITEM.length);
-                now.append(" key").append(clientSlot);
+            packets();
+
+            // the server changes an item on its own now and then, or respawns the player
+            if (random.nextInt(50) == 0) {
+                int slot = random.nextInt(SLOTS), item = random.nextInt(ITEM.length);
+                server[slot] = item;
+                send(1, slot, item);
+                if (slot == sentSlot) sendSpeed(SPEED[item]);
             }
-            // spears get clicked a lot, so plenty of stabs land on the first tick they can
-            if (random.nextInt(MINIMUM[clientSlot] > 0.0F ? 2 : 3) == 0) {
-                float minimum = MINIMUM[clientSlot];
+            if (random.nextInt(400) == 0) {
+                grim.onSpeedSent(BASE, send(2, 0, 0), grimSpeed);
+                sendSpeed(SPEED[server[sentSlot]]);
+            }
+
+            if (loading > 0) {           // LocalPlayer#tick does nothing until the client has loaded
+                if (--loading == 0) grim.onLoaded();
+                grim.onTickEnd();
+                grim.prune(lastReceived);
+                tick++;
+                return;
+            }
+
+            if (random.nextInt(12) == 0) clientSlot = random.nextInt(SLOTS);   // a scroll between frames
+            sendSlot();                                                        // MultiPlayerGameMode#tick
+            // handleKeybinds: hotbar keys first, then the attack key. A key can put the slot right back
+            if (random.nextInt(6) == 0) clientSlot = random.nextInt(SLOTS);
+            float minimum = MINIMUM[client[clientSlot]];
+            if (random.nextInt(minimum > 0.0F ? 2 : 3) == 0) {
                 boolean charged = !(minimum > 0.0F && (float) ticker / (float) (1.0 / clientSpeed * 20.0) < minimum);
                 if (minimum > 0.0F) {
                     if (charged || skipCheck) {
@@ -106,12 +147,10 @@ class StabChargeTest {
                             grim.onAttack();
                             ticker = 0;
                             mining = false;
-                            now.append(" hit");
                         }
                         case 1 -> {      // a miss resets, but nothing tells us
                             ticker = 0;
                             mining = false;
-                            now.append(" miss");
                         }
                         default -> mining = true;   // swinging at a block doesn't reset
                     }
@@ -119,20 +158,15 @@ class StabChargeTest {
             } else if (mining && random.nextInt(8) == 0) {
                 ticker = 0;      // let go of a half mined block
                 mining = false;
-                now.append(" letgo");
             }
 
             // Player#tick: +1, then reset if the main hand is a different item than last tick
             ticker++;
-            if (!ITEM[clientSlot].equals(ITEM[lastHandSlot])) ticker = 0;
-            lastHandSlot = clientSlot;
+            if (!ITEM[client[clientSlot]].equals(ITEM[lastHand])) ticker = 0;
+            lastHand = client[clientSlot];
 
-            // the tick end packet: we only know the slots the client has sent
-            grim.onTickEnd(ITEM[sentSlot]);
+            grim.onTickEnd();
             grim.prune(lastReceived);
-            trace.add(tick + ":" + now + " | client " + ticker + ", grim " + grim.ticks());
-            if (trace.size() > 40) trace.poll();
-            now.setLength(0);
             tick++;
         }
     }
@@ -142,12 +176,12 @@ class StabChargeTest {
         int stabs = 0, firstTick = 0;
         for (long seed = 0; seed < 4000; seed++) {
             Game game = new Game(seed, false);
-            for (int i = 0; i < 400; i++) game.clientTick();
-            assertEquals(0, game.early, "seed " + seed + " (attack speed lag " + game.lag + " ticks)\n" + game.firstEarly);
+            for (int i = 0; i < 600; i++) game.clientTick();
+            assertEquals(0, game.early, "seed " + seed + ", attack speed lag " + game.lag + " ticks");
             stabs += game.stabs;
             firstTick += game.firstTick;
         }
-        assertTrue(stabs > 10_000 && firstTick > 2_000, stabs + " stabs, " + firstTick + " on the first tick they could");
+        assertTrue(stabs > 15_000 && firstTick > 4_000, stabs + " stabs, " + firstTick + " on the first tick they could");
     }
 
     @Test
@@ -155,7 +189,7 @@ class StabChargeTest {
         int stabs = 0, early = 0;
         for (long seed = 0; seed < 500; seed++) {
             Game game = new Game(seed, true);
-            for (int i = 0; i < 400; i++) game.clientTick();
+            for (int i = 0; i < 600; i++) game.clientTick();
             stabs += game.stabs;
             early += game.early;
         }
@@ -165,18 +199,26 @@ class StabChargeTest {
     @Test
     void fullChargeIsEnoughAndOneTickShortIsNot() {
         StabCharge charge = new StabCharge();
-        double spear = 1.0 / 0.95;      // 19 ticks
         charge.onStab();
-        for (int i = 0; i < 18; i++) charge.onTickEnd("iron_spear");
-        assertTrue(StabCharge.tooEarly(1.0F, charge.ticks(), spear));
-        charge.onTickEnd("iron_spear");
-        assertFalse(StabCharge.tooEarly(1.0F, charge.ticks(), spear));
+        for (int i = 0; i < 18; i++) charge.onTickEnd();
+        assertTrue(StabCharge.tooEarly(1.0F, charge.ticks(), 1.0F / 0.95F));    // an iron spear takes 19 ticks
+        charge.onTickEnd();
+        assertFalse(StabCharge.tooEarly(1.0F, charge.ticks(), 1.0F / 0.95F));
+        // a copper spear's swing time comes out at 17.000002 ticks in float, so 17 isn't enough
+        int[] copper = {0, 0};
+        for (int ticks = 0; ticks < 40; ticks++) {
+            if (!StabCharge.tooEarly(1.0F, ticks, 1.0F / 0.85F)) {
+                copper[0] = ticks;
+                break;
+            }
+        }
+        assertEquals(18, copper[0], Arrays.toString(copper));
     }
 
     @Test
-    void anAttackSpeedTheClientMightStillHaveCounts() {
+    void aSpeedTheClientMightStillHaveCounts() {
         StabCharge charge = new StabCharge();
-        charge.onSpeedSent(4.0, 10, 1.2);  // the 1.2 we had lasts until transaction 10 comes back
+        charge.onSpeedSent(4.0, 10, 1.2);  // the 1.2 we have lasts until transaction 10 comes back
         charge.onSpeedSent(1.6, 12, 4.0);  // the 4.0 lasts until transaction 12 comes back
         assertEquals(4.0, charge.attackSpeed(1.2, 9));
         assertEquals(4.0, charge.attackSpeed(1.6, 11));
@@ -184,7 +226,12 @@ class StabChargeTest {
     }
 
     @Test
-    void unknownChargeBeforeTheFirstReset() {
-        assertFalse(StabCharge.tooEarly(1.0F, new StabCharge().ticks(), 1.0));
+    void aLoadedPlayerStartsAtZero() {
+        StabCharge charge = new StabCharge();
+        assertFalse(StabCharge.tooEarly(1.0F, charge.ticks(), 1.0));        // unknown before the first reset
+        for (int i = 0; i < 30; i++) charge.onTickEnd();
+        charge.onLoaded();
+        for (int i = 0; i < 4; i++) charge.onTickEnd();
+        assertTrue(StabCharge.tooEarly(1.0F, charge.ticks(), BASE));        // 4 of the 5 ticks an empty hand needs
     }
 }
