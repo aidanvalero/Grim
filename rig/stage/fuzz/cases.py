@@ -509,6 +509,97 @@ BY_NAME.update({
 })
 
 
+# 12-05, spear stabs on real 26.3 clients (FastStab). Every click goes through the client's own startAttack, which only
+# stabs once the attack is fully charged (Player#cannotAttackWithItem with no slack), so whatever stabs go out are ones
+# a vanilla client sends. Swaps press a hotbar key on the same tick as the click, the attribute swap: handleKeybinds
+# takes the hotbar key first, so the stab rides the previous item's charge and attack speed
+IRON_SPEAR = 'minecraft:iron_spear'
+LUNGE_SPEAR = 'minecraft:iron_spear[minecraft:enchantments={"minecraft:lunge":3}]'
+SATURATION = [('saturation', 0)]            # lunge needs 7 food and III eats 3 a stab
+
+
+def _spear_hotbar(p, slots):
+    return [(1, 'grab', 'on')] + [(2, 'rcon', f'item replace entity {p} hotbar.{h} with {item}') for h, item in slots.items()] \
+        + [(3, 'press', 'hotbar 0')]
+
+
+def spear_spam(client, item, effects=()):
+    # a click every tick: the client stabs on the first tick its charge allows, every time
+    p = f'AidanFuzz{client}'
+    ev = _spear_hotbar(p, {0: item}) + [(t, 'lclick', '') for t in range(30, 270)]
+    sc = {'build': [], 'effects': list(effects), 'yaw': 0.0, 'ticks': 280, 'events': ev}
+    return sc, [f'clear {p}'], [f'clear {p}']
+
+
+def spear_swap(client, base, gaps, spear=LUNGE_SPEAR, effects=SATURATION):
+    # hotbar 1 and a click on the same tick, hotbar 0 the tick after, then the next try `gap` ticks later. Both item
+    # changes reset the charge at the end of their tick, so the click lands on charge gap - 1: one gap a tick short of
+    # what the client allows (it doesn't stab, only swaps), one exactly on it, the rest after
+    p = f'AidanFuzz{client}'
+    slots = {1: spear} if base is None else {0: base, 1: spear}
+    ev, t, i = _spear_hotbar(p, slots), 40, 0
+    while t < 360:
+        ev += [(t, 'press', 'hotbar 1'), (t, 'lclick', ''), (t + 1, 'press', 'hotbar 0')]
+        t += 1 + gaps[i % len(gaps)]
+        i += 1
+    sc = {'build': [], 'effects': list(effects), 'yaw': 0.0, 'ticks': t + 10, 'events': ev}
+    return sc, [f'clear {p}'], [f'clear {p}']
+
+
+def spear_after_mining(client):
+    # mining swings don't reset the client's charge: dig a line of stone with a netherite pick for a while, then swap to
+    # the spear and stab on the same tick while the attack key is still held, let go, swap back
+    ox, oz = fuzz.origin(client)
+    p = f'AidanFuzz{client}'
+    ev, t = _spear_hotbar(p, {0: 'minecraft:netherite_pickaxe', 1: IRON_SPEAR}), 30
+    for hold in (20, 26, 31, 37, 43, 50):
+        ev += [(t, 'rcon', f'fill {ox} {fuzz.FLOOR_Y + 2} {oz + 2} {ox} {fuzz.FLOOR_Y + 2} {oz + 5} minecraft:stone'),
+               (t + 2, 'down', 'attack'), (t + 2 + hold, 'press', 'hotbar 1'), (t + 2 + hold, 'lclick', ''),
+               (t + 4 + hold, 'up', 'attack'), (t + 5 + hold, 'press', 'hotbar 0')]
+        t += hold + 30
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': t + 6, 'events': ev}
+    items = f'kill @e[type=minecraft:item,x={ox - 12},y={fuzz.FLOOR_Y - 3},z={oz - 12},dx=24,dy=30,dz=24]'
+    return sc, [f'clear {p}', items], [f'clear {p}', items]
+
+
+def spear_melee_mix(client, seed):
+    # sword hits on a villager in front, swaps, and stab tries in a random order: the client decides which stabs go out
+    rng = random.Random(seed)
+    ox, oz = fuzz.origin(client)
+    p, tag = f'AidanFuzz{client}', f'sm{client}'
+    nbt = '{NoAI:1b,Silent:1b,Invulnerable:1b,Tags:["%s"]}' % tag
+    ev = _spear_hotbar(p, {0: 'minecraft:netherite_sword', 1: IRON_SPEAR})
+    ev.append((4, 'rcon', f'summon minecraft:villager {ox + 0.5} {fuzz.FLOOR_Y + 1} {oz + 3.0} {nbt}'))
+    t = 30
+    while t < 330:
+        r = rng.random()
+        if r < 0.45:
+            ev.append((t, 'lclick', ''))
+        elif r < 0.7:
+            ev.append((t, 'press', f'hotbar {rng.randint(0, 1)}'))
+        else:
+            ev += [(t, 'press', 'hotbar 1'), (t, 'lclick', '')]
+        t += rng.randint(1, 9)
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': t + 6, 'events': ev}
+    return sc, [f'clear {p}', f'kill @e[tag={tag}]'], [f'clear {p}', f'kill @e[tag={tag}]']
+
+
+BY_NAME.update({
+    'spear-stab-spam': {'make': lambda c: spear_spam(c, IRON_SPEAR),
+                        'expect': '0 on every build: an iron spear clicked every tick, so each stab is on the first tick it charges'},
+    'spear-stab-spam-lunge': {'make': lambda c: spear_spam(c, LUNGE_SPEAR, SATURATION),
+                              'expect': '0 on every build: the same with lunge III'},
+    'spear-swap-sword': {'make': lambda c: spear_swap(c, 'minecraft:netherite_sword', (13, 14, 15, 16)),
+                         'expect': '0 on every build: sword to lunge spear on the same tick as the click, at 12.5 ticks and around it'},
+    'spear-swap-hand': {'make': lambda c: spear_swap(c, None, (5, 6, 7, 8)),
+                        'expect': '0 on every build: empty hand to lunge spear on the same tick as the click, at 5 ticks and around it'},
+    'spear-after-mining': {'make': spear_after_mining,
+                           'expect': '0 on every build: dig with a pick, then swap to a spear and stab while the key is held'},
+    'spear-melee-mix-1': {'make': lambda c: spear_melee_mix(c, 1), 'expect': '0 on every build: hits, swaps and stabs mixed'},
+    'spear-melee-mix-2': {'make': lambda c: spear_melee_mix(c, 2), 'expect': '0 on every build: hits, swaps and stabs mixed'},
+})
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
