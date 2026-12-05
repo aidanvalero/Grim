@@ -296,6 +296,25 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 Boolean sprintModifier = CompensatedEntities.findSprintingModifier(attributes.getProperties());
                 if (sprintModifier != null && sprintModifier != player.isSprinting) player.trackSprintBonusWindow(event);
             }
+
+            // debug 838 (fork only, never a PR): hold the player's own speed update back 60 ms so a client tick always lands
+            // between the transaction in front of it and the update. Copied, since updateAttributes strips the sprint
+            // modifier out of the packet's own list when it runs. Whatever was queued to go out after it goes after the copy
+            if (entityID == player.entityID) {
+                java.util.List<WrapperPlayServerUpdateAttributes.Property> held = new java.util.ArrayList<>();
+                for (WrapperPlayServerUpdateAttributes.Property p : attributes.getProperties()) {
+                    held.add(new WrapperPlayServerUpdateAttributes.Property(p.getAttribute(), p.getValue(), new java.util.ArrayList<>(p.getModifiers())));
+                }
+                java.util.List<Runnable> after = new java.util.ArrayList<>(event.getTasksAfterSend());
+                event.getTasksAfterSend().clear();
+                event.setCancelled(true);
+                java.util.concurrent.CompletableFuture.delayedExecutor(60, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() ->
+                        com.github.retrooper.packetevents.netty.channel.ChannelHelper.runInEventLoop(player.user.getChannel(), () -> {
+                            PacketEvents.getAPI().getProtocolManager().sendPacketSilently(player.user.getChannel(),
+                                    new WrapperPlayServerUpdateAttributes(entityID, held));
+                            after.forEach(Runnable::run);
+                        }));
+            }
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_STATUS) {
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
             // This hasn't changed from 1.7.2 to 1.17
