@@ -58,8 +58,6 @@ public class MovementCheckRunner extends GrimProcessor {
     // Averaged over 20000 predictions
     public static double longPredictionNanos = 0.3 * 1e6;
     private boolean allowSprintJumpingWithElytra = true;
-    // Issue 838: a movement settles the sprint bonus when one speed fits this well and the other misses by this much
-    private static final double SPRINT_BONUS_FIT = 1e-3, SPRINT_BONUS_MARGIN = 0.01;
 
     public MovementCheckRunner(GrimPlayer player) {
         super(player);
@@ -84,8 +82,8 @@ public class MovementCheckRunner extends GrimProcessor {
         }
 
         // Issue 838: whether this movement landed between one of the player's own speed updates and the transaction in
-        // front of it
-        player.updateSprintBonusWindows();
+        // front of it. A teleport accept isn't a client tick, the client sends it straight from the packet handler
+        if (!data.isTeleport()) player.updateSprintBonusWindows();
 
         long start = System.nanoTime();
         check(data);
@@ -336,7 +334,7 @@ public class MovementCheckRunner extends GrimProcessor {
             player.compensatedEntities.hasSprintingAttributeEnabled = player.isSprinting;
             // The client sets its sprint speed bonus along with its sprint state here, whatever earlier speed updates did,
             // unless one it may not have handled yet is still in flight (issue 838)
-            if (!player.insideSprintBonusWindow) player.sprintBonusAmbiguous = false;
+            if (!player.insideSprintBonusWindow && !player.inVehicle()) player.sprintBonusAmbiguous = false;
         }
 
         player.lastJumping = player.isJumping;
@@ -715,16 +713,18 @@ public class MovementCheckRunner extends GrimProcessor {
         if (!player.sprintBonusAmbiguous || Float.isNaN(player.frictionSpeedSlow)) return;
         // The client may still handle the update after this movement
         if (player.insideSprintBonusWindow) return;
+        // Nothing settles from a movement we don't trust either
+        if (player.getSetbackTeleportUtil().shouldBlockMovement()) return;
 
         VectorData best = player.predictedVelocity;
         if (best.isZeroPointZeroThree() || best.isKnockback() || best.isExplosion()) return;
 
         double primary = Math.sqrt(player.sprintBonusExactPrimary);
         double slow = Math.sqrt(player.sprintBonusExactSlow);
-        if (slow < SPRINT_BONUS_FIT && Math.sqrt(player.sprintBonusBoundPrimary) > slow + SPRINT_BONUS_MARGIN) {
+        if (slow < GrimPlayer.SPRINT_BONUS_FIT && Math.sqrt(player.sprintBonusBoundPrimary) > slow + GrimPlayer.SPRINT_BONUS_MARGIN) {
             player.compensatedEntities.hasSprintingAttributeEnabled = false;
             player.sprintBonusAmbiguous = false;
-        } else if (primary < SPRINT_BONUS_FIT && Math.sqrt(player.sprintBonusBoundSlow) > primary + SPRINT_BONUS_MARGIN) {
+        } else if (primary < GrimPlayer.SPRINT_BONUS_FIT && Math.sqrt(player.sprintBonusBoundSlow) > primary + GrimPlayer.SPRINT_BONUS_MARGIN) {
             player.sprintBonusAmbiguous = false;
         }
     }

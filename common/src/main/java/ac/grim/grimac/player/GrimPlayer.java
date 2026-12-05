@@ -567,7 +567,9 @@ public class GrimPlayer implements GrimUser {
         sprintBonusWindows.add(window);
         event.getTasksAfterSend().add(() -> {
             sendTransaction();
-            window.closingTransaction = lastTransactionSent.get();
+            int sent = lastTransactionSent.get();
+            // None went out (say the connection just left the play state): the limit closes the window instead
+            if (sent > window.transaction) window.closingTransaction = sent;
             user.flushPackets();
         });
     }
@@ -591,17 +593,16 @@ public class GrimPlayer implements GrimUser {
             }
 
             it.remove();
-            if (window.tickInside) {
-                if (window.stripsBonus) sprintBonusAmbiguous = true;
-            } else {
-                // The client had this update before its next tick, so our sprint bonus matches its own again
-                sprintBonusAmbiguous = false;
-            }
+            // The client has handled this update now. Only a tick in between, before an update that took the bonus
+            // away, can have left it without the bonus; otherwise its bonus is the server's, and so is ours
+            if (!insideSprintBonusWindow) sprintBonusAmbiguous = window.tickInside && window.stripsBonus;
         }
     }
 
     // Transactions answered past a window's opening one before it closes even if its closing one never went out
     private static final int SPRINT_BONUS_WINDOW_LIMIT = 40;
+    // A movement settles the sprint bonus when one speed fits this well and the other misses by this much (issue 838)
+    public static final double SPRINT_BONUS_FIT = 1e-3, SPRINT_BONUS_MARGIN = 0.01;
 
     public static final class SprintBonusWindow {
         private final int transaction;
@@ -923,11 +924,11 @@ public class GrimPlayer implements GrimUser {
 
         latencyUtils.addRealTimeTask(lastTransactionSent.get(), () -> {
             this.vehicleData.wasVehicleSwitch = true;
-            sprintBonusAmbiguous = false; // a doubt about the sprint bonus doesn't carry past a vehicle (issue 838)
             // Pre-1.14 players desync sprinting attribute when in vehicle to be false, sprinting itself doesn't change
             // 1.21.5 introduced this again! (only in dummy vehicles?)
             if (getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_14)) {
                 compensatedEntities.hasSprintingAttributeEnabled = false;
+                sprintBonusAmbiguous = false; // set outright, so no doubt from before carries on (issue 838)
             }
         });
     }
