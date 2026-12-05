@@ -24,8 +24,8 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUp
 
 /**
  * A spear only stabs once its attack is fully charged: Minecraft#startAttack checks Player#cannotAttackWithItem(stack, 0)
- * and sends nothing if the charge is short. The server lets a stab through up to 5 ticks early, so a client that skips
- * its own check gets every lunge sooner. The charge is counted per client tick from 1.21.11's tick end packets.
+ * and sends nothing if the charge is short, so a stab before that is one a vanilla client never sends. The charge is
+ * counted per client tick from 1.21.11's tick end packets (see StabCharge).
  */
 @CheckData(name = "FastStab", stableKey = "grim.combat.stab_before_charged", description = "Stabbed before the weapon was charged")   // TEST ONLY: not experimental, so the rig counts it
 public class FastStab extends Check implements PacketReceiveListener, PacketSendListener {
