@@ -85,7 +85,12 @@ jobs:
           mkdir -p out
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: duel-old, path: 'out/'}
+        # 12-04: the failed attempts too, for their client logs
+        with:
+          name: duel-old
+          path: |
+            out/
+            failed/
 
   new:
     needs: jars
