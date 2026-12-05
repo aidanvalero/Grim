@@ -27,7 +27,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUp
  * and sends nothing if the charge is short. The server lets a stab through up to 5 ticks early, so a client that skips
  * its own check gets every lunge sooner. The charge is counted per client tick from 1.21.11's tick end packets.
  */
-@CheckData(name = "FastStab", stableKey = "grim.combat.stab_before_charged", description = "Stabbed before the weapon was charged", experimental = true)
+@CheckData(name = "FastStab", stableKey = "grim.combat.stab_before_charged", description = "Stabbed before the weapon was charged")   // TEST ONLY: not experimental, so the rig counts it
 public class FastStab extends Check implements PacketReceiveListener, PacketSendListener {
     private static final Verbose V = Verbose.of("ticks={sint}, speed={f64:%.3f}, charge={f32:%.3f}/{f32:%.2f}");
     private static final boolean SERVER_HAS_SPEARS = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_21_11);
@@ -89,7 +89,12 @@ public class FastStab extends Check implements PacketReceiveListener, PacketSend
     private void onStab(PacketReceiveEvent event) {
         float minimum = player.inventory.getHeldItem().getComponentOr(ComponentTypes.MINIMUM_ATTACK_CHARGE, NO_MINIMUM).getValue();
         int ticks = charge.ticks();
-        double speed = charge.attackSpeed(player.compensatedEntities.self.getAttributeValue(Attributes.ATTACK_SPEED), player.lastTransactionReceived.get());
+        double current = player.compensatedEntities.self.getAttributeValue(Attributes.ATTACK_SPEED);
+        double speed = charge.attackSpeed(current, player.lastTransactionReceived.get());
+        // TEST ONLY: every stab with the charge we counted for it
+        ac.grim.grimac.utils.anticheat.LogUtil.info("STABCHARGE " + player.getName() + " ticks=" + ticks + " speed=" + speed + " current=" + current
+                + " min=" + minimum + " charge=" + StabCharge.charge(ticks, speed) + " early=" + StabCharge.tooEarly(minimum, ticks, speed)
+                + " held=" + player.inventory.getHeldItem().getType().getName());
         if (StabCharge.tooEarly(minimum, ticks, speed)
                 && flag(V.write(verbose()).sint(ticks).f64(speed).f32(StabCharge.charge(ticks, speed)).f32(minimum))
                 && shouldModifyPackets()) {
