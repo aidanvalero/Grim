@@ -15,7 +15,8 @@ on:
   workflow_dispatch:
     inputs:
       base: {description: 'Grim commit or branch the debug branch goes on', default: '2.0'}
-      debug: {description: 'owner/repo:branch with the rt.log lines', default: 'aidanvalero/Grim:debug/reach-timing'}
+      debug: {description: 'owner/repo:branch with the rt.log lines, or none for stock base', default: 'aidanvalero/Grim:debug/reach-timing'}
+      versions: {description: 'old job: the two client versions, attacker first (12-04)', default: '1.14.4 1.21.8'}
       rounds: {description: 'rounds per job (each about 6 s of clicking)', default: '30'}
       seed: {description: 'schedule seed', default: '1'}
       modes: {description: 'attacker styles, cycled round by round (still, wiggle, freeze, move, stop)', default: 'still,wiggle,freeze'}
@@ -28,6 +29,7 @@ env:
   ROUNDS: ${{ inputs.rounds || '30' }}
   SEED: ${{ inputs.seed || '1' }}
   MODES: ${{ inputs.modes || 'still,wiggle,freeze' }}
+  VERSIONS: ${{ inputs.versions || '1.14.4 1.21.8' }}
   POST: ${{ inputs.post || '' }}
   PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
 jobs:
@@ -49,7 +51,9 @@ jobs:
           mkdir -p jars gradle-home
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
             -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
-            bash /build_grim.sh /grim /out "$BASE" "$DEBUG" | tee -a "$GITHUB_STEP_SUMMARY"
+            bash /build_grim.sh /grim /out "$BASE" "$([ "$DEBUG" = none ] || echo "$DEBUG")" | tee -a "$GITHUB_STEP_SUMMARY"
+          # debug none (12-04): stock base flies as pr.jar, so the jobs below don't change
+          [ -f jars/pr.jar ] || cp jars/stock.jar jars/pr.jar
       - uses: actions/upload-artifact@v4
         with: {name: jars, path: jars/}
 
@@ -61,10 +65,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rig-setup
       - uses: actions/cache@v4
-        with: {path: mc-cache-old, key: mc-1.14.4-1.21.8-1.18.1-portablemc-5.0.6-v1}
+        with: {path: mc-cache-old, key: 'mc-old-${{ inputs.versions || ''1.14.4 1.21.8'' }}-portablemc-5.0.6-v1'}
       - uses: actions/download-artifact@v4
         with: {name: jars, path: rig/stage/grim-jars}
-      - name: 1.14.4 attacker, 1.21.8 target, through ViaBackwards
+      - name: old clients through Via, attacker first (default 1.14.4 attacker, 1.21.8 target)
         run: |
           if [ -n "$POST" ]; then sed -i 's/enable-post-packet: false/enable-post-packet: true/' rig/stage/repro263/plugins/GrimAC/config.yml; fi
           grep -n "enable-post-packet" rig/stage/repro263/plugins/GrimAC/config.yml | tee -a "$GITHUB_STEP_SUMMARY"
@@ -72,7 +76,7 @@ jobs:
           mkdir -p mc-cache-old
           for try in 1 2 3; do
             mkdir -p out/duel
-            docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            docker run --rm -e OLD_VERSIONS="$VERSIONS" -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
               bash /run_old.sh pr.jar duel-old - "python3 -I fuzz/duel.py old --attacker 1 --target 2 --rounds $ROUNDS --seed $SEED --modes $MODES"
             if grep -q -s "^T .* tgt=[0-9]" out/duel/old-r*.txt; then break; fi
             echo "attempt $try: no tick with a target in the attacker's trace" | tee -a "$GITHUB_STEP_SUMMARY"

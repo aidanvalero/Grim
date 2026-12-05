@@ -22,16 +22,41 @@ import fuzz
 from drive import Rcon, JAVA, HERE as COBWEB, SERVER_LOG
 
 OUT = '/out/duel' if os.path.isdir('/out') else os.path.join(fuzz.OUT, 'duel')
-MODES = ['still', 'wiggle', 'freeze', 'move', 'stop']
+MODES = ['still', 'wiggle', 'freeze', 'move', 'stop', 'sprinthit', 'sprinthitslow', 'sprintslow']
+# 12-04, issue 838 (Simulation/AntiKB/NoSlow after a sprint hit, open since 2022, labeled pharus-fixed). These start the
+# attacker half a block further back and the target stands still, see sprint_hits
+SPRINT_MODES = ('sprinthit', 'sprinthitslow', 'sprintslow')
 ACT = 96                            # ticks of clicking and walking per round, after both clients are in place
 GAP = 2.1                           # blocks between the two at the start of a round, the target facing the attacker
 
 
+def sprint_hits(rng, p, mode):
+    # Sprint is held the whole round. Three times a round: a sprinting run at the target with one click two ticks in,
+    # then walking back. A 1.8 client that hits while sprinting slows itself and turns sprint off, and with the key held
+    # turns it back on in the same tick, so it sends nothing; a 1.8 server turns its own copy of the sprint off on the
+    # hit. The 'slow' modes have the server give the attacker one second of Slowness the tick after the click (the
+    # issue's easy recipe): its start and its end are each a movement speed update, and the server's copy of the
+    # modifiers is the one the client takes. sprintslow is the same without the click, the control
+    hit, slow = mode != 'sprintslow', mode != 'sprinthit'
+    ev, k = [(4, 'down sprint')], 8
+    for _ in range(3):
+        ev += [(k, 'down forward'), (k + 6, 'up forward'), (k + 7, 'down back'), (k + 14, 'up back')]
+        if hit:
+            ev.append((k + 2, 'lclick'))
+        if slow:
+            ev.append((k + 3, f'rcon effect give {p} minecraft:slowness 1 0 true'))
+        k += 14 + rng.randint(4, 8)
+    return ev + [(k, 'up sprint')]
+
+
 def attacker_schedule(rng, a, mode, marker, ox, oz, y):
     p = f'AidanFuzz{a}'
-    ev = [(0, f'rcon tp {p} {ox + 0.5} {y} {oz + 0.5} 0 0'), (1, f'sync {ox + 0.5} {y}.0 {oz + 0.5}'),
+    z = oz + 0.5 - (0.5 if mode in SPRINT_MODES else 0)
+    ev = [(0, f'rcon tp {p} {ox + 0.5} {y} {z} 0 0'), (1, f'sync {ox + 0.5} {y}.0 {z}'),
           (2, f'rcon say FUZZ c{a} s{marker} start')]
     t = 6
+    if mode in SPRINT_MODES:
+        ev += sprint_hits(rng, p, mode)
     if mode in ('move', 'stop'):
         # away from the target first and back by the same amount, so the attacker is never closer than at the start
         k, stops = 6, []
@@ -45,7 +70,7 @@ def attacker_schedule(rng, a, mode, marker, ox, oz, y):
                 k += 2 * n
         if mode == 'stop':
             ev += [(s0 + rng.randint(1, 3), 'lclick') for s0 in stops]
-    if mode != 'stop':
+    if mode != 'stop' and mode not in SPRINT_MODES:
         while True:
             t += rng.randint(3, 9)
             if t >= 6 + ACT:
@@ -57,13 +82,18 @@ def attacker_schedule(rng, a, mode, marker, ox, oz, y):
         for k in rng.sample(range(14, ACT), 2):
             ev.append((k, f'freeze {rng.randint(70, 260)}'))
     end = 8 + ACT
+    if mode in SPRINT_MODES:
+        ev.append((end - 1, f'rcon effect clear {p} minecraft:slowness'))
     ev += [(end, f'rcon say FUZZ c{a} s{marker} end'), (end + 4, 'end')]
     return ''.join(f'{t} {what}\n' for t, what in sorted(ev, key=lambda x: x[0]))
 
 
-def target_schedule(rng, b, ox, oz, y):
+def target_schedule(rng, b, ox, oz, y, mode=''):
     p = f'AidanFuzz{b}'
     ev = [(0, f'rcon tp {p} {ox + 0.5} {y} {oz + 0.5 + GAP} 180 0'), (1, f'sync {ox + 0.5} {y}.0 {oz + 0.5 + GAP}')]
+    if mode in SPRINT_MODES:
+        # stands still, facing the attacker
+        return ''.join(f'{t} {what}\n' for t, what in ev + [(16 + ACT, 'end')])
     t = 4
     # towards the attacker and back again by the same amount, so a round never drifts out of reach or into the attacker
     while t < 8 + ACT:
@@ -132,7 +162,7 @@ def main():
         with open(sa, 'w') as f:
             f.write(attacker_schedule(rng, A, mode, marker, ox, oz, y))
         with open(sb, 'w') as f:
-            f.write(target_schedule(rng, B, ox, oz, y))
+            f.write(target_schedule(rng, B, ox, oz, y, mode))
         trace = f'{a.label}-r{r:02d}-{mode}.txt'
         rec = {'round': r, 'mode': mode, 'marker': marker, 'trace': trace}
         cmd_b, env_b = driver(B, sb)
