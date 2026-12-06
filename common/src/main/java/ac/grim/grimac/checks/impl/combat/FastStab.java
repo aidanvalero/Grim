@@ -114,7 +114,10 @@ public class FastStab extends Check implements PacketReceiveListener, PacketSend
         // TEST ONLY: every stab with the charge we counted for it
         ac.grim.grimac.utils.anticheat.LogUtil.info("STABCHARGE " + player.getName() + " ticks=" + ticks + " speed=" + speed + " current=" + current
                 + " min=" + minimum + " charge=" + StabCharge.charge(ticks, speed) + " early=" + StabCharge.tooEarly(minimum, ticks, speed)
-                + " held=" + player.inventory.getHeldItem().getType().getName());
+                + " held=" + player.inventory.getHeldItem().getType().getName()
+                // TEST ONLY: the same stab as player.attackCooldown sees it, nothing below uses this
+                + " ac_ticks=" + player.attackCooldown.ticksSinceLastSwing() + " ac_progress=" + player.attackCooldown.getMinimumProgress()
+                + " ac_early=" + (minimum > 0.0F && player.attackCooldown.getMinimumProgress() < minimum));
         if (StabCharge.tooEarly(minimum, ticks, speed)
                 && flag(V.write(verbose()).sint(ticks).f64(speed).f32(StabCharge.charge(ticks, speed)).f32(minimum))
                 && shouldModifyPackets()) {

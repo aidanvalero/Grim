@@ -53,6 +53,11 @@ public class AttackCooldownHandler extends GrimProcessor implements PacketReceiv
         ticksSinceLastSwing = 0;
     }
 
+    // TEST ONLY: read by FastStab's log line
+    public int ticksSinceLastSwing() {
+        return ticksSinceLastSwing;
+    }
+
     // called on client tick and whenever the slot gets updated
     public void updateHeldItem(boolean tick) {
         if (!tick && player.supportsEndTick()) return;
