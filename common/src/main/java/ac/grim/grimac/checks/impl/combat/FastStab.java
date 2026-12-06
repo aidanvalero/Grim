@@ -22,7 +22,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
  * and sends nothing if the charge is short, so a stab before that is one a vanilla client never sends. The charge is
  * AttackCooldownHandler's count that never goes below the client's (see MaximumAttackCharge).
  */
-@CheckData(name = "FastStab", stableKey = "grim.combat.stab_before_charged", description = "Stabbed before the weapon was charged", experimental = true)
+@CheckData(name = "FastStab", stableKey = "grim.combat.stab_before_charged", description = "Stabbed before the weapon was charged")   // TEST ONLY: not experimental, so the rig counts it
 public class FastStab extends Check implements PrePredictionPacketReceiveListener {
     private static final Verbose V = Verbose.of("ticks={sint}, speed={f64:%.3f}, charge={f32:%.3f}/{f32:%.2f}");
     private static final ItemMinimumAttackCharge NO_MINIMUM = new ItemMinimumAttackCharge(0.0F);
@@ -49,6 +49,10 @@ public class FastStab extends Check implements PrePredictionPacketReceiveListene
         float minimum = player.inventory.getHeldItem().getComponentOr(ComponentTypes.MINIMUM_ATTACK_CHARGE, NO_MINIMUM).getValue();
         int ticks = player.attackCooldown.getMaximumTicks();
         double speed = player.compensatedEntities.self.getAttributeValue(Attributes.ATTACK_SPEED);
+        // TEST ONLY: every stab with the charge read for it
+        ac.grim.grimac.utils.anticheat.LogUtil.info("STABCHARGE " + player.getName() + " ticks=" + ticks + " speed=" + speed + " min=" + minimum
+                + " charge=" + MaximumAttackCharge.charge(ticks, speed) + " early=" + MaximumAttackCharge.tooEarly(minimum, ticks, speed)
+                + " held=" + player.inventory.getHeldItem().getType().getName() + " minprogress=" + player.attackCooldown.getMinimumProgress());
         if (MaximumAttackCharge.tooEarly(minimum, ticks, speed)
                 && flag(V.write(verbose()).sint(ticks).f64(speed).f32(MaximumAttackCharge.charge(ticks, speed)).f32(minimum))
                 && shouldModifyPackets()) {
