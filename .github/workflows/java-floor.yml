@@ -1,0 +1,45 @@
+# Boots 1.8.8 server software on Java 17, 21 and 25 with the current Grim jar loaded, to see which still start.
+name: java-floor
+on:
+  push:
+    branches: [java-floor-check]
+jobs:
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [pandaspigot, paper188]
+        java: ['17', '21', '25']
+    steps:
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '${{ matrix.java }}'}
+      - name: fetch
+        run: |
+          set -eux
+          mkdir -p srv/plugins && cd srv
+          if [ "${{ matrix.server }}" = pandaspigot ]; then
+            curl -fsSL -o server.jar https://downloads.hpfxd.com/v2/projects/pandaspigot/versions/1.8.8/builds/latest/downloads/paperclip
+          else
+            curl -fsSL -o server.jar https://api.papermc.io/v2/projects/paper/versions/1.8.8/builds/445/downloads/paper-1.8.8-445.jar
+          fi
+          URL=$(curl -fsSL 'https://api.modrinth.com/v2/project/grimac/version?loaders=%5B%22bukkit%22%5D' | jq -r '.[0].files[0].url')
+          echo "grim: $URL"
+          curl -fsSL -o plugins/grim.jar "$URL"
+          echo eula=true > eula.txt
+          printf 'online-mode=false\nlevel-type=FLAT\nspawn-protection=0\n' > server.properties
+      - name: boot
+        run: |
+          cd srv
+          java -version 2>&1 | head -1
+          (timeout 200 java -Xmx1G -jar server.jar nogui < /dev/null > out.log 2>&1; echo "exit=$?" >> out.log) &
+          for i in $(seq 1 190); do grep -q 'Done (' out.log && break; grep -q '^exit=' out.log && break; sleep 1; done
+          sleep 20
+          pkill -f server.jar || true
+          sleep 2
+          echo "== ${{ matrix.server }} on java ${{ matrix.java }} =="
+          grep -m1 'Done (' out.log || echo 'NO DONE LINE'
+          grep -i 'grim' out.log | grep -v -i 'loading\b' | head -8 || true
+          grep -i -m8 'exception\|error\|unsupported\|incompatible' out.log || true
+          tail -5 out.log
