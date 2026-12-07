@@ -125,6 +125,29 @@ FLIGHTS = {
                                   (12, 'rcon', 'tp @P @SLAB 0 0'), (50, 'up', 'forward')]),
 }
 
+# Right clicks (12-07), no elytra: a stick in the main hand, cobblestone in the other, looking 28.4 down at the floor three
+# blocks ahead. One click is three packets from the client's own startUseItem: the stick on the block, the stick used,
+# then the cobblestone placed. Four clicks put down A on the floor, B and C in front of it towards the player, and D on
+# top of C. Then the server is asked which of the four it has (LIM lines in the console), and the player holds forward
+# and jump at them: with D there it can't get onto C. 'lim-click' clicks on four ticks in a row, 'lim-click-slow' every
+# eighth tick. Nothing here expects a flag
+def clicks(ts):
+    asks = [(40 + i, 'rcon', f'execute if block @{b} minecraft:cobblestone run say LIM @P {b} yes') for i, b in enumerate('ABCD')]
+    asks += [(44 + i, 'rcon', f'execute unless block @{b} minecraft:cobblestone run say LIM @P {b} no') for i, b in enumerate('ABCD')]
+    return [(t, 'rclick', '1') for t in ts] + asks + [(52, 'down', 'forward'), (52, 'down', 'jump'), (92, 'up', 'forward'), (92, 'up', 'jump')]
+
+
+FLIGHTS['lim-click'] = (0.0, 28.4, 1, 100, clicks([6, 7, 8, 9]))
+FLIGHTS['lim-click-slow'] = (0.0, 28.4, 1, 100, clicks([6, 14, 22, 30]))
+ALTS.update({'lim-click': 0, 'lim-click-slow': 0})
+
+
+def lim_blocks(client):
+    ox, oz = fuzz.origin(client)
+    f = fuzz.FLOOR_Y
+    return {'A': f'{ox} {f + 1} {oz + 3}', 'B': f'{ox} {f + 1} {oz + 2}', 'C': f'{ox} {f + 1} {oz + 1}', 'D': f'{ox} {f + 2} {oz + 1}'}
+
+
 # Riptide (12-06), no elytra unless the flight glides. The client only launches from a trident it has been using for 10
 # ticks, started and let go of in water or rain, and only if it still holds the item the use started with. Every flight
 # here is plain key presses, and none expects a flag: where the client doesn't launch, Grim must not think it did.
@@ -185,6 +208,9 @@ def schedule(client, name, marker, y, mid):
     lines = [(0, f'0 rcon tp {p} {ox + 0.5} {y} {oz + 0.5} {yaw} {pitch}'), (1, f'1 sync {ox + 0.5} {float(y)} {oz + 0.5}'),
              (2, f'2 rcon say FUZZ c{client} s{marker} start')]
     # @SLAB: 0.005 short of touching the slab row slabs() lays at z + 4 (the player is 0.6 wide)
+    if name.startswith('lim-'):
+        events = [(t, action, arg.replace('@A', lim_blocks(client)['A']).replace('@B', lim_blocks(client)['B'])
+                   .replace('@C', lim_blocks(client)['C']).replace('@D', lim_blocks(client)['D'])) for t, action, arg in events]
     lines += [(t, f'{t} {action} {arg.replace("@POOL", pool(client) if name.startswith("rip-") else "").replace("@P", p).replace("@SLAB", f"{ox + 0.5} {y} {oz + 3.695}")}') for t, action, arg in events]
     # 12 more entities in view while a rocket is burning (the fifth rocket fires at 118)
     lines += [(120, f'120 rcon execute at {p} run summon minecraft:armor_stand ~ ~-6 ~ {STAND}')] * (12 if mid else 0)
@@ -223,6 +249,11 @@ def fly(rc, tail, client, version, name, rep):
         before.append(f'item replace entity {p} armor.chest with minecraft:air')
     if name in ('slowfall', 'slowblast'):
         before.append(f'effect give {p} minecraft:slow_falling 600 0 true')
+    if name.startswith('lim-'):
+        before += [f'item replace entity {p} armor.chest with minecraft:air',
+                   f'item replace entity {p} weapon.mainhand with minecraft:stick',
+                   f'item replace entity {p} weapon.offhand with minecraft:cobblestone 64',
+                   f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 5} {oz + 6} minecraft:air']
     if name.startswith('rip-'):
         before.append(f'item replace entity {p} weapon.mainhand with {TRIDENT}')
         if name != 'rip-rain-glide':
@@ -276,6 +307,8 @@ def fly(rc, tail, client, version, name, rep):
         if name in STEPS:
             rc(f'fill {slabs(client)} minecraft:air')
             rc(f'fill {slabs(client, 1)} minecraft:air')
+        if name.startswith('lim-'):
+            rc(f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 5} {oz + 6} minecraft:air')
         if name in POOLS:
             rc(f'fill {pool(client, 1)} minecraft:air')
             rc(f'fill {pool(client, 1, 1)} minecraft:air')

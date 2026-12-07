@@ -391,6 +391,13 @@ public class KeyDriver {
                             Field cc = key.referenceType().fieldByName(n.getProperty("clickCount", "clickCount"));
                             key.setValue(cc, vm.mirrorOf(((IntegerValue) key.getValue(cc)).value() + 1));
                         }
+                        // A real right click: one more press on the use key, which this tick's handleKeybinds turns into
+                        // the client's own startUseItem, exactly as a mouse click would (12-07)
+                        case "rclick" -> {
+                            ObjectReference key = keys.get("use");
+                            Field cc = key.referenceType().fieldByName(n.getProperty("clickCount", "clickCount"));
+                            key.setValue(cc, vm.mirrorOf(((IntegerValue) key.getValue(cc)).value() + 1));
+                        }
                         case "freeze" -> {
                             if (hitOut != null) hitOut.println("Z " + clientTick + " " + System.nanoTime() + " " + s.arg());
                             Thread.sleep(Long.parseLong(s.arg()));
