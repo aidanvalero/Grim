@@ -154,6 +154,10 @@ FLIGHTS['rip-ceiling'] = (0.0, -80.0, 1, 70, hold(6, 14))
 # the pool is dry until the server fills it around a player who is standing still, so who sends no position: Grim
 # hears of the water but runs no tick for the player in it before the launch
 FLIGHTS['rip-bucket'] = (0.0, -80.0, 1, 70, [(4, 'rcon', 'fill @POOL minecraft:water')] + hold(8, 14))
+# the same, with a step forward on the dry floor first so the last tick Grim ran for the player is a dry one, and the
+# trident let go of 15 ticks after the player last moved: before the 20 tick position reminder
+FLIGHTS['rip-bucket-fast'] = (0.0, -80.0, 1, 80, [(2, 'down', 'forward'), (3, 'up', 'forward'),
+                                                  (12, 'rcon', 'fill @POOL minecraft:water')] + hold(15, 11))
 # two blocks of water and the jump key held to swim up, so the player moves on every tick it charges for
 FLIGHTS['rip-deep'] = (0.0, -80.0, 1, 70, [(4, 'down', 'jump'), (30, 'up', 'jump')] + hold(6, 14))
 # rain last, as it takes a while to stop: on dry ground, and gliding, which is how players cross a map with one
@@ -230,7 +234,7 @@ def fly(rc, tail, client, version, name, rep):
             before += [f'fill {ox - 3} {fuzz.FLOOR_Y + 2} {oz - 3} {ox + 3} {fuzz.FLOOR_Y + 70} {oz + 3} minecraft:air',
                        f'fill {pool(client, 1)} minecraft:glass',
                        f'fill {pool(client)} ' + ('minecraft:stone_slab[type=bottom,waterlogged=true]' if name in SLABS
-                                                  else 'minecraft:air' if name == 'rip-bucket' else 'minecraft:water')]
+                                                  else 'minecraft:air' if name.startswith('rip-bucket') else 'minecraft:water')]
             if name == 'rip-deep':
                 before += [f'fill {pool(client, 1, 1)} minecraft:glass', f'fill {pool(client, 0, 1)} minecraft:water']
             if name == 'rip-ceiling':
