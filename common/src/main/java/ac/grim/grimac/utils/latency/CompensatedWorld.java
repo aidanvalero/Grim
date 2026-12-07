@@ -94,8 +94,9 @@ public class CompensatedWorld implements PacketWorld {
     private final Int2ObjectMap<List<Vector3i>> serverIsCurrentlyProcessingThesePredictions = new Int2ObjectOpenHashMap<>();
     // The ones the server hasn't sent an acknowledgement for. The map above keeps a prediction until the client has it
     private final Int2ObjectMap<List<Vector3i>> unacknowledgedPredictions = new Int2ObjectOpenHashMap<>();
-    // The server handles a packet at the start of its next tick at the latest, and acknowledges it in that tick
-    private static final int TICKS_TO_ACKNOWLEDGE = 2;
+    // The server handles a packet at the start of a tick and acknowledges it at the end of that one. Counted from
+    // off its thread, the third tick is the first that is sure to start after both
+    private static final int TICKS_TO_ACKNOWLEDGE = 3;
     private final Object2ObjectLinkedOpenHashMap<Pair<Vector3i, DiggingAction>, Vector3d> unackedActions = new Object2ObjectLinkedOpenHashMap<>();
     private boolean isCurrentlyPredicting = false;
     public boolean isRaining = false;
@@ -272,9 +273,8 @@ public class CompensatedWorld implements PacketWorld {
     // The server only acknowledges a place, use item or dig it handles, and it doesn't handle them all: Paper drops the
     // tenth and later interactions a player sends inside 300ms, and any from a player that is dead or asleep. That
     // leaves the client with what it predicted until a later one is acknowledged, and us with it. So once the server
-    // has had its ticks, end the prediction for the client ourselves. If the server's own acknowledgement was still
-    // to come or went out before we predicted this, ours is one the client has no use for: the server has handled
-    // the packet by then, and sent what it changed
+    // has had its ticks, end the prediction for the client ourselves. If the server acknowledged it before we had
+    // predicted it and the client is yet to answer for that, ours is a second one the client has no use for
     private void endIfNeverAcknowledged(int sequence, List<Vector3i> predicted) {
         if (player.platformPlayer == null) return;
 

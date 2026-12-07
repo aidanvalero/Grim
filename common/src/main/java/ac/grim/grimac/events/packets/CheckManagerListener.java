@@ -692,6 +692,13 @@ public class CheckManagerListener extends PacketListenerAbstract {
         if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END && player.supportsEndTick()) {
             player.serverOpenedInventoryThisTick = false;
             if (!player.packetStateData.didSendMovementBeforeTickEnd) {
+                // The client's tick is over and it sent no look with it, so there is nothing left to wait for: handle
+                // what it placed, used and broke now, before its pose changes like it did for the client. Its next
+                // click is made against that, and can be here before the next transaction
+                long now = System.currentTimeMillis();
+                handleQueuedPlaces(player, false, 0, 0, now);
+                handleQueuedBreaks(player, false, 0, 0, now);
+
                 // The player didn't send a movement packet, so we can predict this like we had idle tick on 1.8
                 player.packetStateData.didLastLastMovementIncludePosition = player.packetStateData.didLastMovementIncludePosition;
                 player.packetStateData.didLastMovementIncludePosition = false;
@@ -704,13 +711,6 @@ public class CheckManagerListener extends PacketListenerAbstract {
                     PlayerBaseTick.updatePlayerPose(player);
                     player.wasSneaking = player.isSneaking;
                 }
-
-                // The client's tick is over and it sent no look with it, so there is nothing left to wait for: handle
-                // what it placed, used and broke now. Its next click is made against that, and can be here before
-                // the next transaction
-                long now = System.currentTimeMillis();
-                handleQueuedPlaces(player, false, 0, 0, now);
-                handleQueuedBreaks(player, false, 0, 0, now);
             }
             player.packetStateData.didSendMovementBeforeTickEnd = false;
         }
