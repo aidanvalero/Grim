@@ -21,6 +21,7 @@ import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import ac.grim.grimac.utils.nmsutil.Materials;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.protocol.ConnectionState;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
@@ -268,19 +269,20 @@ public class CompensatedWorld implements PacketWorld {
         }
     }
 
-    // The server only acknowledges a place, use item or dig it handles. One it drops (Paper drops the tenth and later
-    // interactions a player sends inside 300ms, and all of them from a player it holds still) leaves the client with
-    // what it predicted until a later one is acknowledged, and us with it. So once the server has had its ticks,
-    // end the prediction for the client ourselves. If the server's own acknowledgement was still to come or went out
-    // before we predicted this, ours is one the client has no use for: the server has handled the packet by then,
-    // and sent what it changed
+    // The server only acknowledges a place, use item or dig it handles, and it doesn't handle them all: Paper drops the
+    // tenth and later interactions a player sends inside 300ms, and any from a player that is dead or asleep. That
+    // leaves the client with what it predicted until a later one is acknowledged, and us with it. So once the server
+    // has had its ticks, end the prediction for the client ourselves. If the server's own acknowledgement was still
+    // to come or went out before we predicted this, ours is one the client has no use for: the server has handled
+    // the packet by then, and sent what it changed
     private void endIfNeverAcknowledged(int sequence, List<Vector3i> predicted) {
         if (player.platformPlayer == null) return;
 
         unacknowledgedPredictions.put(sequence, predicted);
         GrimAPI.INSTANCE.getScheduler().getEntityScheduler().runDelayed(player.platformPlayer, GrimAPI.INSTANCE.getGrimPlugin(), () -> player.runSafely(() -> {
             // Sequences start over in a new world, so go by the prediction
-            if (unacknowledgedPredictions.get(sequence) == predicted && serverIsCurrentlyProcessingThesePredictions.get(sequence) == predicted) {
+            if (unacknowledgedPredictions.get(sequence) == predicted && serverIsCurrentlyProcessingThesePredictions.get(sequence) == predicted
+                    && player.user.getEncoderState() == ConnectionState.PLAY) {
                 player.user.sendPacket(new WrapperPlayServerAcknowledgeBlockChanges(sequence));
             }
         }), null, TICKS_TO_ACKNOWLEDGE);
