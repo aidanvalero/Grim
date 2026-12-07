@@ -20,7 +20,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
  * and sends nothing if the charge is short, so a stab before that is one a vanilla client never sends. The charge is
  * AttackCooldownHandler's maximum, which is never below the client's.
  */
-@CheckData(name = "FastStab", stableKey = "grim.combat.stab_before_charged", description = "Stabbed before the weapon was charged", experimental = true)
+@CheckData(name = "FastStab", stableKey = "grim.combat.stab_before_charged", description = "Stabbed before the weapon was charged")   // TEST ONLY: not experimental, so the rig counts it
 public class FastStab extends Check implements PrePredictionPacketReceiveListener {
     private static final Verbose V = Verbose.of("charge={f32:%.3f}, minimum={f32:%.2f}");
 
@@ -44,6 +44,15 @@ public class FastStab extends Check implements PrePredictionPacketReceiveListene
         // Only a client holding a spear stabs, and every spear needs a full charge. So if our copy of the held item is
         // a step off from the client's, it asks for the same charge or has none to ask for
         ItemMinimumAttackCharge minimum = player.inventory.getHeldItem().getComponentOr(ComponentTypes.MINIMUM_ATTACK_CHARGE, null);
+        // TEST ONLY: every stab with the charge read for it
+        {
+            float min = minimum == null ? 0.0F : minimum.getValue();
+            float c = player.attackCooldown.getMaximumProgress();
+            ac.grim.grimac.utils.anticheat.LogUtil.info("STABCHARGE " + player.getName() + " ticks=" + player.attackCooldown.testOnlyMaxTicks()
+                    + " speed=" + player.compensatedEntities.self.getAttributeValue(com.github.retrooper.packetevents.protocol.attribute.Attributes.ATTACK_SPEED)
+                    + " min=" + min + " charge=" + c + " early=" + (minimum != null && c < min)
+                    + " held=" + player.inventory.getHeldItem().getType().getName() + " minprogress=" + player.attackCooldown.getMinimumProgress());
+        }
         if (minimum == null) return;
 
         float charge = player.attackCooldown.getMaximumProgress();
