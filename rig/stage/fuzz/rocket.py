@@ -125,12 +125,52 @@ FLIGHTS = {
                                   (12, 'rcon', 'tp @P @SLAB 0 0'), (50, 'up', 'forward')]),
 }
 
+# Riptide (12-06), no elytra unless the flight glides. The client only launches from a trident it has been using for 10
+# ticks, started and let go of in water or rain, and only if it still holds the item the use started with. Every flight
+# here is plain key presses, and none expects a flag: where the client doesn't launch, Grim must not think it did.
+
+
+def hold(t, ticks):
+    return [(t, 'down', 'use'), (t + ticks, 'up', 'use')]
+
+
+# standing in a pool one block deep, looking almost straight up: the use key held for this many ticks
+for _h in (4, 9, 10, 11, 14):
+    FLIGHTS[f'rip-h{_h}'] = (0.0, -80.0, 1, 70, hold(6, _h))
+# two launches in a row from the pool, the second charged on the way down and let go of back in the water or not
+FLIGHTS['rip-twice'] = (0.0, -80.0, 1, 150, hold(6, 14) + hold(40, 60))
+# a shield held up for a second, then the trident's slot and the use key let go of in one tick: the client sends the
+# release and launches nothing
+FLIGHTS['rip-switch'] = (0.0, -80.0, 1, 70, [(3, 'press', 'hotbar 0'), (8, 'down', 'use'), (30, 'press', 'hotbar 1'), (30, 'up', 'use')])
+# the same with a second of the trident held after the switch: the use key is still down, so the client starts a use
+# of the trident by itself and launches from that one
+FLIGHTS['rip-switch-hold'] = (0.0, -80.0, 1, 90, [(3, 'press', 'hotbar 0'), (8, 'down', 'use'), (30, 'press', 'hotbar 1'), (52, 'up', 'use')])
+# standing on waterlogged slabs, where the water is too shallow to swim in and the jump key is a real jump: the
+# trident let go of on each tick around the one the feet leave the water in
+for _k in range(6):
+    FLIGHTS[f'rip-jump-{_k}'] = (0.0, -80.0, 1, 70, hold(6, 24 + _k) + [(30, 'down', 'jump'), (31, 'up', 'jump')])
+# rain last, as it takes a while to stop: on dry ground, and gliding, which is how players cross a map with one
+FLIGHTS['rip-rain'] = (0.0, -80.0, 1, 110, hold(40, 30))
+FLIGHTS['rip-rain-glide'] = (0.0, -5.0, 1, 150, GLIDE + hold(40, 30) + hold(90, 30))
+RAIN = ('rip-rain', 'rip-rain-glide')
+SLABS = tuple(n for n in FLIGHTS if n.startswith('rip-jump'))
+POOLS = tuple(n for n in FLIGHTS if n.startswith('rip-') and n not in RAIN)
+ALTS.update({n: 0 for n in FLIGHTS if n.startswith('rip-') and n != 'rip-rain-glide'})
+TRIDENT = 'minecraft:trident[minecraft:enchantments={"minecraft:riptide":3}]'
+
+
+def pool(client, grow=0):
+    ox, oz = fuzz.origin(client)
+    return f'{ox - 1 - grow} {fuzz.FLOOR_Y + 1} {oz - 1 - grow} {ox + 1 + grow} {fuzz.FLOOR_Y + 1} {oz + 1 + grow}'
+
 
 def schedule(client, name, marker, y, mid):
     ox, oz = fuzz.origin(client)
     p = f'AidanFuzz{client}'
     yaw, pitch, _, ticks, events = FLIGHTS[name]
-    lines = [(0, f'0 rcon tp {p} {ox + 0.5} {y} {oz + 0.5} {yaw} {pitch}'), (1, f'1 sync {ox + 0.5} {y}.0 {oz + 0.5}'),
+    if name in SLABS:
+        y = y + 0.5
+    lines = [(0, f'0 rcon tp {p} {ox + 0.5} {y} {oz + 0.5} {yaw} {pitch}'), (1, f'1 sync {ox + 0.5} {float(y)} {oz + 0.5}'),
              (2, f'2 rcon say FUZZ c{client} s{marker} start')]
     # @SLAB: 0.005 short of touching the slab row slabs() lays at z + 4 (the player is 0.6 wide)
     lines += [(t, f'{t} {action} {arg.replace("@P", p).replace("@SLAB", f"{ox + 0.5} {y} {oz + 3.695}")}') for t, action, arg in events]
@@ -171,6 +211,18 @@ def fly(rc, tail, client, version, name, rep):
         before.append(f'item replace entity {p} armor.chest with minecraft:air')
     if name in ('slowfall', 'slowblast'):
         before.append(f'effect give {p} minecraft:slow_falling 600 0 true')
+    if name.startswith('rip-'):
+        before.append(f'item replace entity {p} weapon.mainhand with {TRIDENT}')
+        if name != 'rip-rain-glide':
+            before.append(f'item replace entity {p} armor.chest with minecraft:air')
+        if name.startswith('rip-switch'):
+            before += [f'item replace entity {p} weapon.mainhand with minecraft:air',
+                       f'item replace entity {p} hotbar.0 with minecraft:shield', f'item replace entity {p} hotbar.1 with {TRIDENT}']
+        if name in POOLS:
+            before += [f'fill {pool(client, 1)} minecraft:glass',
+                       f'fill {pool(client)} ' + ('minecraft:stone_slab[type=bottom,waterlogged=true]' if name in SLABS else 'minecraft:water')]
+        if name in RAIN:
+            before.append('weather rain')
     for cmd in before:
         rc(cmd)
     time.sleep(0.7)                                     # the elytra and the stands have to reach the client first
@@ -205,6 +257,10 @@ def fly(rc, tail, client, version, name, rep):
         if name in STEPS:
             rc(f'fill {slabs(client)} minecraft:air')
             rc(f'fill {slabs(client, 1)} minecraft:air')
+        if name in POOLS:
+            rc(f'fill {pool(client, 1)} minecraft:air')
+        if name in RAIN:
+            rc('weather clear')
         rc('kill @e[tag=rk]')
         rc(f'clear {p}')
     return rec
