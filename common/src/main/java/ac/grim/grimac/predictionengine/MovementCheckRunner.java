@@ -371,7 +371,9 @@ public class MovementCheckRunner extends GrimProcessor {
         boolean clientClaimsRiptide = player.packetStateData.tryingToRiptide;
         if (player.packetStateData.tryingToRiptide) {
             long currentTime = System.currentTimeMillis();
-            boolean isInWater = player.isInWaterOrRain();
+            // The client checks this before its tick, so with the in water state its last tick left, which is still ours
+            // here. A client that can skip ticks may have a later one than ours, so it keeps the wider check
+            boolean isInWater = player.canSkipTicks() ? player.isInWaterOrRain() : player.compensatedWorld.isRaining || player.wasTouchingWater;
 
             if (currentTime - player.packetStateData.lastRiptide < 450 || !isInWater) {
                 player.packetStateData.tryingToRiptide = false;

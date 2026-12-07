@@ -1,5 +1,6 @@
 package ac.grim.grimac.utils.data;
 
+import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.util.Vector3d;
 import lombok.Getter;
@@ -15,6 +16,7 @@ public class PacketStateData {
     public InteractionHand itemInUseHand = InteractionHand.MAIN_HAND;
     public long lastRiptide = 0;
     public boolean tryingToRiptide = false;
+    public final LastUseItem<ItemType> lastUseItem = new LastUseItem<>();
     public int slowedByUsingItemTransaction = Integer.MIN_VALUE;
     public boolean receivedSteerVehicle = false;
     // This works on 1.8 only
