@@ -149,6 +149,13 @@ FLIGHTS['rip-switch-hold'] = (0.0, -80.0, 1, 90, [(3, 'press', 'hotbar 0'), (8, 
 # trident let go of on each tick around the one the feet leave the water in
 for _k in range(6):
     FLIGHTS[f'rip-jump-{_k}'] = (0.0, -80.0, 1, 70, hold(6, 24 + _k) + [(30, 'down', 'jump'), (31, 'up', 'jump')])
+# a stone ceiling three blocks over the pool floor: the launch goes 1.2 blocks and stops
+FLIGHTS['rip-ceiling'] = (0.0, -80.0, 1, 70, hold(6, 14))
+# the pool is dry until the server fills it around a player who is standing still, so who sends no position: Grim
+# hears of the water but runs no tick for the player in it before the launch
+FLIGHTS['rip-bucket'] = (0.0, -80.0, 1, 70, [(4, 'rcon', 'fill @POOL minecraft:water')] + hold(8, 14))
+# two blocks of water and the jump key held to swim up, so the player moves on every tick it charges for
+FLIGHTS['rip-deep'] = (0.0, -80.0, 1, 70, [(4, 'down', 'jump'), (30, 'up', 'jump')] + hold(6, 14))
 # rain last, as it takes a while to stop: on dry ground, and gliding, which is how players cross a map with one
 FLIGHTS['rip-rain'] = (0.0, -80.0, 1, 110, hold(40, 30))
 FLIGHTS['rip-rain-glide'] = (0.0, -5.0, 1, 150, GLIDE + hold(40, 30) + hold(90, 30))
@@ -159,9 +166,9 @@ ALTS.update({n: 0 for n in FLIGHTS if n.startswith('rip-') and n != 'rip-rain-gl
 TRIDENT = 'minecraft:trident[minecraft:enchantments={"minecraft:riptide":3}]'
 
 
-def pool(client, grow=0):
+def pool(client, grow=0, up=0):
     ox, oz = fuzz.origin(client)
-    return f'{ox - 1 - grow} {fuzz.FLOOR_Y + 1} {oz - 1 - grow} {ox + 1 + grow} {fuzz.FLOOR_Y + 1} {oz + 1 + grow}'
+    return f'{ox - 1 - grow} {fuzz.FLOOR_Y + 1 + up} {oz - 1 - grow} {ox + 1 + grow} {fuzz.FLOOR_Y + 1 + up} {oz + 1 + grow}'
 
 
 def schedule(client, name, marker, y, mid):
@@ -173,7 +180,7 @@ def schedule(client, name, marker, y, mid):
     lines = [(0, f'0 rcon tp {p} {ox + 0.5} {y} {oz + 0.5} {yaw} {pitch}'), (1, f'1 sync {ox + 0.5} {float(y)} {oz + 0.5}'),
              (2, f'2 rcon say FUZZ c{client} s{marker} start')]
     # @SLAB: 0.005 short of touching the slab row slabs() lays at z + 4 (the player is 0.6 wide)
-    lines += [(t, f'{t} {action} {arg.replace("@P", p).replace("@SLAB", f"{ox + 0.5} {y} {oz + 3.695}")}') for t, action, arg in events]
+    lines += [(t, f'{t} {action} {arg.replace("@POOL", pool(client) if name.startswith("rip-") else "").replace("@P", p).replace("@SLAB", f"{ox + 0.5} {y} {oz + 3.695}")}') for t, action, arg in events]
     # 12 more entities in view while a rocket is burning (the fifth rocket fires at 118)
     lines += [(120, f'120 rcon execute at {p} run summon minecraft:armor_stand ~ ~-6 ~ {STAND}')] * (12 if mid else 0)
     end = ticks + 10
@@ -219,8 +226,15 @@ def fly(rc, tail, client, version, name, rep):
             before += [f'item replace entity {p} weapon.mainhand with minecraft:air',
                        f'item replace entity {p} hotbar.0 with minecraft:shield', f'item replace entity {p} hotbar.1 with {TRIDENT}']
         if name in POOLS:
-            before += [f'fill {pool(client, 1)} minecraft:glass',
-                       f'fill {pool(client)} ' + ('minecraft:stone_slab[type=bottom,waterlogged=true]' if name in SLABS else 'minecraft:water')]
+            # open sky first: the warm-up scenario can leave blocks over the plot, and a launch into them is another flight
+            before += [f'fill {ox - 3} {fuzz.FLOOR_Y + 2} {oz - 3} {ox + 3} {fuzz.FLOOR_Y + 70} {oz + 3} minecraft:air',
+                       f'fill {pool(client, 1)} minecraft:glass',
+                       f'fill {pool(client)} ' + ('minecraft:stone_slab[type=bottom,waterlogged=true]' if name in SLABS
+                                                  else 'minecraft:air' if name == 'rip-bucket' else 'minecraft:water')]
+            if name == 'rip-deep':
+                before += [f'fill {pool(client, 1, 1)} minecraft:glass', f'fill {pool(client, 0, 1)} minecraft:water']
+            if name == 'rip-ceiling':
+                before.append(f'fill {pool(client, 0, 3)} minecraft:stone')
         if name in RAIN:
             before.append('weather rain')
     for cmd in before:
@@ -259,6 +273,8 @@ def fly(rc, tail, client, version, name, rep):
             rc(f'fill {slabs(client, 1)} minecraft:air')
         if name in POOLS:
             rc(f'fill {pool(client, 1)} minecraft:air')
+            rc(f'fill {pool(client, 1, 1)} minecraft:air')
+            rc(f'fill {pool(client, 0, 3)} minecraft:air')
         if name in RAIN:
             rc('weather clear')
         rc('kill @e[tag=rk]')
