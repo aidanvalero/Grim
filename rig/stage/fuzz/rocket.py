@@ -154,10 +154,11 @@ FLIGHTS['rip-ceiling'] = (0.0, -80.0, 1, 70, hold(6, 14))
 # the pool is dry until the server fills it around a player who is standing still, so who sends no position: Grim
 # hears of the water but runs no tick for the player in it before the launch
 FLIGHTS['rip-bucket'] = (0.0, -80.0, 1, 70, [(4, 'rcon', 'fill @POOL minecraft:water')] + hold(8, 14))
-# the same, with a step forward on the dry floor first so the last tick Grim ran for the player is a dry one, and the
-# trident let go of 15 ticks after the player last moved: before the 20 tick position reminder
-FLIGHTS['rip-bucket-fast'] = (0.0, -80.0, 1, 80, [(2, 'down', 'forward'), (3, 'up', 'forward'),
-                                                  (12, 'rcon', 'fill @POOL minecraft:water')] + hold(15, 11))
+# the same, with a step forward on the dry floor first so the last tick Grim ran for the player is a dry one. The step
+# ends on tick 12, the client's position reminder comes 20 ticks after that, and the launch is on tick 29. (With the
+# step on ticks 3 to 6 and the launch on 27 the reminder came on 26, a tick before it: run 47867280175)
+FLIGHTS['rip-bucket-fast'] = (0.0, -80.0, 1, 80, [(8, 'down', 'forward'), (9, 'up', 'forward'),
+                                                  (13, 'rcon', 'fill @POOL minecraft:water')] + hold(17, 11))
 # two blocks of water and the jump key held to swim up, so the player moves on every tick it charges for
 FLIGHTS['rip-deep'] = (0.0, -80.0, 1, 70, [(4, 'down', 'jump'), (30, 'up', 'jump')] + hold(6, 14))
 # rain last, as it takes a while to stop: on dry ground, and gliding, which is how players cross a map with one
