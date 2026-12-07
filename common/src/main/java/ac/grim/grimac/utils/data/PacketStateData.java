@@ -17,6 +17,9 @@ public class PacketStateData {
     public long lastRiptide = 0;
     public boolean tryingToRiptide = false;
     public final LastUseItem<ItemType> lastUseItem = new LastUseItem<>();
+    // The tick ends since PlayerBaseTick last ran, 2 for any more: 1 while the client's last tick was our last base tick.
+    // Never 1 for a client that sends no tick end
+    public int tickEndsSinceBaseTick = 2;
     public int slowedByUsingItemTransaction = Integer.MIN_VALUE;
     public boolean receivedSteerVehicle = false;
     // This works on 1.8 only
