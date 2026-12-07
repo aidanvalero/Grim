@@ -191,6 +191,31 @@ RAIN = ('rip-rain', 'rip-rain-glide')
 SLABS = tuple(n for n in FLIGHTS if n.startswith('rip-jump'))
 POOLS = tuple(n for n in FLIGHTS if n.startswith('rip-') and n not in RAIN)
 ALTS.update({n: 0 for n in FLIGHTS if n.startswith('rip-') and n != 'rip-rain-glide'})
+
+# Item use while walking (12-07), no elytra: the client is slowed while it eats, blocks or draws a bow, on the ticks its
+# own use says so. Every flight is plain key presses and none expects a flag
+
+
+def use_walk(events, ticks=100):
+    return 0.0, 0.0, 1, ticks, [(2, 'press', 'hotbar 0'), (4, 'down', 'forward')] + events + [(ticks - 12, 'up', 'forward')]
+
+
+# a golden apple eaten walking (32 ticks), the key kept down a little after it
+FLIGHTS['use-eat'] = use_walk(hold(10, 45))
+# two in a row with the key held
+FLIGHTS['use-eat-twice'] = use_walk(hold(10, 75), 110)
+# let go of early, after 12, 5, 2 and 1 ticks
+FLIGHTS['use-eat-stop'] = use_walk(hold(10, 12) + hold(30, 5) + hold(44, 2) + hold(52, 1))
+# scrolled off the apple and back to it with the key down
+FLIGHTS['use-eat-switch'] = use_walk([(10, 'down', 'use'), (24, 'press', 'hotbar 1'), (34, 'press', 'hotbar 0'), (70, 'up', 'use')])
+# sprint jumping through it
+FLIGHTS['use-eat-jump'] = use_walk(hold(10, 45) + [(8, 'down', 'sprint'), (14, 'down', 'jump'), (50, 'up', 'jump'), (60, 'up', 'sprint')])
+# a shield in the other hand held up, and tapped for 1, 2 and 3 ticks
+FLIGHTS['use-shield'] = use_walk(hold(10, 40))
+FLIGHTS['use-shield-taps'] = use_walk(hold(10, 1) + hold(16, 2) + hold(24, 1) + hold(30, 3) + hold(40, 2) + hold(48, 1))
+# a bow drawn and let go of, then a short draw
+FLIGHTS['use-bow'] = use_walk(hold(10, 30) + hold(50, 8))
+ALTS.update({n: 0 for n in FLIGHTS if n.startswith('use-')})
 TRIDENT = 'minecraft:trident[minecraft:enchantments={"minecraft:riptide":3}]'
 
 
@@ -254,6 +279,15 @@ def fly(rc, tail, client, version, name, rep):
                    f'item replace entity {p} weapon.mainhand with minecraft:stick',
                    f'item replace entity {p} weapon.offhand with minecraft:cobblestone 64',
                    f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 5} {oz + 6} minecraft:air']
+    if name.startswith('use-'):
+        before += [f'item replace entity {p} armor.chest with minecraft:air',
+                   f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 5} {oz + 40} minecraft:air']
+        if 'shield' in name:
+            before += [f'item replace entity {p} hotbar.0 with minecraft:diamond_sword', f'item replace entity {p} weapon.offhand with minecraft:shield']
+        elif name == 'use-bow':
+            before += [f'item replace entity {p} hotbar.0 with minecraft:bow', f'item replace entity {p} inventory.0 with minecraft:arrow 64']
+        else:
+            before += [f'item replace entity {p} hotbar.0 with minecraft:golden_apple 64', f'item replace entity {p} hotbar.1 with minecraft:stick']
     if name.startswith('rip-'):
         before.append(f'item replace entity {p} weapon.mainhand with {TRIDENT}')
         if name != 'rip-rain-glide':
