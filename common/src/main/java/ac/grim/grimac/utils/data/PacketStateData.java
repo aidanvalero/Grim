@@ -35,7 +35,16 @@ public class PacketStateData {
     // If true, the player's rotation was forced to the horse's rotation only on 1.13-
     public boolean horseInteractCausedForcedRotation = false;
 
+    // TEST ONLY: set by the prediction engine while it tries the other state, so its flips are not logged
+    public boolean testOnlyQuiet;
+
     public void setSlowedByUsingItem(boolean slowedByUsingItem) {
+        if (!testOnlyQuiet && slowedByUsingItem != isSlowedByUsingItem()) {
+            StackTraceElement[] st = new Throwable().getStackTrace();
+            StringBuilder who = new StringBuilder();
+            for (int i = 1; i < Math.min(st.length, 5); i++) who.append(st[i].getFileName()).append(':').append(st[i].getLineNumber()).append(' ');
+            ac.grim.grimac.utils.anticheat.LogUtil.info("NSLOG state " + (slowedByUsingItem ? "SLOWED" : "free") + " by " + who);
+        }
         slowedByUsingItemSlot = slowedByUsingItem ? lastSlotSelected : Integer.MIN_VALUE;
     }
 

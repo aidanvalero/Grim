@@ -17,6 +17,7 @@ public class NoSlow extends Check implements PostPredictionListener {
     public boolean flaggedLastTick = false;
     private double offsetToFlag;
     private double bestOffset = 1;
+    private int testOnlyWasSlowed;
 
     public NoSlow(GrimPlayer player) {
         super(player);
@@ -25,6 +26,13 @@ public class NoSlow extends Check implements PostPredictionListener {
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         if (!predictionComplete.isChecked()) return;
+        // TEST ONLY
+        if (player.packetStateData.isSlowedByUsingItem() || testOnlyWasSlowed > 0) {
+            ac.grim.grimac.utils.anticheat.LogUtil.info("NSLOG tick slowed=" + player.packetStateData.isSlowedByUsingItem() + " bestSlowedOffset=" + bestOffset
+                    + " finalOffset=" + predictionComplete.getOffset() + " badLast=" + flaggedLastTick + " step=" + Math.hypot(player.actualMovement.getX(), player.actualMovement.getZ())
+                    + " trans=" + player.lastTransactionReceived.get() + "/" + player.lastTransactionSent.get());
+            testOnlyWasSlowed = player.packetStateData.isSlowedByUsingItem() ? 6 : testOnlyWasSlowed - 1;
+        }
 
         // If the player was using an item for certain, and their predicted velocity had a flipped item
         if (player.packetStateData.isSlowedByUsingItem()) {

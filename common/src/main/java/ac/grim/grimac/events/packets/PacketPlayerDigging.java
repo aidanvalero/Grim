@@ -62,6 +62,9 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
     public void onPacketReceive(PacketReceiveEvent event) {
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_DIGGING) {
             WrapperPlayClientPlayerDigging dig = new WrapperPlayClientPlayerDigging(event);
+            // TEST ONLY
+            if (dig.getAction() == DiggingAction.RELEASE_USE_ITEM || dig.getAction() == DiggingAction.CANCEL_USE_ITEM || dig.getAction() == DiggingAction.SWAP_ITEM_WITH_OFFHAND)
+                ac.grim.grimac.utils.anticheat.LogUtil.info("NSLOG packet " + dig.getAction());
             if (dig.getAction() != DiggingAction.RELEASE_USE_ITEM) return;
 
             final GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());

@@ -846,7 +846,9 @@ public class PredictionEngine {
                     }
                 }
 
+                player.packetStateData.testOnlyQuiet = true;
                 player.packetStateData.setSlowedByUsingItem(!player.packetStateData.isSlowedByUsingItem());
+                player.packetStateData.testOnlyQuiet = false;
             }
             // TODO: Secure this? Do we care about minor 1.9-1.18.1 (not 1.18.2+!) bypasses that no client exploits yet?
             // I personally don't care because 1.8 and 1.18.2 are much more popular than any weird version
