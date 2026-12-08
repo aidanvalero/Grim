@@ -8,19 +8,19 @@ runs:
     - uses: actions/setup-java@v4
       with: {distribution: temurin, java-version: '25'}
     - uses: actions/cache@v4
-      with: {path: mc-cache, key: mc-26.3-portablemc-5.0.6-v1}
+      with: {path: mc-cache, key: 'mc-${{ env.MC || ''26.3'' }}-portablemc-5.0.6-v1'}
     - uses: actions/cache@v4
       with:
         path: |
           rig/stage/repro263/cache
           rig/stage/repro263/libraries
           rig/stage/repro263/versions
-        key: paper-26.3-205-v1
-    - name: Paper 26.3-205, the rig's exact jar
+        key: paper-${{ env.PAPER_TAG || '26.3-205' }}-v1
+    - name: the rig's exact Paper jar (26.3-205 unless PAPER_TAG and PAPER_SHA256 say otherwise)
       shell: bash
       run: |
         cd rig/stage/repro263
-        curl -fsSL -o paper.jar "https://fill-data.papermc.io/v1/objects/$PAPER_SHA256/paper-26.3-205.jar"
+        curl -fsSL -o paper.jar "https://fill-data.papermc.io/v1/objects/$PAPER_SHA256/paper-${PAPER_TAG:-26.3-205}.jar"
         echo "$PAPER_SHA256  paper.jar" | sha256sum -c
         [ -d versions ] || java -Dpaperclip.patchonly=true -jar paper.jar
     - uses: docker/setup-buildx-action@v3

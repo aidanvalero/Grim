@@ -1,0 +1,139 @@
+# 26.4 on the rig (12-08). The 26.4 branch needs a PacketEvents with 26.4 in it and Grim's fork has none published yet,
+# so the jars job builds one from a port branch into its own maven local and pins only the PR build to it
+# (build_grim.sh, PE_SRC). Then the same legit flights fly twice: two 26.4 clients on Paper 26.4 against the PR build,
+# and two 26.3 clients on the rig's usual Paper 26.3 against stock and the PR build, to see what the branch changes for
+# the clients 2.0 already supports. Stock 2.0 is not flown on 26.4: its PacketEvents does not know the version.
+name: rig-264
+# The push trigger is what makes GitHub list a workflow that is not on the default branch; a push run flies a short set.
+on:
+  push:
+    branches: [rig-264]
+    paths: ['.github/workflows/rig-264.yml']
+  workflow_dispatch:
+    inputs:
+      pr: {description: 'Grim PR number, or owner/repo:branch', default: '3072'}
+      base: {description: 'what the PR is applied on', default: '2.0'}
+      pe: {description: 'PacketEvents port to build, owner/repo:branch', default: 'aidanvalero/packetevents:port/26.4'}
+      reps: {description: 'runs of each flight per client', default: '2'}
+      multi: {description: 'runs of the eight rocket flight per client', default: '1'}
+      only: {description: 'flights, comma separated (empty: all of them)', default: ''}
+      old: {description: 'empty: skip the 26.3 clients', default: 'yes'}
+env:
+  BASE: ${{ inputs.base || '2.0' }}
+  PR: ${{ inputs.pr || '3072' }}
+  PE: ${{ inputs.pe || 'aidanvalero/packetevents:port/26.4' }}
+  REPS: ${{ inputs.reps || '1' }}
+  MULTI: ${{ inputs.multi || '1' }}
+  ONLY: ${{ github.event_name == 'push' && 'straight,land,use-eat,use-eat-jump,use-shield,use-bow,lim-click,rip-twice,rip-bucket,rip-deep,rip-rain' || inputs.only }}
+  PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
+jobs:
+  jars:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: GrimAnticheat/Grim, ref: '2.0', path: grim, fetch-depth: 0, persist-credentials: false}
+      - name: the PacketEvents port
+        run: |
+          set -eu
+          [[ $PE =~ ^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+):([A-Za-z0-9_./-]+)$ ]] || { echo "pe has to be owner/repo:branch, not $PE"; exit 1; }
+          git clone -q --branch "${BASH_REMATCH[2]}" "https://github.com/${BASH_REMATCH[1]}.git" pe
+          git -C pe log --oneline -4 | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache@v4
+        with:
+          path: gradle-home
+          key: gradle-264-${{ github.run_id }}
+          restore-keys: |
+            gradle-264-
+            gradle-
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
+      - name: PacketEvents, then the server's Grim with the PC's JDKs
+        run: |
+          set -o pipefail
+          mkdir -p jars gradle-home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home -e PE_SRC=/pe \
+            -v "$PWD/grim:/grim" -v "$PWD/pe:/pe" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
+            bash /build_grim.sh /grim /out "$BASE" "$PR" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: jars, path: jars/}
+
+  new264:
+    needs: jars
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      MC: '26.4'
+      PAPER_TAG: 26.4-53
+      PAPER_SHA256: 1972d2686263cb3419436c0bf3f3a688c7ea870cd415afdee46acc6d52d0af58
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rig-setup
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: rig/stage/grim-jars}
+      - name: two 26.4 clients on Paper 26.4, the PR build
+        run: |
+          mkdir -p out/rocket
+          docker run --rm -e MC -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            bash /run.sh pr.jar rocket - "" "python3 -I fuzz/rocket.py new --clients 1,2 --reps $REPS --multi $MULTI --only=$ONLY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'rocket-pr-264', path: out/}
+
+  new263:
+    needs: jars
+    if: ${{ inputs.old != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [stock, pr]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rig-setup
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: rig/stage/grim-jars}
+      - name: two 26.3 clients on Paper 26.3
+        run: |
+          mkdir -p out/rocket
+          docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            bash /run.sh ${{ matrix.build }}.jar rocket - "" "python3 -I fuzz/rocket.py new --clients 1,2 --reps $REPS --multi $MULTI --only=$ONLY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'rocket-${{ matrix.build }}-263', path: out/}
+
+  report:
+    needs: [jars, new264, new263]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'rocket-*', path: shards}
+      - name: flights and flags, per build and client version
+        run: |
+          python3 - <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          import collections, glob, json, os
+          for d in sorted(glob.glob('shards/*')):
+              print(f'\n## {os.path.basename(d)}\n')
+              t = os.path.join(d, 'timing.txt')
+              if os.path.exists(t):
+                  for line in open(t, encoding='utf-8', errors='replace'):
+                      if any(k in line for k in ('client ', 'server:', 'clients joined', 'Using graphics', 'rocket ')):
+                          print('    ' + line.rstrip())
+              rows = collections.OrderedDict()
+              for jf in sorted(glob.glob(os.path.join(d, 'rocket', 'rocket-*.json'))):
+                  for f in json.load(open(jf, encoding='utf-8'))['flights']:
+                      r = rows.setdefault(f['flight'], [0, 0, collections.Counter()])
+                      names = [str(x[0]) for x in f['flags']]
+                      r[0] += 1; r[1] += bool(names); r[2].update(names)
+              if not rows:
+                  print('no flights recorded')
+                  continue
+              print('| flight | flown | flagged | flags |\n|---|---|---|---|')
+              for name, (n, bad, checks) in rows.items():
+                  print(f"| {name} | {n} | {bad} | {', '.join(f'{k} x{v}' for k, v in checks.most_common())} |")
+          EOF

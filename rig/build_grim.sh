@@ -21,6 +21,15 @@ GIT=(git -c safe.directory='*' -c user.name=rig -c user.email=rig@localhost)
 GRADLE=(./gradlew :bukkit:shadowJar --console=plain --no-daemon
         -Porg.gradle.java.installations.paths=/opt/jdk21 -Porg.gradle.java.installations.auto-download=false)
 mkdir -p "$OUT"
+# PE_SRC (12-08, the 26.4 branch): a PacketEvents checkout the PR needs that is not published yet. Built into this
+# run's maven local, and only the PR build is pinned to it (api and spigot: the server jar builds nothing else).
+PEV=
+if [ -n "${PE_SRC:-}" ]; then
+  ( cd "$PE_SRC" && ./gradlew :api:publishToMavenLocal :netty-common:publishToMavenLocal :spigot:publishToMavenLocal \
+      --console=plain --no-daemon ) > "$OUT/build-pe.log" 2>&1 || { tail -40 "$OUT/build-pe.log"; exit 1; }
+  PEV=$(ls -t "$HOME/.m2/repository/com/github/retrooper/packetevents-api" | grep SNAPSHOT | head -1)
+  echo "packetevents: $PEV from $("${GIT[@]}" -C "$PE_SRC" log -1 --format='%h %s')"
+fi
 cd "$SRC"
 jar() { ls -t bukkit/build/libs/grimac-bukkit-*.jar | grep -v -E 'sources|javadoc' | head -1; }
 "${GIT[@]}" checkout -q --detach "$BASE"
@@ -39,6 +48,11 @@ if [ -n "$PR" ]; then
   MB=$("${GIT[@]}" merge-base HEAD "$HEAD_SHA")
   "${GIT[@]}" diff "$MB" "$HEAD_SHA" > "$OUT/$TAG.diff"
   "${GIT[@]}" apply --3way "$OUT/$TAG.diff" || { echo "$NAME doesn't apply on $BASE (needs a rebase)"; exit 1; }
+  if [ -n "$PEV" ]; then
+    sed -i -E "s/(packetevents-(api|spigot) = \{[^}]*)version\.ref = \"packetevents\"/\1version = \"$PEV\"/" libs.versions.toml
+    [ "$(grep -c "version = \"$PEV\"" libs.versions.toml)" = 2 ] || { echo "could not pin the PR build to $PEV"; exit 1; }
+    GRADLE+=(-PmavenLocalOverride=true)
+  fi
   rm -rf bukkit/build/libs
   "${GRADLE[@]}" > "$OUT/build-pr.log" 2>&1 || { tail -30 "$OUT/build-pr.log"; exit 1; }
   cp "$(jar)" "$OUT/pr.jar"
