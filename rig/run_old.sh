@@ -62,6 +62,17 @@ for i in $(seq 1 420); do
 done
 stamp "clients joined: $(grep -c 'joined the game' /rig/repro263/console.log) ($PAIRS); held: $(cat /out/hold*.log 2>/dev/null | grep -o 'released after.*' | tr '\n' ' ')"
 [[ "${VERSIONS[0]}" == 1.8* ]] && unset HOLD_LAG_FILE
+# LAG_MS: every packet to and from the game port this late on loopback, a ping of twice that (12-08, as in run.sh)
+if [ -n "${LAG_MS:-}" ] && [ "$LAG_MS" != 0 ]; then
+  if tc qdisc add dev lo root handle 1: prio bands 4 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1 \
+     && tc qdisc add dev lo parent 1:4 handle 40: netem delay ${LAG_MS}ms \
+     && tc filter add dev lo parent 1:0 protocol ip u32 match ip dport 25600 0xffff flowid 1:4 \
+     && tc filter add dev lo parent 1:0 protocol ip u32 match ip sport 25600 0xffff flowid 1:4; then
+    stamp "ping: ${LAG_MS} ms each way on port 25600 ($(tc -s qdisc show dev lo | grep -c netem) netem)"
+  else
+    stamp "ping: could not be set, flying at none"
+  fi
+fi
 export FUZZ_FLOOR_Y=99
 cd /rig && python3 -I fuzz/fuzz.py setup $N > /out/setup.log 2>&1
 if [ "$SUITE" != "-" ]; then

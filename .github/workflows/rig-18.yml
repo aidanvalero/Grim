@@ -1,0 +1,137 @@
+# Two reports from a 1.8.9 player on the Discord (12-08): Simulation while standing still after bouncing on slime, always
+# the same offset, and AntiKB with Simulation when a punch bow hits a player sinking in a cobweb. fuzz/rocket.py flies
+# them (slime-*, web-*, floor-*) on a vanilla 1.8.9 client through ViaRewind and on two 26.3 clients, against 2.0 and,
+# when pr is given, that build too. Nothing in the flights is a cheat: a jump or a drop and then no keys, and an arrow
+# or a hit the server delivers.
+# The push trigger is what makes GitHub list a workflow that is not on the default branch.
+name: rig-18
+on:
+  push:
+    branches: [rig-264]
+    paths: ['.github/workflows/rig-18.yml']
+  workflow_dispatch:
+    inputs:
+      pr: {description: 'Grim PR number or owner/repo:branch to fly next to 2.0 (empty: 2.0 only)', default: ''}
+      base: {description: 'base ref', default: '2.0'}
+      reps: {description: 'runs of each flight per client', default: '4'}
+      only: {description: 'flights, comma separated', default: 'slime-jump,slime-jump-held,slime-drop,slime-walk,web-punch,web-punch-early,web-hit,floor-punch,floor-hit'}
+      lag: {description: 'ms each way on the game port (ping is twice this), 0: none', default: '0'}
+      new: {description: 'no: skip the 26.3 clients', default: 'yes'}
+env:
+  BASE: ${{ inputs.base || '2.0' }}
+  PR: ${{ inputs.pr || '' }}
+  REPS: ${{ inputs.reps || '4' }}
+  ONLY: ${{ inputs.only || 'slime-jump,slime-jump-held,slime-drop,slime-walk,web-punch,web-punch-early,web-hit,floor-punch,floor-hit' }}
+  LAG_MS: ${{ inputs.lag || '0' }}
+  PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
+jobs:
+  jars:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      builds: ${{ steps.plan.outputs.builds }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: GrimAnticheat/Grim, ref: '2.0', path: grim, fetch-depth: 0, persist-credentials: false}
+      - uses: actions/cache@v4
+        with:
+          path: gradle-home
+          key: gradle-${{ github.run_id }}
+          restore-keys: |
+            gradle-
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
+      - name: build the server's Grim with the PC's JDKs
+        run: |
+          set -o pipefail
+          mkdir -p jars gradle-home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
+            -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
+            bash /build_grim.sh /grim /out "$BASE" "$PR" | tee -a "$GITHUB_STEP_SUMMARY"
+      - id: plan
+        run: echo "builds=$([ -n "$PR" ] && echo '["stock","pr"]' || echo '["stock"]')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with: {name: jars, path: jars/}
+
+  old18:
+    needs: jars
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.jars.outputs.builds) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rig-setup
+      - uses: actions/cache@v4
+        with: {path: mc-cache-old, key: mc-1.8.9-portablemc-5.0.6-v1}
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: rig/stage/grim-jars}
+      - name: one vanilla 1.8.9 client through ViaRewind
+        run: |
+          mkdir -p mc-cache-old out/rocket
+          [ "$LAG_MS" = 0 ] || sudo modprobe sch_netem || { sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" && sudo modprobe sch_netem; } || true
+          docker run --rm --cap-add NET_ADMIN -e LAG_MS -e OLD_VERSIONS="1.8.9" -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            bash /run_old.sh ${{ matrix.build }}.jar rocket-old - 'python3 -I fuzz/rocket.py old --clients 1 --client-versions $PAIRS --reps '"$REPS"' --only='"$ONLY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'rocket-${{ matrix.build }}-189', path: out/}
+
+  new263:
+    needs: jars
+    if: ${{ inputs.new != 'no' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.jars.outputs.builds) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rig-setup
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: rig/stage/grim-jars}
+      - name: two 26.3 clients
+        run: |
+          mkdir -p out/rocket
+          [ "$LAG_MS" = 0 ] || sudo modprobe sch_netem || { sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" && sudo modprobe sch_netem; } || true
+          docker run --rm --cap-add NET_ADMIN -e LAG_MS -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            bash /run.sh ${{ matrix.build }}.jar rocket - "" "python3 -I fuzz/rocket.py new --clients 1,2 --reps $REPS --only=$ONLY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'rocket-${{ matrix.build }}-263', path: out/}
+
+  report:
+    needs: [jars, old18, new263]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'rocket-*', path: shards}
+      - name: flights and flags, per build and client version
+        run: |
+          python3 - <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          import collections, glob, json, os
+          for d in sorted(glob.glob('shards/*')):
+              print(f'\n## {os.path.basename(d)}\n')
+              t = os.path.join(d, 'timing.txt')
+              if os.path.exists(t):
+                  for line in open(t, encoding='utf-8', errors='replace'):
+                      if any(k in line for k in ('client ', 'server:', 'clients joined', 'rocket ', 'ping')):
+                          print('    ' + line.rstrip()[:200])
+              rows = collections.OrderedDict()
+              for jf in sorted(glob.glob(os.path.join(d, 'rocket', 'rocket-*.json'))):
+                  for f in json.load(open(jf, encoding='utf-8'))['flights']:
+                      r = rows.setdefault(f['flight'], [0, 0, collections.Counter()])
+                      names = [f'{x[0]} {x[1]}' for x in f['flags']]
+                      r[0] += 1; r[1] += bool(names); r[2].update(names)
+              if not rows:
+                  print('no flights recorded')
+                  continue
+              print('| flight | flown | flagged | flags |\n|---|---|---|---|')
+              for name, (n, bad, checks) in rows.items():
+                  print(f"| {name} | {n} | {bad} | {', '.join(f'{k} x{v}' for k, v in checks.most_common(6))} |")
+          EOF

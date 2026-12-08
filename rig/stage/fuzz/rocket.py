@@ -234,6 +234,40 @@ ALTS.update({n: 0 for n in FLIGHTS if n.startswith('use-')})
 TRIDENT = 'minecraft:trident[minecraft:enchantments={"minecraft:riptide":3}]'
 
 
+# Two reports from a 1.8.9 player (12-08): Simulation while standing still after bouncing on slime, always the same
+# offset, and AntiKB with Simulation when a punch bow hits a player sinking in a cobweb. No cheats in any of these: one
+# jump or a drop and then no keys at all, and an arrow or a hit that the server delivers.
+def still(events, ticks=170):
+    return 0.0, 0.0, 1, ticks, events
+
+
+FLIGHTS['slime-jump'] = still([(6, 'down', 'jump'), (7, 'up', 'jump')])                  # one jump, then nothing
+FLIGHTS['slime-jump-held'] = still([(6, 'down', 'jump'), (60, 'up', 'jump')], 230)        # the key held through the bounces
+FLIGHTS['slime-drop'] = still([], 330)                                                   # let fall from 4 blocks up
+FLIGHTS['slime-walk'] = still([(6, 'down', 'forward'), (14, 'up', 'forward')])           # walked onto it, never left the ground
+# sinking in a cobweb: a punch II arrow into the body, and a plain hit for comparison; 30 ticks in and 3 ticks in
+FLIGHTS['web-punch'] = still([(30, 'rcon', '@WEBSHOT')], 110)
+FLIGHTS['web-punch-early'] = still([(3, 'rcon', '@WEBSHOT')], 110)
+FLIGHTS['web-hit'] = still([(30, 'rcon', '@WEBHIT')], 110)
+# and the same two with no cobweb, standing on the floor
+FLIGHTS['floor-punch'] = still([(30, 'rcon', '@WEBSHOT')], 110)
+FLIGHTS['floor-hit'] = still([(30, 'rcon', '@WEBHIT')], 110)
+ALTS.update({'slime-jump': 1, 'slime-jump-held': 1, 'slime-drop': 5, 'slime-walk': 1, 'web-punch': 2.6, 'web-punch-early': 2.6,
+             'web-hit': 2.6, 'floor-punch': 0, 'floor-hit': 0})
+
+
+def webshot(client, y):
+    # 3.5 blocks in front of the body and one block over the feet, 3 blocks a tick: it is in the player two ticks later
+    ox, oz = fuzz.origin(client)
+    return (f'summon minecraft:arrow {ox + 0.5} {y + 1.2} {oz + 4.0} {{Motion:[0.0d,0.0d,-3.0d],pickup:0b,Tags:["rk"],'
+            f'weapon:{{id:"minecraft:bow",count:1,components:{{"minecraft:enchantments":{{"minecraft:punch":2}}}}}}}}')
+
+
+def webhit(client, y):
+    ox, oz = fuzz.origin(client)
+    return f'damage AidanFuzz{client} 1 minecraft:mob_attack at {ox + 0.5} {y + 1.2} {oz + 3.5}'
+
+
 def pool(client, grow=0, up=0):
     ox, oz = fuzz.origin(client)
     return f'{ox - 1 - grow} {fuzz.FLOOR_Y + 1 + up} {oz - 1 - grow} {ox + 1 + grow} {fuzz.FLOOR_Y + 1 + up} {oz + 1 + grow}'
@@ -251,7 +285,7 @@ def schedule(client, name, marker, y, mid):
     if name.startswith('lim-'):
         events = [(t, action, arg.replace('@A', lim_blocks(client)['A']).replace('@B', lim_blocks(client)['B'])
                    .replace('@C', lim_blocks(client)['C']).replace('@D', lim_blocks(client)['D'])) for t, action, arg in events]
-    lines += [(t, f'{t} {action} {arg.replace("@POOL", pool(client) if name.startswith("rip-") else "").replace("@P", p).replace("@SLAB", f"{ox + 0.5} {y} {oz + 3.695}")}') for t, action, arg in events]
+    lines += [(t, f'{t} {action} {arg.replace("@POOL", pool(client) if name.startswith("rip-") else "").replace("@P", p).replace("@SLAB", f"{ox + 0.5} {y} {oz + 3.695}").replace("@WEBSHOT", webshot(client, y)).replace("@WEBHIT", webhit(client, y))}') for t, action, arg in events]
     # 12 more entities in view while a rocket is burning (the fifth rocket fires at 118)
     lines += [(120, f'120 rcon execute at {p} run summon minecraft:armor_stand ~ ~-6 ~ {STAND}')] * (12 if mid else 0)
     end = ticks + 10
@@ -303,6 +337,16 @@ def fly(rc, tail, client, version, name, rep):
             before += [f'item replace entity {p} hotbar.0 with minecraft:bow', f'item replace entity {p} inventory.0 with minecraft:arrow 64']
         else:
             before += [f'item replace entity {p} hotbar.0 with minecraft:golden_apple 64', f'item replace entity {p} hotbar.1 with minecraft:stick']
+    if name.startswith(('slime-', 'web-', 'floor-')):
+        before += [f'item replace entity {p} armor.chest with minecraft:air', f'item replace entity {p} weapon.mainhand with minecraft:air',
+                   f'attribute {p} minecraft:knockback_resistance base set 0']
+    if name.startswith('slime-'):
+        before.append(f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 1} {oz + 2} minecraft:slime_block')
+    if name.startswith('floor-'):
+        before.append(f'fill {ox - 2} {fuzz.FLOOR_Y} {oz - 4} {ox + 2} {fuzz.FLOOR_Y} {oz + 2} minecraft:stone')
+    if name.startswith('web-'):
+        before += [f'fill {ox - 1} {fuzz.FLOOR_Y + 1} {oz - 1} {ox + 1} {fuzz.FLOOR_Y + 5} {oz + 1} minecraft:air',
+                   f'setblock {ox} {fuzz.FLOOR_Y + 3} {oz} minecraft:cobweb']
     if name.startswith('rip-'):
         before.append(f'item replace entity {p} weapon.mainhand with {TRIDENT}')
         if name != 'rip-rain-glide':
@@ -364,6 +408,9 @@ def fly(rc, tail, client, version, name, rep):
             rc(f'fill {pool(client, 0, 3)} minecraft:air')
         if name in RAIN:
             rc('weather clear')
+        if name.startswith(('slime-', 'web-')):
+            rc(f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 5} {oz + 2} minecraft:air')
+        rc('kill @e[type=minecraft:arrow]')
         rc('kill @e[tag=rk]')
         rc(f'clear {p}')
     return rec
