@@ -18,7 +18,7 @@ on:
       multi: {description: 'runs of the eight rocket flight per client', default: '1'}
       only: {description: 'flights, comma separated (empty: all of them, none: no flights)', default: ''}
       suite: {description: 'fuzz/suite.py arguments for the random scenario suite, - to skip it', default: '-'}
-      old: {description: 'empty: skip the 26.3 clients', default: 'yes'}
+      old: {description: 'no: skip the 26.3 clients', default: 'yes'}
       lag: {description: 'ms each way on the game port (ping is twice this), 0: none', default: '0'}
 env:
   BASE: ${{ inputs.base || '2.0' }}
@@ -91,7 +91,7 @@ jobs:
 
   new263:
     needs: jars
-    if: ${{ inputs.old != '' }}
+    if: ${{ inputs.old != '' && inputs.old != 'no' }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     strategy:

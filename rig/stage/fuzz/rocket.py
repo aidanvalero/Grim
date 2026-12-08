@@ -217,6 +217,8 @@ FLIGHTS['use-shield-taps'] = use_walk(hold(10, 1) + hold(16, 2) + hold(24, 1) + 
 FLIGHTS['use-bow'] = use_walk(hold(10, 30) + hold(50, 8))
 
 
+# The rig's positive control (KeyDriver kick): has to flag, or a run with no flags says nothing about the build
+FLIGHTS['use-control-shove'] = use_walk([(20, 'kick', '0.42')], 60)
 # Esc and Esc again with the item in use and forward held (12-08). From 26.4 the first Esc ends the use on the client
 # at once and sends CANCEL_USE_ITEM; before that the use carries on behind the menu. The menu is up for 1, 2 and 5 ticks
 def paused(at, ticks):
@@ -228,8 +230,6 @@ FLIGHTS['use-eat-pause'] = use_walk(hold(10, 45) + paused(22, 2))
 FLIGHTS['use-eat-pause5'] = use_walk(hold(10, 45) + paused(22, 5))
 FLIGHTS['use-shield-pause'] = use_walk(hold(10, 40) + paused(22, 2))
 FLIGHTS['use-bow-pause'] = use_walk(hold(10, 30) + paused(22, 2))
-# The rig's positive control (KeyDriver kick): has to flag, or a run with no flags says nothing about the build
-FLIGHTS['use-control-shove'] = use_walk([(20, 'kick', '0.42')], 60)
 ALTS.update({n: 0 for n in FLIGHTS if n.startswith('use-')})
 TRIDENT = 'minecraft:trident[minecraft:enchantments={"minecraft:riptide":3}]'
 
