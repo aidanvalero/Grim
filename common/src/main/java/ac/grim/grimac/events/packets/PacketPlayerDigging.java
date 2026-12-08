@@ -62,7 +62,9 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
     public void onPacketReceive(PacketReceiveEvent event) {
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_DIGGING) {
             WrapperPlayClientPlayerDigging dig = new WrapperPlayClientPlayerDigging(event);
-            if (dig.getAction() != DiggingAction.RELEASE_USE_ITEM) return;
+            // 26.4 ends an item use without releasing it when the game is paused (Minecraft#pauseGame)
+            final boolean cancelled = dig.getAction() == DiggingAction.CANCEL_USE_ITEM;
+            if (dig.getAction() != DiggingAction.RELEASE_USE_ITEM && !cancelled) return;
 
             final GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
             if (player == null) return;
@@ -71,7 +73,8 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
             player.packetStateData.setSlowedByUsingItem(false);
             player.packetStateData.slowedByUsingItemTransaction = player.lastTransactionReceived.get();
 
-            if (wasUsingItem && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_13)) {
+            // A cancelled use releases nothing, so a trident is not thrown and does not launch
+            if (!cancelled && wasUsingItem && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_13)) {
                 ItemStack hand = player.inventory.getItemInHand(player.packetStateData.itemInUseHand);
 
                 if (hand.getType() == ItemTypes.TRIDENT && hand.getEnchantmentLevel(EnchantmentTypes.RIPTIDE) > 0) {
