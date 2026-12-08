@@ -12,6 +12,8 @@
 //                     "<tick> fastmath on|off": swap Mth.SIN for OptiFine's 4096-step fast math table (26.x names) and back
 //                     "<tick> click <containerId> <slot> <button> <PICKUP|QUICK_MOVE|...>", "<tick> close": inventory click / close (26.x names)
 //                     "<tick> grab on|off": treat the mouse as grabbed, so a held attack key digs like a real held click (26.x names)
+//                     "<tick> pause", "<tick> resume": Esc with nothing open, and Esc again (26.x names). The client's own
+//                     pauseGame and the pause screen's own onClose; the held keys go the way a real keyboard's do
 //     EXACT_TRACE=<path>: every tick, the state the previous tick left, full precision (see exactLine)
 //     ROCKET_TRACE=<path>: which ticks first, the player or a firework rocket, and the player's velocity as each found it
 //       (with mapLevel and entitiesById in the names file, also the client's entity hash map whenever it changes)
@@ -101,6 +103,8 @@ public class KeyDriver {
         }
         Field isDown = ((ClassType) vm.classesByName(n.getProperty("keyMapping")).get(0)).fieldByName(n.getProperty("isDown"));
         Map<String, Boolean> want = new HashMap<>();
+        // Keyboard keys that were down when the pause screen opened and are still physically held
+        List<String> heldThroughPause = new ArrayList<>();
         for (String k : keys.keySet()) want.put(k, false);
 
         Method tick = mcClass.methodsByName(n.getProperty("tick"), "()V").get(0);
@@ -361,6 +365,31 @@ public class KeyDriver {
                             ThreadReference th = ((BreakpointEvent) e).thread();
                             ObjectReference player = (ObjectReference) mc.getValue(mcClass.fieldByName(n.getProperty("player")));
                             player.invokeMethod(th, player.referenceType().methodsByName("closeContainer", "()V").get(0), List.of(), ObjectReference.INVOKE_SINGLE_THREADED);
+                        }
+                        // Esc. Minecraft.pauseGame is what the key calls; from 26.4 it also ends an item use on the
+                        // client and tells the server (CANCEL_USE_ITEM). Opening any screen lets go of every key
+                        // (Gui.setScreen -> KeyMapping.releaseAll), so nothing is held while the menu is up
+                        case "pause" -> {
+                            ThreadReference th = ((BreakpointEvent) e).thread();
+                            mc.invokeMethod(th, mcClass.methodsByName("pauseGame", "(Z)V").get(0), List.of(vm.mirrorOf(false)), ObjectReference.INVOKE_SINGLE_THREADED);
+                            heldThroughPause.clear();
+                            for (var k : want.entrySet()) {
+                                if (k.getValue() && !k.getKey().equals("use") && !k.getKey().equals("attack")) heldThroughPause.add(k.getKey());
+                                k.setValue(false);
+                            }
+                        }
+                        // Esc again: the screen's own onClose. A focused client then reads the keyboard back
+                        // (MouseHandler.grabMouse -> KeyMapping.setAll), so the keys still held are down again; the
+                        // mouse buttons are not read back, a held use or attack stays up until it is clicked again
+                        case "resume" -> {
+                            ThreadReference th = ((BreakpointEvent) e).thread();
+                            ObjectReference gui = (ObjectReference) mc.getValue(mcClass.fieldByName("gui"));
+                            ObjectReference screen = (ObjectReference) gui.invokeMethod(th, gui.referenceType()
+                                    .methodsByName("screen", "()Lnet/minecraft/client/gui/screens/Screen;").get(0), List.of(), ObjectReference.INVOKE_SINGLE_THREADED);
+                            if (screen == null) throw new IllegalStateException("resume with no screen open");
+                            screen.invokeMethod(th, screen.referenceType().methodsByName("onClose", "()V").get(0), List.of(), ObjectReference.INVOKE_SINGLE_THREADED);
+                            for (String k : heldThroughPause) want.put(k, true);
+                            heldThroughPause.clear();
                         }
                         case "grab" -> {
                             grab = s.arg().equals("on");

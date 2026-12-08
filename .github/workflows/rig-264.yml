@@ -18,12 +18,14 @@ on:
       multi: {description: 'runs of the eight rocket flight per client', default: '1'}
       only: {description: 'flights, comma separated (empty: all of them)', default: ''}
       old: {description: 'empty: skip the 26.3 clients', default: 'yes'}
+      lag: {description: 'ms each way on the game port (ping is twice this), 0: none', default: '0'}
 env:
   BASE: ${{ inputs.base || '2.0' }}
   PR: ${{ inputs.pr || '3072' }}
   PE: ${{ inputs.pe || 'aidanvalero/packetevents:port/26.4' }}
   REPS: ${{ inputs.reps || '1' }}
   MULTI: ${{ inputs.multi || '1' }}
+  LAG_MS: ${{ inputs.lag || '0' }}
   ONLY: ${{ github.event_name == 'push' && 'straight,land,use-eat,use-eat-jump,use-shield,use-bow,lim-click,rip-twice,rip-bucket,rip-deep,rip-rain' || inputs.only }}
   PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
 jobs:
@@ -77,7 +79,8 @@ jobs:
       - name: two 26.4 clients on Paper 26.4, the PR build
         run: |
           mkdir -p out/rocket
-          docker run --rm -e MC -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
+          [ "$LAG_MS" = 0 ] || sudo modprobe sch_netem || { sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" && sudo modprobe sch_netem; } || true
+          docker run --rm --cap-add NET_ADMIN -e LAG_MS -e MC -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run.sh pr.jar rocket - "" "python3 -I fuzz/rocket.py new --clients 1,2 --reps $REPS --multi $MULTI --only=$ONLY"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -100,7 +103,8 @@ jobs:
       - name: two 26.3 clients on Paper 26.3
         run: |
           mkdir -p out/rocket
-          docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
+          [ "$LAG_MS" = 0 ] || sudo modprobe sch_netem || { sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" && sudo modprobe sch_netem; } || true
+          docker run --rm --cap-add NET_ADMIN -e LAG_MS -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run.sh ${{ matrix.build }}.jar rocket - "" "python3 -I fuzz/rocket.py new --clients 1,2 --reps $REPS --multi $MULTI --only=$ONLY"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -122,7 +126,7 @@ jobs:
               t = os.path.join(d, 'timing.txt')
               if os.path.exists(t):
                   for line in open(t, encoding='utf-8', errors='replace'):
-                      if any(k in line for k in ('client ', 'server:', 'clients joined', 'Using graphics', 'rocket ')):
+                      if any(k in line for k in ('client ', 'server:', 'clients joined', 'Using graphics', 'rocket ', 'ping')):
                           print('    ' + line.rstrip())
               rows = collections.OrderedDict()
               for jf in sorted(glob.glob(os.path.join(d, 'rocket', 'rocket-*.json'))):

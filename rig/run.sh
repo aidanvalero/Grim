@@ -37,6 +37,18 @@ stamp "clients joined: $(grep -c 'joined the game' /rig/repro263/console.log)"
 grep -h -E 'Using graphics (backend|device)' /rig/mc-fuzz/1/logs/latest.log | tee -a /out/timing.txt
 cd /rig && python3 -I fuzz/fuzz.py setup 2 > /out/setup.log 2>&1
 ( sleep 30; python3 /cpu.py > /out/cpu.txt 2>&1 ) &
+# LAG_MS: every packet to and from the game port this late on loopback, a ping of twice that (12-08). Only that port:
+# the drivers talk to the clients over loopback too (JDWP) and have to stay instant. Needs NET_ADMIN and sch_netem
+if [ -n "${LAG_MS:-}" ] && [ "$LAG_MS" != 0 ]; then
+  if tc qdisc add dev lo root handle 1: prio bands 4 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1 \
+     && tc qdisc add dev lo parent 1:4 handle 40: netem delay ${LAG_MS}ms \
+     && tc filter add dev lo parent 1:0 protocol ip u32 match ip dport 25600 0xffff flowid 1:4 \
+     && tc filter add dev lo parent 1:0 protocol ip u32 match ip sport 25600 0xffff flowid 1:4; then
+    stamp "ping: ${LAG_MS} ms each way on port 25600 ($(tc -s qdisc show dev lo | grep -c netem) netem)"
+  else
+    stamp "ping: could not be set, flying at none"
+  fi
+fi
 if [ "$SUITE1" != "-" ]; then
   stamp "suite 1: $SUITE1"
   python3 -I fuzz/suite.py $LABEL $SUITE1 2>&1 | tail -3 | tee -a /out/timing.txt
@@ -58,6 +70,7 @@ for pair in "1 2" "2 1"; do
   /opt/jdk/bin/java -cp /probe TickProbe $((5005 + $1)) 40 2>&1 | tee -a /out/timing.txt
   wait $BG
 done
+[ -n "${LAG_MS:-}" ] && [ "$LAG_MS" != 0 ] && stamp "ping at the end: $(tc -s qdisc show dev lo 2>/dev/null | grep -A1 netem | tr '\n' ' ' | cut -c1-160)"
 stamp "done"
 cp /rig/fuzz/out/suite-*.json /rig/fuzz/out/voided.jsonl /rig/fuzz/out/results-*.jsonl /out/ 2>/dev/null
 mkdir -p /out/finds && cp /rig/fuzz/finds/s*.json /out/finds/ 2>/dev/null

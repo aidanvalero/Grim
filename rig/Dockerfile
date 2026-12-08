@@ -31,6 +31,8 @@ RUN set -e; \
     mkdir -p /opt/jre17 && tar -xzf /tmp/jre17.tgz -C /opt/jre17 --strip-components=1 && rm /tmp/jre17.tgz && /opt/jre17/bin/java -version
 # LWJGL 2 clients (1.8.9, 11-30) ask the xrandr program for the screen's modes
 RUN apt-get update && apt-get install -y --no-install-recommends x11-xserver-utils && rm -rf /var/lib/apt/lists/*
+# tc, for run.sh's LAG_MS
+RUN apt-get update && apt-get install -y --no-install-recommends iproute2 && rm -rf /var/lib/apt/lists/*
 COPY probe /probe
 RUN /opt/jdk/bin/javac -d /probe /probe/TickProbe.java
 COPY run.sh run_old.sh cpu.py build_grim.sh /

@@ -215,6 +215,19 @@ FLIGHTS['use-shield'] = use_walk(hold(10, 40))
 FLIGHTS['use-shield-taps'] = use_walk(hold(10, 1) + hold(16, 2) + hold(24, 1) + hold(30, 3) + hold(40, 2) + hold(48, 1))
 # a bow drawn and let go of, then a short draw
 FLIGHTS['use-bow'] = use_walk(hold(10, 30) + hold(50, 8))
+
+
+# Esc and Esc again with the item in use and forward held (12-08). From 26.4 the first Esc ends the use on the client
+# at once and sends CANCEL_USE_ITEM; before that the use carries on behind the menu. The menu is up for 1, 2 and 5 ticks
+def paused(at, ticks):
+    return [(at, 'pause', ''), (at + ticks, 'resume', '')]
+
+
+FLIGHTS['use-eat-pause1'] = use_walk(hold(10, 45) + paused(22, 1))
+FLIGHTS['use-eat-pause'] = use_walk(hold(10, 45) + paused(22, 2))
+FLIGHTS['use-eat-pause5'] = use_walk(hold(10, 45) + paused(22, 5))
+FLIGHTS['use-shield-pause'] = use_walk(hold(10, 40) + paused(22, 2))
+FLIGHTS['use-bow-pause'] = use_walk(hold(10, 30) + paused(22, 2))
 ALTS.update({n: 0 for n in FLIGHTS if n.startswith('use-')})
 TRIDENT = 'minecraft:trident[minecraft:enchantments={"minecraft:riptide":3}]'
 
@@ -284,7 +297,7 @@ def fly(rc, tail, client, version, name, rep):
                    f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 5} {oz + 40} minecraft:air']
         if 'shield' in name:
             before += [f'item replace entity {p} hotbar.0 with minecraft:diamond_sword', f'item replace entity {p} weapon.offhand with minecraft:shield']
-        elif name == 'use-bow':
+        elif name.startswith('use-bow'):
             before += [f'item replace entity {p} hotbar.0 with minecraft:bow', f'item replace entity {p} inventory.0 with minecraft:arrow 64']
         else:
             before += [f'item replace entity {p} hotbar.0 with minecraft:golden_apple 64', f'item replace entity {p} hotbar.1 with minecraft:stick']
