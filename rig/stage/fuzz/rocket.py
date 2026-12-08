@@ -228,6 +228,8 @@ FLIGHTS['use-eat-pause'] = use_walk(hold(10, 45) + paused(22, 2))
 FLIGHTS['use-eat-pause5'] = use_walk(hold(10, 45) + paused(22, 5))
 FLIGHTS['use-shield-pause'] = use_walk(hold(10, 40) + paused(22, 2))
 FLIGHTS['use-bow-pause'] = use_walk(hold(10, 30) + paused(22, 2))
+# The rig's positive control (KeyDriver kick): has to flag, or a run with no flags says nothing about the build
+FLIGHTS['use-control-shove'] = use_walk([(20, 'kick', '0.42')], 60)
 ALTS.update({n: 0 for n in FLIGHTS if n.startswith('use-')})
 TRIDENT = 'minecraft:trident[minecraft:enchantments={"minecraft:riptide":3}]'
 
