@@ -241,7 +241,8 @@ def still(events, ticks=170):
     return 0.0, 0.0, 1, ticks, events
 
 
-FLIGHTS['slime-jump'] = still([(6, 'down', 'jump'), (7, 'up', 'jump')])                  # one jump, then nothing
+# a player at rest on slime is on the ground every other tick only, so the key is down for three ticks to catch one
+FLIGHTS['slime-jump'] = still([(6, 'down', 'jump'), (9, 'up', 'jump')])                  # one jump, then nothing
 FLIGHTS['slime-jump-held'] = still([(6, 'down', 'jump'), (60, 'up', 'jump')], 230)        # the key held through the bounces
 FLIGHTS['slime-drop'] = still([], 330)                                                   # let fall from 4 blocks up
 FLIGHTS['slime-walk'] = still([(6, 'down', 'forward'), (14, 'up', 'forward')])           # walked onto it, never left the ground
@@ -341,7 +342,9 @@ def fly(rc, tail, client, version, name, rep):
         before += [f'item replace entity {p} armor.chest with minecraft:air', f'item replace entity {p} weapon.mainhand with minecraft:air',
                    f'attribute {p} minecraft:knockback_resistance base set 0']
     if name.startswith('slime-'):
-        before.append(f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 1} {oz + 2} minecraft:slime_block')
+        # nothing over the slime: the warm-up scenario can leave a ceiling 3 or 4 blocks over the floor
+        before += [f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 7} {oz + 2} minecraft:air',
+                   f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 1} {oz + 2} minecraft:slime_block']
     if name.startswith('floor-'):
         before.append(f'fill {ox - 2} {fuzz.FLOOR_Y} {oz - 4} {ox + 2} {fuzz.FLOOR_Y} {oz + 2} minecraft:stone')
     if name.startswith('web-'):
@@ -410,7 +413,7 @@ def fly(rc, tail, client, version, name, rep):
         if name in RAIN:
             rc('weather clear')
         if name.startswith(('slime-', 'web-')):
-            rc(f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 5} {oz + 2} minecraft:air')
+            rc(f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 7} {oz + 2} minecraft:air')
         rc('kill @e[type=minecraft:arrow]')
         rc('kill @e[tag=rk]')
         rc(f'clear {p}')
