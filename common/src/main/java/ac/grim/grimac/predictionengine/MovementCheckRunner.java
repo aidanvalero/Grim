@@ -686,6 +686,18 @@ public class MovementCheckRunner extends GrimProcessor {
         player.minAttackSlow = 0;
         player.maxAttackSlow = 0;
 
+        // TEST ONLY: one line a tick while knockback is in play, the tick was off, or the player is on slime or stuck
+        if (player.likelyKB != null || player.firstBreadKB != null || offset > 1e-5 || player.uncertaintyHandler.influencedBySlime()
+                || player.uncertaintyHandler.thisTickSlimeBlockUncertainty != 0 || player.stuckSpeedMultiplier.getIndex() != 0) {
+            ac.grim.grimac.utils.anticheat.LogUtil.info("KBLOG tick actual=" + player.actualMovement + " pred=" + player.predictedVelocity.vector
+                    + " type=" + player.predictedVelocity.vectorType + " kb=" + player.predictedVelocity.isKnockback() + "/" + player.predictedVelocity.isFirstBreadKb()
+                    + " p3=" + player.predictedVelocity.isZeroPointZeroThree() + " off=" + offset
+                    + " likely=" + (player.likelyKB == null ? "-" : player.likelyKB.vector + "@" + player.likelyKB.transaction + " o=" + player.likelyKB.offset)
+                    + " first=" + (player.firstBreadKB == null ? "-" : player.firstBreadKB.vector + "@" + player.firstBreadKB.transaction + " o=" + player.firstBreadKB.offset)
+                    + " trans=" + player.lastTransactionReceived.get() + "/" + player.lastTransactionSent.get() + " cv=" + player.clientVelocity
+                    + " ground=" + player.onGround + " y=" + player.y + " slime=" + player.uncertaintyHandler.thisTickSlimeBlockUncertainty + "," + player.uncertaintyHandler.isSteppingOnSlime
+                    + " stuck=" + player.stuckSpeedMultiplier.getIndex() + " skipped=" + player.skippedTickInActualMovement + " posPacket=" + player.packetStateData.didLastMovementIncludePosition);
+        }
         player.likelyKB = null;
         player.firstBreadKB = null;
         player.firstBreadExplosion = null;

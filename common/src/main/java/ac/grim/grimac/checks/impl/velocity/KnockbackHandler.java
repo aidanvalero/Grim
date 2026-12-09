@@ -74,6 +74,8 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
             // Wrap velocity between two transactions
             player.sendTransaction();
             addPlayerKnockback(entityId, player.lastTransactionSent.get(), new Vector3dm(playerVelocity.getX(), playerVelocity.getY(), playerVelocity.getZ()));
+            // TEST ONLY
+            ac.grim.grimac.utils.anticheat.LogUtil.info("KBLOG send velocity=" + playerVelocity + " bread=" + player.lastTransactionSent.get() + " received=" + player.lastTransactionReceived.get());
             event.getTasksAfterSend().add(player::sendTransaction);
         }
     }
