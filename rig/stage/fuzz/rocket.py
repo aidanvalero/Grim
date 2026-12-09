@@ -373,7 +373,8 @@ def fly(rc, tail, client, version, name, rep):
     with open(path, 'w') as f:
         f.write(schedule(client, name, marker, y, mid))
     trace = f'{version}-c{client}-{name}-{rep}.txt'
-    env = dict(os.environ, JDWP_PORT=str(5005 + client), ROCKET_TRACE=os.path.join(OUT, trace))
+    # 1.8 has no names for the rocket trace's breakpoints; the hit trace reads the same tick and needs none of them
+    env = dict(os.environ, JDWP_PORT=str(5005 + client), **{'HIT_TRACE' if version.startswith('1.8') else 'ROCKET_TRACE': os.path.join(OUT, trace)})
     if MAP:
         env['ROCKET_MAP'] = '1'                          # the old client's entity hash map, slot by slot (KeyDriver.mapLine)
     nm = os.environ.get(f'NAMES_{client}') or os.environ.get('NAMES')

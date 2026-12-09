@@ -567,6 +567,9 @@ public class KeyDriver {
         Field playersField, sizeField, dataField, hitEntityField;
         // LocalPlayer.sendPosition's bookkeeping, to tell which tick packet each client tick sent
         final Field yRotLast, xRotLast, lastOnGround, positionReminder, inWater;
+        // 12-08 (the slime and cobweb flights on 1.8): the motion a tick starts with and onGround, for clients that keep
+        // motion as three doubles
+        final Field mxF, myF, mzF, groundF;
         float seenYRot, seenXRot;
         boolean seenGround, seenAny;
 
@@ -595,6 +598,24 @@ public class KeyDriver {
             lastOnGround = lp.fieldByName(n.getProperty("lastOnGround", "lastOnGround"));
             positionReminder = lp.fieldByName(n.getProperty("positionReminder"));
             inWater = entity.fieldByName(n.getProperty("inWater", "wasTouchingWater"));
+            mxF = n.getProperty("motionX") == null ? null : entity.fieldByName(n.getProperty("motionX"));
+            myF = n.getProperty("motionY") == null ? null : entity.fieldByName(n.getProperty("motionY"));
+            mzF = n.getProperty("motionZ") == null ? null : entity.fieldByName(n.getProperty("motionZ"));
+            groundF = entity.fieldByName(n.getProperty("onGround", "onGround"));
+        }
+
+        // " m=<motion x,y,z> g=<onGround> rem=<ticks since a position went out>", as this client tick starts
+        String motion(ObjectReference self) {
+            if (mxF == null || myF == null || mzF == null) return "";
+            try {
+                String s = String.format(Locale.ROOT, " m=%.7f,%.7f,%.7f", ((DoubleValue) self.getValue(mxF)).value(),
+                        ((DoubleValue) self.getValue(myF)).value(), ((DoubleValue) self.getValue(mzF)).value());
+                if (groundF != null) s += " g=" + (((BooleanValue) self.getValue(groundF)).value() ? 1 : 0);
+                if (positionReminder != null) s += " rem=" + ((IntegerValue) self.getValue(positionReminder)).value();
+                return s;
+            } catch (Exception ex) {
+                return " m=error";
+            }
         }
 
         String water(ObjectReference self) {
@@ -652,7 +673,7 @@ public class KeyDriver {
                 ObjectReference target = null;
                 for (Value v : data) if (v != null && !v.equals(self)) { target = (ObjectReference) v; break; }
                 StringBuilder sb = new StringBuilder(" self=").append(pos(self));
-                if (target == null) return sb.append(" tgt=none").append(water(self)).append(sent(self)).toString();
+                if (target == null) return sb.append(" tgt=none").append(water(self)).append(motion(self)).append(sent(self)).toString();
                 sb.append(" tgt=").append(id(target)).append(' ').append(pos(target));
                 if (lerpSteps != null) sb.append(String.format(Locale.ROOT, " lerp=%d %.6f,%.6f,%.6f", ((IntegerValue) target.getValue(lerpSteps)).value(),
                         ((DoubleValue) target.getValue(lerpX)).value(), ((DoubleValue) target.getValue(lerpY)).value(), ((DoubleValue) target.getValue(lerpZ)).value()));
@@ -668,7 +689,7 @@ public class KeyDriver {
                 } catch (Exception ignored) {
                     under = -2;
                 }
-                return sb.append(" hit=").append(under).append(water(self)).append(sent(self)).toString();
+                return sb.append(" hit=").append(under).append(water(self)).append(motion(self)).append(sent(self)).toString();
             } catch (Exception ex) {
                 return " error " + ex;
             }
