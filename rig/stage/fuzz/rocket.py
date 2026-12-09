@@ -401,8 +401,10 @@ def fly(rc, tail, client, version, name, rep):
             before += [f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 12} {ox + 2} {fuzz.FLOOR_Y + 13} {oz + 3} minecraft:air',
                        f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 12} {ox + 2} {fuzz.FLOOR_Y + 1} {oz + 3} minecraft:slime_block']
     if name.startswith('launch-'):
-        # a stone floor with room to be thrown along it and above it, then the piston and the slime block
-        before += [f'fill {ox - 1} {fuzz.FLOOR_Y} {oz - 16} {ox + 1} {fuzz.FLOOR_Y} {oz + 4} minecraft:stone',
+        # an obsidian floor (slime drags any block next to it that can move, and a piston gives up past 12 blocks: on
+        # stone the sideways one never fired, 12-08) with room to be thrown along it and above it, then the piston and
+        # the slime block
+        before += [f'fill {ox - 1} {fuzz.FLOOR_Y} {oz - 16} {ox + 1} {fuzz.FLOOR_Y} {oz + 4} minecraft:obsidian',
                    f'fill {ox - 1} {fuzz.FLOOR_Y + 1} {oz - 16} {ox + 1} {fuzz.FLOOR_Y + 14} {oz + 4} minecraft:air']
         if name == 'launch-side':
             before += [f'setblock {ox} {fuzz.FLOOR_Y + 1} {oz + 2} minecraft:piston[facing=north]',
