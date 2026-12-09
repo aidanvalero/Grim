@@ -261,8 +261,9 @@ FLIGHTS['web-hit'] = still([(30, 'rcon', '@WEBHIT')], 110)
 FLIGHTS['slime-hit'] = still([(30, 'rcon', '@WEBHIT')], 190)
 FLIGHTS['slime-punch'] = still([(30, 'rcon', '@WEBSHOT')], 190)
 FLIGHTS['slime-melee'] = still([], 190)
-SLIME_KB = ('slime-hit', 'slime-punch', 'slime-melee')
-ALTS.update({'slime-hit': 1, 'slime-punch': 1, 'slime-melee': 1})
+FLIGHTS['slime-wind'] = still([(30, 'rcon', '@WEBWIND')], 190)        # a hit and an explosion's push at once
+SLIME_KB = ('slime-hit', 'slime-punch', 'slime-melee', 'slime-wind')
+ALTS.update({'slime-hit': 1, 'slime-punch': 1, 'slime-melee': 1, 'slime-wind': 1})
 # a wind charge into the body: an explosion's push, which the server sends with the explosion itself
 FLIGHTS['web-wind'] = still([(30, 'rcon', '@WEBWIND')], 110)
 ALTS.update({'web-wind': 2.6})
