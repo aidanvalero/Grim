@@ -190,6 +190,12 @@ public class PredictionEngine {
         Objects.requireNonNull(beforeCollisionMovement, "beforeCollisionMovement");
         Objects.requireNonNull(realBeforeCollisionMovement, "realBeforeCollisionMovement");
 
+        // TEST ONLY
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_9)) {
+            ac.grim.grimac.utils.anticheat.LogUtil.info("KBLOG best start=" + (bestCollisionVel.preUncertainty == null ? "-" : bestCollisionVel.preUncertainty.vector + "/" + bestCollisionVel.preUncertainty.vectorType)
+                    + " p3=" + bestCollisionVel.isZeroPointZeroThree() + " jump=" + bestCollisionVel.isJump() + " push=" + beforeCollisionMovement + " real=" + realBeforeCollisionMovement
+                    + " out=" + bestCollisionVel.vector + " acc=" + Math.sqrt(bestInput) + " actual=" + player.actualMovement + " candidates=" + possibleVelocities.size());
+        }
         player.clientVelocity = realBeforeCollisionMovement.clone();
         player.predictedVelocity = bestCollisionVel; // Set predicted vel to get the vector types later in the move method
         player.stuckSpeedMultiplier = bestCollisionVel.stuckSpeedMultiplier;
