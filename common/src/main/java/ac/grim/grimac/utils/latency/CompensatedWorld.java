@@ -453,6 +453,12 @@ public class CompensatedWorld implements PacketWorld {
             }
         }
 
+        if (!activePistons.isEmpty()) {
+            ac.grim.grimac.utils.anticheat.LogUtil.info("KBLOG pistons active=" + activePistons.size() + " mod=" + modX + "," + modY + "," + modZ
+                    + " bounces=" + player.uncertaintyHandler.slimePistonBounces + " from=" + player.lastX + "," + player.lastY + "," + player.lastZ
+                    + " to=" + player.x + "," + player.y + "," + player.z);
+        }
+
         for (ShulkerData data : openShulkerBoxes) {
             SimpleCollisionBox shulkerCollision = data.getCollision();
 

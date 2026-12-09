@@ -58,6 +58,8 @@ public final class PistonBlockEvent {
         CompensatedWorld world = player.compensatedWorld;
         WrappedBlockState piston = world.getBlock(x, y, z);
         StateType pistonType = piston.getType();
+        ac.grim.grimac.utils.anticheat.LogUtil.info("KBLOG piston event at=" + x + "," + y + "," + z + " action=" + action + " block=" + pistonType.getName()
+                + " state=" + piston + " trans=" + lastTransactionSent);
         if (!PistonStructure.isPiston(pistonType)) return null;
         if (action != EXTEND && action != RETRACT && action != DROP) return null;
 
@@ -74,6 +76,16 @@ public final class PistonBlockEvent {
 
         if (action == EXTEND) {
             PistonStructure structure = new PistonStructure(world, rules, base, facing, true);
+            boolean kbResolved = structure.resolve();
+            StringBuilder kbAround = new StringBuilder();
+            for (int k = -1; k <= 12; k++) {
+                // the blocks in the row the pushed block is in, across the push, both ways
+                BlockFace side = facing.getModX() != 0 ? BlockFace.NORTH : BlockFace.EAST;
+                Pos at = head.relative(side, k);
+                kbAround.append(k).append('=').append(structure.state(at).getType().getName()).append(' ');
+            }
+            ac.grim.grimac.utils.anticheat.LogUtil.info("KBLOG piston extend facing=" + facing + " resolved=" + kbResolved + " push=" + structure.toPush.size()
+                    + " destroy=" + structure.toDestroy.size() + " pushed=" + structure.toPush + " row=" + kbAround);
             if (structure.resolve()) {
                 push.add(structure, structure.toPush, facing);
                 if (changeWorld) {
