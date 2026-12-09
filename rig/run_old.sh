@@ -53,6 +53,12 @@ for i in $(seq 1 $N); do
   export "NAMES_$i=names-$v.properties"
   PAIRS="$PAIRS${PAIRS:+,}$i=$v"
   sleep 2
+  # two clients of one version (12-08): started 2 s apart the first died in the dynamic loader on both builds, so the
+  # first gets to finish loading and start connecting before the second starts
+  if [ "${VERSIONS[$i]:-}" = "$v" ]; then
+    for k in $(seq 1 150); do grep -q -s "Connecting to" /rig/mc-fuzz/$i/logs/latest.log && break; sleep 1; done
+    stamp "client $i ($v) is connecting, starting the next $v"
+  fi
 done
 # a hold that died (the client reset its connection while held, 11-29) never lets its client in: no point waiting it out
 for i in $(seq 1 420); do
