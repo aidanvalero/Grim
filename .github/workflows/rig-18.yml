@@ -74,7 +74,9 @@ jobs:
         run: |
           mkdir -p mc-cache-old out/rocket
           [ "$LAG_MS" = 0 ] || sudo modprobe sch_netem || { sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" && sudo modprobe sch_netem; } || true
-          docker run --rm --cap-add NET_ADMIN -e LAG_MS -e OLD_VERSIONS="1.8.9" -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+          # the melee flights need a second client to deliver the hit
+          V="1.8.9"; case "$ONLY" in *melee*) V="1.8.9 1.8.9";; esac
+          docker run --rm --cap-add NET_ADMIN -e LAG_MS -e OLD_VERSIONS="$V" -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run_old.sh ${{ matrix.build }}.jar rocket-old - 'python3 -I fuzz/rocket.py old --clients 1 --client-versions $PAIRS --reps '"$REPS"' --only='"$ONLY"
       - uses: actions/upload-artifact@v4
         if: always()

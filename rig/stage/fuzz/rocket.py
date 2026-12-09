@@ -259,6 +259,14 @@ FLIGHTS['web-hit'] = still([(30, 'rcon', '@WEBHIT')], 110)
 # and the same two with no cobweb, standing on the floor
 FLIGHTS['floor-punch'] = still([(30, 'rcon', '@WEBSHOT')], 110)
 FLIGHTS['floor-hit'] = still([(30, 'rcon', '@WEBHIT')], 110)
+# a real hit from a second client, with a Knockback II stick: the server sends that knockback at once, so it also reaches
+# a player in a cobweb at full size (an arrow's goes out a tick later, after the 26.x server's cobweb has zeroed it). The
+# hitter stands still 2 blocks off and left-clicks three times, through the client's own click handling
+FLIGHTS['web-melee'] = still([], 130)
+FLIGHTS['floor-melee'] = still([], 130)
+MELEE_AT = (40, 62, 84)             # the hitter's own ticks; further apart than the 10 ticks a hit protects for
+PRESENT = set()                     # every client on the server, set in main
+ALTS.update({'web-melee': 2.8, 'floor-melee': 0})
 ALTS.update({'slime-jump': 1, 'slime-jump-held': 1, 'slime-drop': 5, 'slime-walk': 1, 'slime-drop-low': 1.6, 'slime-drop-mid': 3.3,
              'slime-drop-high': 10, 'slime-jump-again': 1, 'slime-jump-sneak': 1, 'web-punch': 2.6, 'web-punch-early': 2.6,
              'web-hit': 2.6, 'floor-punch': 0, 'floor-hit': 0})
@@ -274,6 +282,16 @@ def webshot(client, y):
 def webhit(client, y):
     ox, oz = fuzz.origin(client)
     return f'damage AidanFuzz{client} 1 minecraft:mob_attack at {ox + 0.5} {y + 1.2} {oz + 3.5}'
+
+
+def hitter_schedule(hitter, client, name, rep):
+    ox, oz = fuzz.origin(client)
+    p = f'AidanFuzz{hitter}'
+    y = fuzz.FLOOR_Y + (3 if name.startswith('web-') else 1)
+    lines = [f'0 rcon tp {p} {ox + 0.5} {y} {oz + 2.75} 180 0', f'1 sync {ox + 0.5} {float(y)} {oz + 2.75}']
+    lines += [f'{t + rep % 8} lclick' for t in MELEE_AT]              # a different tick each run
+    lines.append(f'{MELEE_AT[-1] + 30} end')
+    return '\n'.join(lines) + '\n'
 
 
 def pool(client, grow=0, up=0):
@@ -357,6 +375,23 @@ def fly(rc, tail, client, version, name, rep):
     if name.startswith('web-'):
         before += [f'fill {ox - 1} {fuzz.FLOOR_Y + 1} {oz - 1} {ox + 1} {fuzz.FLOOR_Y + 5} {oz + 1} minecraft:air',
                    f'setblock {ox} {fuzz.FLOOR_Y + 3} {oz} minecraft:cobweb']
+    hitter = None
+    if name.endswith('-melee'):
+        hitter = min(c for c in PRESENT if c != client)
+        ph = f'AidanFuzz{hitter}'
+        # the hits have to hurt for the server to send their knockback from the attack itself
+        before += [f'effect clear {p} minecraft:resistance', f'effect give {p} minecraft:instant_health 1 4 true',
+                   f'gamemode survival {ph}', f'clear {ph}', f'effect clear {ph}',
+                   f'item replace entity {ph} weapon.mainhand with minecraft:stick[minecraft:enchantments={{"minecraft:knockback":2}}]']
+        if name.startswith('web-'):
+            # a 3 by 3 cobweb layer, so the knockback leaves the player in it, and a ledge for the hitter level with its
+            # top: the hitter's eye line passes over the cobweb into the player's upper body
+            before += [f'fill {ox - 1} {fuzz.FLOOR_Y + 1} {oz - 1} {ox + 1} {fuzz.FLOOR_Y + 6} {oz + 4} minecraft:air',
+                       f'fill {ox - 1} {fuzz.FLOOR_Y + 3} {oz - 1} {ox + 1} {fuzz.FLOOR_Y + 3} {oz + 1} minecraft:cobweb',
+                       f'fill {ox} {fuzz.FLOOR_Y + 2} {oz + 2} {ox} {fuzz.FLOOR_Y + 2} {oz + 3} minecraft:stone']
+        else:
+            before += [f'fill {ox - 2} {fuzz.FLOOR_Y} {oz - 4} {ox + 2} {fuzz.FLOOR_Y} {oz + 4} minecraft:stone',
+                       f'fill {ox - 1} {fuzz.FLOOR_Y + 1} {oz - 4} {ox + 1} {fuzz.FLOOR_Y + 4} {oz + 4} minecraft:air']
     if name.startswith('rip-'):
         before.append(f'item replace entity {p} weapon.mainhand with {TRIDENT}')
         if name != 'rip-rain-glide':
@@ -391,6 +426,16 @@ def fly(rc, tail, client, version, name, rep):
     names = [os.path.join(COBWEB, nm)] if nm else []
     rec = {'version': version, 'client': client, 'flight': name, 'rep': rep, 'marker': marker, 'trace': trace,
            'crowd': crowd, 'mid': mid, 'ticks': FLIGHTS[name][3] + 16}
+    hp = None
+    if hitter:
+        hpath = os.path.join(fuzz.OUT, f'rocket-sched-h{hitter}.txt')
+        with open(hpath, 'w') as f:
+            f.write(hitter_schedule(hitter, client, name, rep))
+        henv = dict(os.environ, JDWP_PORT=str(5005 + hitter), HIT_TRACE=os.path.join(OUT, trace.replace('.txt', '-hitter.txt')))
+        hn = os.environ.get(f'NAMES_{hitter}') or os.environ.get('NAMES')
+        hp = subprocess.Popen([JAVA, '-cp', COBWEB, 'KeyDriver', hpath] + ([os.path.join(COBWEB, hn)] if hn else []), env=henv,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        rec['hitter'] = hitter
     t0 = time.time()
     try:
         r = subprocess.run([JAVA, '-cp', COBWEB, 'KeyDriver', path] + names, env=env, capture_output=True, text=True,
@@ -404,6 +449,17 @@ def fly(rc, tail, client, version, name, rep):
         said = [x.decode(errors='replace') if isinstance(x, bytes) else (x or '') for x in (e.stdout, e.stderr)]
         rec['driver'] = ''.join(said).strip().splitlines()[-3:]
     finally:
+        if hp:
+            try:
+                said, _ = hp.communicate(timeout=60)
+                rec['hitter_driver'] = (said or '').strip().splitlines()[-2:]
+            except subprocess.TimeoutExpired:
+                hp.kill()
+                rec['hitter_driver'] = ['timeout']
+            hx, hz = fuzz.origin(hitter)
+            rc(f'clear AidanFuzz{hitter}')
+            rc(f'tp AidanFuzz{hitter} {hx + 0.5} {fuzz.FLOOR_Y + 1} {hz + 0.5} 0 0')
+            rc(f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 7} {oz + 4} minecraft:air')
         if name == 'wall':
             rc(f'fill {wall(client, y)} minecraft:air')
         if strip:
@@ -443,7 +499,10 @@ def main():
     os.makedirs(fuzz.OUT, exist_ok=True)
     clients = [int(c) for c in a.clients.split(',')]
     versions = dict(x.split('=') for x in a.client_versions.split(',') if x)
+    PRESENT.update(clients)
+    PRESENT.update(int(k) for k in versions)
     names = [n for n in FLIGHTS if not a.only or n in a.only.split(',')]
+    names = [n for n in names if not n.endswith('-melee') or len(PRESENT) > 1]      # a hit needs someone to deliver it
     work = [(n, k) for n in names for k in range(a.multi if n == 'multi8' else a.reps)]
     tail = fuzz.Tail()
     tail.start()
