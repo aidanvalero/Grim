@@ -246,6 +246,12 @@ FLIGHTS['slime-jump'] = still([(6, 'down', 'jump'), (9, 'up', 'jump')])         
 FLIGHTS['slime-jump-held'] = still([(6, 'down', 'jump'), (60, 'up', 'jump')], 230)        # the key held through the bounces
 FLIGHTS['slime-drop'] = still([], 330)                                                   # let fall from 4 blocks up
 FLIGHTS['slime-walk'] = still([(6, 'down', 'forward'), (14, 'up', 'forward')])           # walked onto it, never left the ground
+# more heights, so the landings end their last reported tick at different distances over the block
+FLIGHTS['slime-drop-low'] = still([], 230)                                               # from 0.6 up
+FLIGHTS['slime-drop-mid'] = still([], 300)                                               # from 2.3 up
+FLIGHTS['slime-drop-high'] = still([], 460)                                              # from 9 up
+FLIGHTS['slime-jump-again'] = still([(6, 'down', 'jump'), (9, 'up', 'jump'), (120, 'down', 'jump'), (123, 'up', 'jump')], 280)
+FLIGHTS['slime-jump-sneak'] = still([(6, 'down', 'jump'), (9, 'up', 'jump'), (14, 'down', 'sneak'), (60, 'up', 'sneak')], 200)  # sneaking kills the bounce
 # sinking in a cobweb: a punch II arrow into the body, and a plain hit for comparison; 30 ticks in and 3 ticks in
 FLIGHTS['web-punch'] = still([(30, 'rcon', '@WEBSHOT')], 110)
 FLIGHTS['web-punch-early'] = still([(3, 'rcon', '@WEBSHOT')], 110)
@@ -253,7 +259,8 @@ FLIGHTS['web-hit'] = still([(30, 'rcon', '@WEBHIT')], 110)
 # and the same two with no cobweb, standing on the floor
 FLIGHTS['floor-punch'] = still([(30, 'rcon', '@WEBSHOT')], 110)
 FLIGHTS['floor-hit'] = still([(30, 'rcon', '@WEBHIT')], 110)
-ALTS.update({'slime-jump': 1, 'slime-jump-held': 1, 'slime-drop': 5, 'slime-walk': 1, 'web-punch': 2.6, 'web-punch-early': 2.6,
+ALTS.update({'slime-jump': 1, 'slime-jump-held': 1, 'slime-drop': 5, 'slime-walk': 1, 'slime-drop-low': 1.6, 'slime-drop-mid': 3.3,
+             'slime-drop-high': 10, 'slime-jump-again': 1, 'slime-jump-sneak': 1, 'web-punch': 2.6, 'web-punch-early': 2.6,
              'web-hit': 2.6, 'floor-punch': 0, 'floor-hit': 0})
 
 
@@ -343,7 +350,7 @@ def fly(rc, tail, client, version, name, rep):
                    f'attribute {p} minecraft:knockback_resistance base set 0']
     if name.startswith('slime-'):
         # nothing over the slime: the warm-up scenario can leave a ceiling 3 or 4 blocks over the floor
-        before += [f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 7} {oz + 2} minecraft:air',
+        before += [f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 13} {oz + 2} minecraft:air',
                    f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 1} {oz + 2} minecraft:slime_block']
     if name.startswith('floor-'):
         before.append(f'fill {ox - 2} {fuzz.FLOOR_Y} {oz - 4} {ox + 2} {fuzz.FLOOR_Y} {oz + 2} minecraft:stone')
