@@ -267,8 +267,8 @@ ALTS.update({'slime-hit': 1, 'slime-punch': 1, 'slime-melee': 1, 'slime-wind': 1
 # a slime launcher (12-08, the same player: "standing next to the slime and pressing the button, it should launch me but
 # it lags me back and flags"): a piston pushes a slime block into a player standing next to it, or up under a player
 # standing on it. A redstone block next to the piston is the button, put there 30 ticks in and taken away at 60
-FLIGHTS['launch-side'] = still([(30, 'rcon', 'setblock @PWR minecraft:redstone_block'), (60, 'rcon', 'setblock @PWR minecraft:air')], 150)
-FLIGHTS['launch-up'] = still([(30, 'rcon', 'setblock @PWR minecraft:redstone_block'), (60, 'rcon', 'setblock @PWR minecraft:air')], 170)
+FLIGHTS['launch-side'] = still([(30, 'rcon', 'setblock @LEVER minecraft:redstone_block'), (60, 'rcon', 'setblock @LEVER minecraft:air')], 150)
+FLIGHTS['launch-up'] = still([(30, 'rcon', 'setblock @LEVER minecraft:redstone_block'), (60, 'rcon', 'setblock @LEVER minecraft:air')], 170)
 ALTS.update({'launch-side': 0, 'launch-up': 2})
 # a wind charge into the body: an explosion's push, which the server sends with the explosion itself
 FLIGHTS['web-wind'] = still([(30, 'rcon', '@WEBWIND')], 110)
@@ -338,7 +338,7 @@ def schedule(client, name, marker, y, mid):
     if name.startswith('lim-'):
         events = [(t, action, arg.replace('@A', lim_blocks(client)['A']).replace('@B', lim_blocks(client)['B'])
                    .replace('@C', lim_blocks(client)['C']).replace('@D', lim_blocks(client)['D'])) for t, action, arg in events]
-    lines += [(t, f'{t} {action} {arg.replace("@POOL", pool(client) if name.startswith("rip-") else "").replace("@P", p).replace("@SLAB", f"{ox + 0.5} {y} {oz + 3.695}").replace("@WEBSHOT", webshot(client, y)).replace("@WEBHIT", webhit(client, y)).replace("@WEBWIND", webwind(client, y)).replace("@PWR", power_pos(client, name) if name.startswith("launch-") else "")}') for t, action, arg in events]
+    lines += [(t, f'{t} {action} {arg.replace("@POOL", pool(client) if name.startswith("rip-") else "").replace("@P", p).replace("@SLAB", f"{ox + 0.5} {y} {oz + 3.695}").replace("@WEBSHOT", webshot(client, y)).replace("@WEBHIT", webhit(client, y)).replace("@WEBWIND", webwind(client, y)).replace("@LEVER", power_pos(client, name) if name.startswith("launch-") else "")}') for t, action, arg in events]
     # 12 more entities in view while a rocket is burning (the fifth rocket fires at 118)
     lines += [(120, f'120 rcon execute at {p} run summon minecraft:armor_stand ~ ~-6 ~ {STAND}')] * (12 if mid else 0)
     end = ticks + 10
