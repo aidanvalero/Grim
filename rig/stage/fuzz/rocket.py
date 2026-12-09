@@ -187,12 +187,14 @@ FLIGHTS['rip-deep'] = (0.0, -80.0, 1, 70, [(4, 'down', 'jump'), (30, 'up', 'jump
 # rain last, as it takes a while to stop: on dry ground, and gliding, which is how players cross a map with one
 FLIGHTS['rip-rain'] = (0.0, -80.0, 1, 110, hold(40, 30))
 FLIGHTS['rip-rain-glide'] = (0.0, -5.0, 1, 150, GLIDE + hold(40, 30) + hold(90, 30))
-# a yaw the sin table cannot index, set by the server's own /rotate on an unmodified client: sin and cos of it both read
-# 0 (up to 26.3), so with a level pitch the look has no length and the launch divides by it. With the pitch at -80 the
-# look keeps a length and the launch goes straight up. Neither is a cheat: the client does what vanilla does there
-SPUN = '-1' + '0' * 30
-FLIGHTS['rip-spun'] = (0.0, 0.0, 1, 90, [(4, 'rcon', f'rotate @P {SPUN} 0')] + hold(8, 14))
-FLIGHTS['rip-spun-up'] = (0.0, -80.0, 1, 90, [(4, 'rcon', f'rotate @P {SPUN} -80')] + hold(8, 14))
+# a yaw far enough left that the sin table of a client before 1.21.11 cannot index it (12 million degrees, which the
+# mouse reaches by turning long enough): sin and cos of it both read 0, so with a level pitch the look has no length and
+# the launch divides by it. With the pitch at -80 the look keeps a length and the launch goes straight up. On 26.3 the
+# table indexes it and both are ordinary launches. The look is the driver's, as in every other flight: /rotate with
+# -1e30 was tried first and a 26.3 client stops ticking the tick after it gets that yaw (12-09)
+SPUN = -12000000.0
+FLIGHTS['rip-spun'] = (0.0, 0.0, 1, 90, [(4, 'look', f'{SPUN} 0.0')] + hold(8, 14))
+FLIGHTS['rip-spun-up'] = (0.0, -80.0, 1, 90, [(4, 'look', f'{SPUN} -80.0')] + hold(8, 14))
 RAIN = ('rip-rain', 'rip-rain-glide')
 SLABS = tuple(n for n in FLIGHTS if n.startswith('rip-jump'))
 POOLS = tuple(n for n in FLIGHTS if n.startswith('rip-') and n not in RAIN)
