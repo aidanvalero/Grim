@@ -46,6 +46,9 @@ public class PredictionEngine {
                 Vector3dm toZeroVec = new PredictionEngine().handleStartingVelocityUncertainty(player, data, new Vector3dm(0, -1000000000, 0)); // Downwards without overflow risk
 
                 player.uncertaintyHandler.nextTickSlimeBlockUncertainty = Math.max(Math.abs(toZeroVec.getY()), player.uncertaintyHandler.nextTickSlimeBlockUncertainty);
+                // TEST ONLY
+                if (player.getClientVersion().isOlderThan(ClientVersion.V_1_9))
+                    ac.grim.grimac.utils.anticheat.LogUtil.info("KBLOG slimeNext from start=" + data.vector + " type=" + data.vectorType + " toZero=" + toZeroVec + " next=" + player.uncertaintyHandler.nextTickSlimeBlockUncertainty);
             }
         }
 
@@ -649,6 +652,13 @@ public class PredictionEngine {
             minVector.setY(minVector.getY() - 0.06); // Fluid pushing downwards hidden by 0.03
         }
 
+        // TEST ONLY: the range each starting speed is given, for clients before 1.9
+        if (targetVec == player.actualMovement && player.getClientVersion().isOlderThan(ClientVersion.V_1_9)) {
+            ac.grim.grimac.utils.anticheat.LogUtil.info("KBLOG box start=" + vector.vector + " type=" + vector.vectorType + " p3=" + vector.isZeroPointZeroThree() + " jump=" + vector.isJump()
+                    + " minY=" + minVector.getY() + " maxY=" + maxVector.getY() + " slimeThis=" + player.uncertaintyHandler.thisTickSlimeBlockUncertainty
+                    + " bouncy=" + player.uncertaintyHandler.influencedByBouncyBlock() + " groundUncertain=" + player.uncertaintyHandler.onGroundUncertain
+                    + " gravOff=" + gravityOffset + " addV=" + additionVertical + " yPos=" + player.uncertaintyHandler.yPositiveUncertainty + " yNeg=" + player.uncertaintyHandler.yNegativeUncertainty);
+        }
         SimpleCollisionBox box = new SimpleCollisionBox(minVector, maxVector);
         box.sort();
 
