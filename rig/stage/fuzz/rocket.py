@@ -256,6 +256,13 @@ FLIGHTS['slime-jump-sneak'] = still([(6, 'down', 'jump'), (9, 'up', 'jump'), (14
 FLIGHTS['web-punch'] = still([(30, 'rcon', '@WEBSHOT')], 110)
 FLIGHTS['web-punch-early'] = still([(3, 'rcon', '@WEBSHOT')], 110)
 FLIGHTS['web-hit'] = still([(30, 'rcon', '@WEBHIT')], 110)
+# knocked back while standing on slime (12-08, a third report: "these slime blocks cause me to lagback and flag", with
+# AntiKB between the Simulation flags): the same three hits on a slime floor long enough to come down on again
+FLIGHTS['slime-hit'] = still([(30, 'rcon', '@WEBHIT')], 190)
+FLIGHTS['slime-punch'] = still([(30, 'rcon', '@WEBSHOT')], 190)
+FLIGHTS['slime-melee'] = still([], 190)
+SLIME_KB = ('slime-hit', 'slime-punch', 'slime-melee')
+ALTS.update({'slime-hit': 1, 'slime-punch': 1, 'slime-melee': 1})
 # a wind charge into the body: an explosion's push, which the server sends with the explosion itself
 FLIGHTS['web-wind'] = still([(30, 'rcon', '@WEBWIND')], 110)
 ALTS.update({'web-wind': 2.6})
@@ -295,7 +302,7 @@ def webhit(client, y):
 def hitter_schedule(hitter, client, name, rep):
     ox, oz = fuzz.origin(client)
     p = f'AidanFuzz{hitter}'
-    y = fuzz.FLOOR_Y + (3 if name.startswith('web-') else 1)
+    y = fuzz.FLOOR_Y + (3 if name.startswith('web-') else 2 if name.startswith('slime-') else 1)
     lines = [f'0 rcon tp {p} {ox + 0.5} {y} {oz + 2.75} 180 0', f'1 sync {ox + 0.5} {float(y)} {oz + 2.75}']
     lines += [f'{t + rep % 8} lclick' for t in MELEE_AT]              # a different tick each run
     lines.append(f'{MELEE_AT[-1] + 30} end')
@@ -378,6 +385,9 @@ def fly(rc, tail, client, version, name, rep):
         # nothing over the slime: the warm-up scenario can leave a ceiling 3 or 4 blocks over the floor
         before += [f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 13} {oz + 2} minecraft:air',
                    f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 1} {oz + 2} minecraft:slime_block']
+        if name in SLIME_KB:
+            before += [f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 12} {ox + 2} {fuzz.FLOOR_Y + 13} {oz + 3} minecraft:air',
+                       f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 12} {ox + 2} {fuzz.FLOOR_Y + 1} {oz + 3} minecraft:slime_block']
     if name.startswith('floor-'):
         before.append(f'fill {ox - 2} {fuzz.FLOOR_Y} {oz - 4} {ox + 2} {fuzz.FLOOR_Y} {oz + 2} minecraft:stone')
     if name.startswith('web-'):
@@ -397,7 +407,7 @@ def fly(rc, tail, client, version, name, rep):
             before += [f'fill {ox - 1} {fuzz.FLOOR_Y + 1} {oz - 1} {ox + 1} {fuzz.FLOOR_Y + 6} {oz + 4} minecraft:air',
                        f'fill {ox - 1} {fuzz.FLOOR_Y + 3} {oz - 1} {ox + 1} {fuzz.FLOOR_Y + 3} {oz + 1} minecraft:cobweb',
                        f'fill {ox} {fuzz.FLOOR_Y + 2} {oz + 2} {ox} {fuzz.FLOOR_Y + 2} {oz + 3} minecraft:stone']
-        else:
+        elif name.startswith('floor-'):
             before += [f'fill {ox - 2} {fuzz.FLOOR_Y} {oz - 4} {ox + 2} {fuzz.FLOOR_Y} {oz + 4} minecraft:stone',
                        f'fill {ox - 1} {fuzz.FLOOR_Y + 1} {oz - 4} {ox + 1} {fuzz.FLOOR_Y + 4} {oz + 4} minecraft:air']
     if name.startswith('rip-'):
@@ -485,6 +495,8 @@ def fly(rc, tail, client, version, name, rep):
             rc('weather clear')
         if name.startswith(('slime-', 'web-')):
             rc(f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 7} {oz + 2} minecraft:air')
+        if name in SLIME_KB:
+            rc(f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 12} {ox + 2} {fuzz.FLOOR_Y + 7} {oz + 3} minecraft:air')
         rc('kill @e[type=minecraft:arrow]')
         rc('kill @e[tag=rk]')
         rc(f'clear {p}')
