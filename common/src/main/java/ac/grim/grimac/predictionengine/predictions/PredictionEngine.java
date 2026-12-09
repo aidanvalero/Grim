@@ -776,6 +776,12 @@ public class PredictionEngine {
             minVector.setZ(Math.min(minVector.getZ() - pistonZ, pistonZ));
             maxVector.setZ(Math.max(maxVector.getZ() + pistonZ, pistonZ));
         }
+        // TEST ONLY: the final range and the point returned, for clients before 1.9
+        if (targetVec == player.actualMovement && player.getClientVersion().isOlderThan(ClientVersion.V_1_9) && vector.isZeroPointZeroThree() && !vector.isJump()) {
+            ac.grim.grimac.utils.anticheat.LogUtil.info("KBLOG final start=" + vector.vector + " min=" + minVector + " max=" + maxVector + " returned=" + VectorUtils.cutBoxToVector(targetVec, minVector, maxVector)
+                    + " rod=" + (player.uncertaintyHandler.fishingRodPullBox != null) + " vehicleSwitch=" + player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(10)
+                    + " lerp=" + player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(3) + " pistonY=" + pistonY);
+        }
         return VectorUtils.cutBoxToVector(targetVec, minVector, maxVector);
     }
 
