@@ -33,8 +33,8 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
     private VelocityData firstBreadOnlyKnockback = null;
     @Getter
     private boolean knockbackPointThree = false;
-    // What the first bread knockback's own vector was met with this tick. Its offset is also lowered by the vector of
-    // the knockback before it, and that one being met says nothing about this one
+    // What the first bread knockback itself was met with this tick. Its offset is also lowered by the vector of the
+    // knockback before it, and that one being met says nothing about this one
     private double firstBreadMet = Integer.MAX_VALUE;
 
     private double offsetToFlag;
@@ -214,6 +214,12 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
             if (player.likelyKB != null) {
                 player.likelyKB.offset = Math.min(player.likelyKB.offset, offset);
             }
+        }
+
+        // A knockback small enough to hide in a tick is met by that tick. With no other knockback this tick, the one
+        // hiding is the first bread one
+        if (wasZero && player.likelyKB == null) {
+            firstBreadMet = Math.min(firstBreadMet, offset);
         }
 
         // Knockback met as first bread stays queued unless its vector was the one picked. A knockback of about zero is
