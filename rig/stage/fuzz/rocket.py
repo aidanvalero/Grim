@@ -274,6 +274,24 @@ FLIGHTS['launch-up'] = still([(30, 'rcon', 'setblock @LEVER minecraft:redstone_b
 FLIGHTS['launch-drag'] = still([(30, 'rcon', 'setblock @LEVER minecraft:redstone_block'), (60, 'rcon', 'setblock @LEVER minecraft:air')], 150)
 FLIGHTS['launch-wall'] = still([(30, 'rcon', 'setblock @LEVER minecraft:redstone_block'), (60, 'rcon', 'setblock @LEVER minecraft:air')], 150)
 ALTS.update({'launch-side': 0, 'launch-up': 2, 'launch-drag': 0, 'launch-wall': 0})
+# the launcher itself, as built on the test server (visited 12-08, 51 84 -81 there): a row of 12 slime blocks one block
+# over the floor, so at the player's head, with nothing under it. One sticky piston at the south end pushes the end block
+# sideways and the other 11 come with it: 12 is all a piston can move. Behind the row a ledge of snow blocks carries
+# redstone dust from the button's block at the north end to the piston. The player stands against the row 9 blocks from
+# the piston, and it flagged there both times: Simulation .8177, .2642, then the setback's own flags.
+#   row       as built
+#   row-11    one block shorter, so not at the limit
+#   row-near  as built, the player in front of the piston's own block
+#   row-bare  no ledge and no dust, the switch right behind the piston
+#   row-short 3 blocks, the player in front of the piston's own block
+ROW = [(8, 'rcon', 'tp @P @ROWPOS'), (40, 'rcon', 'setblock @LEVER minecraft:redstone_block'),
+       (60, 'rcon', 'setblock @LEVER minecraft:quartz_block')]
+for _n in ('launch-row', 'launch-row-11', 'launch-row-near', 'launch-row-short'):
+    FLIGHTS[_n] = still(ROW, 150)
+FLIGHTS['launch-row-bare'] = still([(8, 'rcon', 'tp @P @ROWPOS'), (40, 'rcon', 'setblock @LEVER minecraft:redstone_block'),
+                                    (60, 'rcon', 'setblock @LEVER minecraft:air')], 150)
+ROW_SOUTH = {'launch-row': 9, 'launch-row-11': 8, 'launch-row-near': 9, 'launch-row-bare': 9, 'launch-row-short': 0}
+ALTS.update({n: 0 for n in ROW_SOUTH})
 # a wind charge into the body: an explosion's push, which the server sends with the explosion itself
 FLIGHTS['web-wind'] = still([(30, 'rcon', '@WEBWIND')], 110)
 ALTS.update({'web-wind': 2.6})
@@ -300,8 +318,18 @@ def webshot(client, y):
             f'weapon:{{id:"minecraft:bow",count:1,components:{{"minecraft:enchantments":{{"minecraft:punch":2}}}}}}}}')
 
 
+def row_pos(client, name):
+    # against the row's east face (the player is 0.6 wide), in front of the piston's own block for 'near'
+    ox, oz = fuzz.origin(client)
+    return f'{ox + 0.3} {fuzz.FLOOR_Y + 1} {oz + (9.5 if name == "launch-row-near" else 0.5)}'
+
+
 def power_pos(client, name):
     ox, oz = fuzz.origin(client)
+    if name == 'launch-row-bare':
+        return f'{ox - 3} {fuzz.FLOOR_Y + 2} {oz + ROW_SOUTH[name]}'
+    if name in ROW_SOUTH:
+        return f'{ox} {fuzz.FLOOR_Y + 1} {oz - 3}'
     if name == 'launch-drag':
         return f'{ox + 1} {fuzz.FLOOR_Y + 1} {oz + 3}'
     return f'{ox} {fuzz.FLOOR_Y + 1} {oz + 3}' if name in ('launch-side', 'launch-wall') else f'{ox + 1} {fuzz.FLOOR_Y + 1} {oz}'
@@ -344,7 +372,7 @@ def schedule(client, name, marker, y, mid):
     if name.startswith('lim-'):
         events = [(t, action, arg.replace('@A', lim_blocks(client)['A']).replace('@B', lim_blocks(client)['B'])
                    .replace('@C', lim_blocks(client)['C']).replace('@D', lim_blocks(client)['D'])) for t, action, arg in events]
-    lines += [(t, f'{t} {action} {arg.replace("@POOL", pool(client) if name.startswith("rip-") else "").replace("@P", p).replace("@SLAB", f"{ox + 0.5} {y} {oz + 3.695}").replace("@WEBSHOT", webshot(client, y)).replace("@WEBHIT", webhit(client, y)).replace("@WEBWIND", webwind(client, y)).replace("@LEVER", power_pos(client, name) if name.startswith("launch-") else "")}') for t, action, arg in events]
+    lines += [(t, f'{t} {action} {arg.replace("@POOL", pool(client) if name.startswith("rip-") else "").replace("@P", p).replace("@SLAB", f"{ox + 0.5} {y} {oz + 3.695}").replace("@WEBSHOT", webshot(client, y)).replace("@WEBHIT", webhit(client, y)).replace("@WEBWIND", webwind(client, y)).replace("@LEVER", power_pos(client, name) if name.startswith("launch-") else "").replace("@ROWPOS", row_pos(client, name) if name in ROW_SOUTH else "")}') for t, action, arg in events]
     # 12 more entities in view while a rocket is burning (the fifth rocket fires at 118)
     lines += [(120, f'120 rcon execute at {p} run summon minecraft:armor_stand ~ ~-6 ~ {STAND}')] * (12 if mid else 0)
     end = ticks + 10
@@ -421,6 +449,18 @@ def fly(rc, tail, client, version, name, rep):
         elif name == 'launch-wall':
             before += [f'setblock {ox} {fuzz.FLOOR_Y + 1} {oz + 2} minecraft:piston[facing=north]',
                        f'fill {ox - 1} {fuzz.FLOOR_Y + 1} {oz + 1} {ox + 1} {fuzz.FLOOR_Y + 2} {oz + 1} minecraft:slime_block']
+        elif name in ROW_SOUTH:
+            south, fy = oz + ROW_SOUTH[name], fuzz.FLOOR_Y
+            before += [f'fill {ox - 4} {fy} {oz - 6} {ox + 8} {fy} {oz + 12} minecraft:obsidian',
+                       f'fill {ox - 4} {fy + 1} {oz - 6} {ox + 8} {fy + 8} {oz + 12} minecraft:air']
+            if name != 'launch-row-bare':
+                # the ledge, the two blocks at the north end (the second is the button's), and the dust on all of them
+                before += [f'fill {ox - 2} {fy + 1} {oz - 3} {ox - 2} {fy + 1} {south} minecraft:snow_block',
+                           f'fill {ox - 1} {fy + 1} {oz - 3} {ox} {fy + 1} {oz - 3} minecraft:quartz_block',
+                           f'fill {ox - 2} {fy + 2} {oz - 3} {ox - 2} {fy + 2} {south - 1} minecraft:redstone_wire',
+                           f'fill {ox - 1} {fy + 2} {oz - 3} {ox} {fy + 2} {oz - 3} minecraft:redstone_wire']
+            before += [f'setblock {ox - 2} {fy + 2} {south} minecraft:sticky_piston[facing=east]',
+                       f'fill {ox - 1} {fy + 2} {oz - 2} {ox - 1} {fy + 2} {south} minecraft:slime_block']
         else:
             before += [f'setblock {ox} {fuzz.FLOOR_Y + 1} {oz} minecraft:piston[facing=up]',
                        f'setblock {ox} {fuzz.FLOOR_Y + 2} {oz} minecraft:slime_block']
@@ -535,6 +575,8 @@ def fly(rc, tail, client, version, name, rep):
             rc(f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 12} {ox + 2} {fuzz.FLOOR_Y + 7} {oz + 3} minecraft:air')
         if name.startswith('launch-'):
             rc(f'fill {ox - 1} {fuzz.FLOOR_Y + 1} {oz - 16} {ox + 1} {fuzz.FLOOR_Y + 14} {oz + 4} minecraft:air')
+        if name in ROW_SOUTH:
+            rc(f'fill {ox - 4} {fuzz.FLOOR_Y + 1} {oz - 6} {ox + 8} {fuzz.FLOOR_Y + 8} {oz + 12} minecraft:air')
         rc('kill @e[type=minecraft:arrow]')
         rc('kill @e[tag=rk]')
         rc(f'clear {p}')
