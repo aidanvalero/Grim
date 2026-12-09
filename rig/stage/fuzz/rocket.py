@@ -269,7 +269,11 @@ ALTS.update({'slime-hit': 1, 'slime-punch': 1, 'slime-melee': 1, 'slime-wind': 1
 # standing on it. A redstone block next to the piston is the button, put there 30 ticks in and taken away at 60
 FLIGHTS['launch-side'] = still([(30, 'rcon', 'setblock @LEVER minecraft:redstone_block'), (60, 'rcon', 'setblock @LEVER minecraft:air')], 150)
 FLIGHTS['launch-up'] = still([(30, 'rcon', 'setblock @LEVER minecraft:redstone_block'), (60, 'rcon', 'setblock @LEVER minecraft:air')], 170)
-ALTS.update({'launch-side': 0, 'launch-up': 2})
+# his launcher is a wall of slime: the block that hits the player need not be the one in front of the piston. 'drag' is
+# a second slime block stuck to the pushed one, with the player in front of that; 'wall' is 3 wide and 2 high
+FLIGHTS['launch-drag'] = still([(30, 'rcon', 'setblock @LEVER minecraft:redstone_block'), (60, 'rcon', 'setblock @LEVER minecraft:air')], 150)
+FLIGHTS['launch-wall'] = still([(30, 'rcon', 'setblock @LEVER minecraft:redstone_block'), (60, 'rcon', 'setblock @LEVER minecraft:air')], 150)
+ALTS.update({'launch-side': 0, 'launch-up': 2, 'launch-drag': 0, 'launch-wall': 0})
 # a wind charge into the body: an explosion's push, which the server sends with the explosion itself
 FLIGHTS['web-wind'] = still([(30, 'rcon', '@WEBWIND')], 110)
 ALTS.update({'web-wind': 2.6})
@@ -298,7 +302,9 @@ def webshot(client, y):
 
 def power_pos(client, name):
     ox, oz = fuzz.origin(client)
-    return f'{ox} {fuzz.FLOOR_Y + 1} {oz + 3}' if name == 'launch-side' else f'{ox + 1} {fuzz.FLOOR_Y + 1} {oz}'
+    if name == 'launch-drag':
+        return f'{ox + 1} {fuzz.FLOOR_Y + 1} {oz + 3}'
+    return f'{ox} {fuzz.FLOOR_Y + 1} {oz + 3}' if name in ('launch-side', 'launch-wall') else f'{ox + 1} {fuzz.FLOOR_Y + 1} {oz}'
 
 
 def webwind(client, y):
@@ -409,6 +415,12 @@ def fly(rc, tail, client, version, name, rep):
         if name == 'launch-side':
             before += [f'setblock {ox} {fuzz.FLOOR_Y + 1} {oz + 2} minecraft:piston[facing=north]',
                        f'setblock {ox} {fuzz.FLOOR_Y + 1} {oz + 1} minecraft:slime_block']
+        elif name == 'launch-drag':
+            before += [f'setblock {ox + 1} {fuzz.FLOOR_Y + 1} {oz + 2} minecraft:piston[facing=north]',
+                       f'fill {ox} {fuzz.FLOOR_Y + 1} {oz + 1} {ox + 1} {fuzz.FLOOR_Y + 1} {oz + 1} minecraft:slime_block']
+        elif name == 'launch-wall':
+            before += [f'setblock {ox} {fuzz.FLOOR_Y + 1} {oz + 2} minecraft:piston[facing=north]',
+                       f'fill {ox - 1} {fuzz.FLOOR_Y + 1} {oz + 1} {ox + 1} {fuzz.FLOOR_Y + 2} {oz + 1} minecraft:slime_block']
         else:
             before += [f'setblock {ox} {fuzz.FLOOR_Y + 1} {oz} minecraft:piston[facing=up]',
                        f'setblock {ox} {fuzz.FLOOR_Y + 2} {oz} minecraft:slime_block']
