@@ -256,6 +256,9 @@ FLIGHTS['slime-jump-sneak'] = still([(6, 'down', 'jump'), (9, 'up', 'jump'), (14
 FLIGHTS['web-punch'] = still([(30, 'rcon', '@WEBSHOT')], 110)
 FLIGHTS['web-punch-early'] = still([(3, 'rcon', '@WEBSHOT')], 110)
 FLIGHTS['web-hit'] = still([(30, 'rcon', '@WEBHIT')], 110)
+# a wind charge into the body: an explosion's push, which the server sends with the explosion itself
+FLIGHTS['web-wind'] = still([(30, 'rcon', '@WEBWIND')], 110)
+ALTS.update({'web-wind': 2.6})
 # and the same two with no cobweb, standing on the floor
 FLIGHTS['floor-punch'] = still([(30, 'rcon', '@WEBSHOT')], 110)
 FLIGHTS['floor-hit'] = still([(30, 'rcon', '@WEBHIT')], 110)
@@ -277,6 +280,11 @@ def webshot(client, y):
     ox, oz = fuzz.origin(client)
     return (f'summon minecraft:arrow {ox + 0.5} {y + 1.2} {oz + 4.0} {{Motion:[0.0d,0.0d,-3.0d],pickup:0b,Tags:["rk"],'
             f'weapon:{{id:"minecraft:bow",count:1,components:{{"minecraft:enchantments":{{"minecraft:punch":2}}}}}}}}')
+
+
+def webwind(client, y):
+    ox, oz = fuzz.origin(client)
+    return f'summon minecraft:wind_charge {ox + 0.5} {y + 1.0} {oz + 3.0} {{Motion:[0.0d,0.0d,-1.5d],Tags:["rk"]}}'
 
 
 def webhit(client, y):
@@ -311,7 +319,7 @@ def schedule(client, name, marker, y, mid):
     if name.startswith('lim-'):
         events = [(t, action, arg.replace('@A', lim_blocks(client)['A']).replace('@B', lim_blocks(client)['B'])
                    .replace('@C', lim_blocks(client)['C']).replace('@D', lim_blocks(client)['D'])) for t, action, arg in events]
-    lines += [(t, f'{t} {action} {arg.replace("@POOL", pool(client) if name.startswith("rip-") else "").replace("@P", p).replace("@SLAB", f"{ox + 0.5} {y} {oz + 3.695}").replace("@WEBSHOT", webshot(client, y)).replace("@WEBHIT", webhit(client, y))}') for t, action, arg in events]
+    lines += [(t, f'{t} {action} {arg.replace("@POOL", pool(client) if name.startswith("rip-") else "").replace("@P", p).replace("@SLAB", f"{ox + 0.5} {y} {oz + 3.695}").replace("@WEBSHOT", webshot(client, y)).replace("@WEBHIT", webhit(client, y)).replace("@WEBWIND", webwind(client, y))}') for t, action, arg in events]
     # 12 more entities in view while a rocket is burning (the fifth rocket fires at 118)
     lines += [(120, f'120 rcon execute at {p} run summon minecraft:armor_stand ~ ~-6 ~ {STAND}')] * (12 if mid else 0)
     end = ticks + 10
