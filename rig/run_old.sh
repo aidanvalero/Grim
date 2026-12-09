@@ -47,8 +47,15 @@ for i in $(seq 1 $N); do
     python3 -I /rig/fuzz/hold_join.py $PORT 25600 /rig/mc-fuzz/$i/logs/latest.log 240 > /out/hold$i.log 2>&1 &
     sleep 1
   fi
+  # a second client of one version gets its own folder for native libraries (12-08): unpacked into the shared one, they
+  # took the first client down the second the next one started. Everything else stays the cache, through links
+  MAIN=/cache/mc
+  if [[ " ${VERSIONS[*]:0:$((i - 1))} " == *" $v "* ]]; then
+    MAIN=/rig/pmc-main/$i; mkdir -p $MAIN/bin
+    for d in /cache/mc/*; do [ "$(basename "$d")" = bin ] || ln -sfn "$d" "$MAIN/$(basename "$d")"; done
+  fi
   JAVA_TOOL_OPTIONS="-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:$((5005 + i))" \
-    /opt/pmc/bin/portablemc --main-dir /cache/mc start --mc-dir /rig/mc-fuzz/$i $v -u AidanFuzz$i --join-server localhost \
+    /opt/pmc/bin/portablemc --main-dir $MAIN start --mc-dir /rig/mc-fuzz/$i $v -u AidanFuzz$i --join-server localhost \
     --join-server-port $PORT --jvm ${JVM[$v]} --resolution 320x240 > /out/client$i.log 2>&1 &
   export "NAMES_$i=names-$v.properties"
   PAIRS="$PAIRS${PAIRS:+,}$i=$v"
