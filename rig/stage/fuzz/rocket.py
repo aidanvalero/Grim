@@ -187,8 +187,8 @@ FLIGHTS['rip-deep'] = (0.0, -80.0, 1, 70, [(4, 'down', 'jump'), (30, 'up', 'jump
 # rain last, as it takes a while to stop: on dry ground, and gliding, which is how players cross a map with one
 FLIGHTS['rip-rain'] = (0.0, -80.0, 1, 110, hold(40, 30))
 FLIGHTS['rip-rain-glide'] = (0.0, -5.0, 1, 150, GLIDE + hold(40, 30) + hold(90, 30))
-# a yaw far enough left that the sin table of a client before 1.21.11 cannot index it (12 million degrees, which the
-# mouse reaches by turning long enough): sin and cos of it both read 0, so with a level pitch the look has no length and
+# a yaw far enough left that the sin table of a client before 1.21.11 cannot index it: sin and cos of it both read 0,
+# so with a level pitch the look has no length and
 # the launch divides by it. With the pitch at -80 the look keeps a length and the launch goes straight up. On 26.3 the
 # table indexes it and both are ordinary launches. The look is the driver's, as in every other flight: /rotate with
 # -1e30 was tried first and a 26.3 client stops ticking the tick after it gets that yaw (12-09)
