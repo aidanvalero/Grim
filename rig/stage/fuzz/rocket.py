@@ -264,6 +264,12 @@ FLIGHTS['slime-melee'] = still([], 190)
 FLIGHTS['slime-wind'] = still([(30, 'rcon', '@WEBWIND')], 190)        # a hit and an explosion's push at once
 SLIME_KB = ('slime-hit', 'slime-punch', 'slime-melee', 'slime-wind')
 ALTS.update({'slime-hit': 1, 'slime-punch': 1, 'slime-melee': 1, 'slime-wind': 1})
+# a slime launcher (12-08, the same player: "standing next to the slime and pressing the button, it should launch me but
+# it lags me back and flags"): a piston pushes a slime block into a player standing next to it, or up under a player
+# standing on it. A redstone block next to the piston is the button, put there 30 ticks in and taken away at 60
+FLIGHTS['launch-side'] = still([(30, 'rcon', 'setblock @PWR minecraft:redstone_block'), (60, 'rcon', 'setblock @PWR minecraft:air')], 150)
+FLIGHTS['launch-up'] = still([(30, 'rcon', 'setblock @PWR minecraft:redstone_block'), (60, 'rcon', 'setblock @PWR minecraft:air')], 170)
+ALTS.update({'launch-side': 0, 'launch-up': 2})
 # a wind charge into the body: an explosion's push, which the server sends with the explosion itself
 FLIGHTS['web-wind'] = still([(30, 'rcon', '@WEBWIND')], 110)
 ALTS.update({'web-wind': 2.6})
@@ -288,6 +294,11 @@ def webshot(client, y):
     ox, oz = fuzz.origin(client)
     return (f'summon minecraft:arrow {ox + 0.5} {y + 1.2} {oz + 4.0} {{Motion:[0.0d,0.0d,-3.0d],pickup:0b,Tags:["rk"],'
             f'weapon:{{id:"minecraft:bow",count:1,components:{{"minecraft:enchantments":{{"minecraft:punch":2}}}}}}}}')
+
+
+def power_pos(client, name):
+    ox, oz = fuzz.origin(client)
+    return f'{ox} {fuzz.FLOOR_Y + 1} {oz + 3}' if name == 'launch-side' else f'{ox + 1} {fuzz.FLOOR_Y + 1} {oz}'
 
 
 def webwind(client, y):
@@ -327,7 +338,7 @@ def schedule(client, name, marker, y, mid):
     if name.startswith('lim-'):
         events = [(t, action, arg.replace('@A', lim_blocks(client)['A']).replace('@B', lim_blocks(client)['B'])
                    .replace('@C', lim_blocks(client)['C']).replace('@D', lim_blocks(client)['D'])) for t, action, arg in events]
-    lines += [(t, f'{t} {action} {arg.replace("@POOL", pool(client) if name.startswith("rip-") else "").replace("@P", p).replace("@SLAB", f"{ox + 0.5} {y} {oz + 3.695}").replace("@WEBSHOT", webshot(client, y)).replace("@WEBHIT", webhit(client, y)).replace("@WEBWIND", webwind(client, y))}') for t, action, arg in events]
+    lines += [(t, f'{t} {action} {arg.replace("@POOL", pool(client) if name.startswith("rip-") else "").replace("@P", p).replace("@SLAB", f"{ox + 0.5} {y} {oz + 3.695}").replace("@WEBSHOT", webshot(client, y)).replace("@WEBHIT", webhit(client, y)).replace("@WEBWIND", webwind(client, y)).replace("@PWR", power_pos(client, name) if name.startswith("launch-") else "")}') for t, action, arg in events]
     # 12 more entities in view while a rocket is burning (the fifth rocket fires at 118)
     lines += [(120, f'120 rcon execute at {p} run summon minecraft:armor_stand ~ ~-6 ~ {STAND}')] * (12 if mid else 0)
     end = ticks + 10
@@ -379,7 +390,7 @@ def fly(rc, tail, client, version, name, rep):
             before += [f'item replace entity {p} hotbar.0 with minecraft:bow', f'item replace entity {p} inventory.0 with minecraft:arrow 64']
         else:
             before += [f'item replace entity {p} hotbar.0 with minecraft:golden_apple 64', f'item replace entity {p} hotbar.1 with minecraft:stick']
-    if name.startswith(('slime-', 'web-', 'floor-')):
+    if name.startswith(('slime-', 'web-', 'floor-', 'launch-')):
         before += [f'item replace entity {p} armor.chest with minecraft:air', f'item replace entity {p} weapon.mainhand with minecraft:air',
                    f'attribute {p} minecraft:knockback_resistance base set 0']
     if name.startswith('slime-'):
@@ -389,6 +400,16 @@ def fly(rc, tail, client, version, name, rep):
         if name in SLIME_KB:
             before += [f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 12} {ox + 2} {fuzz.FLOOR_Y + 13} {oz + 3} minecraft:air',
                        f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 12} {ox + 2} {fuzz.FLOOR_Y + 1} {oz + 3} minecraft:slime_block']
+    if name.startswith('launch-'):
+        # a stone floor with room to be thrown along it and above it, then the piston and the slime block
+        before += [f'fill {ox - 1} {fuzz.FLOOR_Y} {oz - 16} {ox + 1} {fuzz.FLOOR_Y} {oz + 4} minecraft:stone',
+                   f'fill {ox - 1} {fuzz.FLOOR_Y + 1} {oz - 16} {ox + 1} {fuzz.FLOOR_Y + 14} {oz + 4} minecraft:air']
+        if name == 'launch-side':
+            before += [f'setblock {ox} {fuzz.FLOOR_Y + 1} {oz + 2} minecraft:piston[facing=north]',
+                       f'setblock {ox} {fuzz.FLOOR_Y + 1} {oz + 1} minecraft:slime_block']
+        else:
+            before += [f'setblock {ox} {fuzz.FLOOR_Y + 1} {oz} minecraft:piston[facing=up]',
+                       f'setblock {ox} {fuzz.FLOOR_Y + 2} {oz} minecraft:slime_block']
     if name.startswith('floor-'):
         before.append(f'fill {ox - 2} {fuzz.FLOOR_Y} {oz - 4} {ox + 2} {fuzz.FLOOR_Y} {oz + 2} minecraft:stone')
     if name.startswith('web-'):
@@ -498,6 +519,8 @@ def fly(rc, tail, client, version, name, rep):
             rc(f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 2} {ox + 2} {fuzz.FLOOR_Y + 7} {oz + 2} minecraft:air')
         if name in SLIME_KB:
             rc(f'fill {ox - 2} {fuzz.FLOOR_Y + 1} {oz - 12} {ox + 2} {fuzz.FLOOR_Y + 7} {oz + 3} minecraft:air')
+        if name.startswith('launch-'):
+            rc(f'fill {ox - 1} {fuzz.FLOOR_Y + 1} {oz - 16} {ox + 1} {fuzz.FLOOR_Y + 14} {oz + 4} minecraft:air')
         rc('kill @e[type=minecraft:arrow]')
         rc('kill @e[tag=rk]')
         rc(f'clear {p}')
