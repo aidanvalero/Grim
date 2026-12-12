@@ -201,6 +201,29 @@ def pos_log(p, ticks):
 POS_BEFORE = ['scoreboard objectives add px dummy', 'scoreboard objectives add py dummy', 'scoreboard objectives add pz dummy']
 
 
+def piston_pull_lily(client, pull=True):
+    # 12-11, Wesley1808's issue 3085: a lily pad on a water source and a sticky piston two blocks from it, so the piston
+    # can only pull it. A piston never pulls a block that breaks when pushed, so the pad stays (the server says so in the
+    # log), but 2.0 reads no reaction for lily_pad (it starts a line of the DESTROY list, and that list's split glues it
+    # onto lily_of_the_valley) and pulls it in its own copy of the world. Then the client walks south over the pad.
+    # pull=False is the same walk with the piston never powered
+    ox, oz = fuzz.origin(client)
+    p = f'AidanFuzz{client}'
+    y = fuzz.FLOOR_Y + 1
+    yaw = 0.0                                   # south along x = 3.5, over the pad at (3, 1, 3)
+    ev = [(3, 'rcon', f'tp {p} {ox + 3.5} {y} {oz + 0.5} {yaw} 0'), (6, 'flick', f'{yaw} 0')]
+    if pull:                                    # a redstone block behind the base extends it, taking it away retracts it
+        ev += [(8, 'rcon', f'setblock {ox} {y} {oz + 3} minecraft:redstone_block'),
+               (14, 'rcon', f'setblock {ox} {y} {oz + 3} minecraft:air')]
+    ev += [(18, 'rcon', f'execute if block {ox + 3} {y} {oz + 3} minecraft:lily_pad run say LILY c{client} stayed ok'),
+           (20, 'down', 'forward'), (46, 'up', 'forward')]
+    ev += pos_log(p, (19, 32, 45))
+    sc = {'build': [('set', (3, 0, 3), 'water'), ('set', (3, 1, 3), 'lily_pad'),
+                    ('set', (1, 1, 3), 'sticky_piston[facing=east]')],
+          'effects': [], 'yaw': yaw, 'ticks': 56, 'events': ev}
+    return sc, POS_BEFORE, []
+
+
 def fluid_walk_in(client):
     # 12-04: 26.4 drops the fluid update LivingEntity.checkFallDamage runs during movement (26.3: `if (!isInWater())
     # updateFluidInteraction()`, gone in 26.4-rc-1), and packetevents reports a protocol past 26.3 as 26.3, so on a via
@@ -438,6 +461,10 @@ BY_NAME.update({
                                'expect': 'Simulation on 2.0 until the piston arm fix, 0 after'},
     'piston-east-arm-1.8.9': {'make': lambda c: piston_arm(c, 'east'), 'version': '1.8.9',
                               'expect': '0 on every build, the 1.8.9 control'},
+    'piston-pull-lily': {'make': piston_pull_lily,
+                         'expect': 'Simulation and GroundSpoof on 2.0 until the piston list fix, 0 after (issue 3085)'},
+    'piston-pull-lily-control': {'make': lambda c: piston_pull_lily(c, False),
+                                 'expect': '0 on every build: the same walk, the piston never powered'},
     'fluid-water-walk-in': {'make': fluid_walk_in,
                             'expect': '0 on 2.0, Simulation on test/fluid-update-mirror if one fluid update is over the threshold'},
     'fluid-lava-stand': {'make': fluid_lava_stand,
