@@ -2,8 +2,8 @@
 # rig-join (12-12): one Paper server ($PAPER, default 1.21.11) with ViaVersion ($VIA) and one Grim jar, then each client in
 # $CLIENTS joins once, in order, under Xvfb + Mesa. A client passes when the server logs "<name> joined the game" and no
 # packetevents error shows up while it logs in or in the 10 seconds after. Offline mode has no skin on the profile, so
-# Login Success is ~30 bytes: under the default threshold of 256 it is never compressed. THRESHOLD=16 compresses it the way
-# an online-mode profile (~1,350 bytes) is at 256
+# Login Success is ~43 bytes and under the default threshold of 256 Via frames it uncompressed (a 0 length in front);
+# that already trips stock Grim. THRESHOLD=16 gets it compressed, the way a skin (~1,350 bytes) gets it at 256
 #   join.sh <grim jar> <label>
 set -u
 JAR=$1; LABEL=$2

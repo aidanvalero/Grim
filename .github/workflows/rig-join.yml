@@ -2,7 +2,7 @@ name: rig-join
 # 12-12: does a client get in? Paper (1.21.11 by default) + ViaVersion + Grim, built on its pinned packetevents and on a
 # packetevents branch (rig/build_pe_grim.sh), each client joins once (rig/join.sh). Made for GrimAnticheat/Grim #3087:
 # 26.4 clients dropped at login on servers older than 26.3 with Via 5.13.0 and compression on.
-# Threshold 16 makes offline mode's ~30 byte Login Success compressed, like an online-mode profile at 256
+# Stock fails at 256 too (12-12 run 49020683537); 16 gets offline mode's 43 byte Login Success compressed, like a skin at 256
 on:
   push:
     branches: [rig]
