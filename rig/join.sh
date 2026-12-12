@@ -33,7 +33,7 @@ if [ -n "$VIA_BACKWARDS" ]; then
 fi
 cp "$JAR" plugins/grim.jar
 echo eula=true > eula.txt
-printf 'online-mode=false\nserver-port=25600\nnetwork-compression-threshold=%s\nlevel-type=minecraft\\:flat\nspawn-protection=0\nview-distance=4\nsimulation-distance=4\nuse-native-transport=false\n' \
+printf 'online-mode=false\nwhite-list=false\nenforce-whitelist=false\nserver-port=25600\nnetwork-compression-threshold=%s\nlevel-type=minecraft\\:flat\nspawn-protection=0\nview-distance=4\nsimulation-distance=4\nuse-native-transport=false\n' \
   "$THRESHOLD" > server.properties
 SJAVA=/opt/jdk21/bin/java; [[ $PAPER == 26.* ]] && SJAVA=/opt/jdk/bin/java
 $SJAVA -Xms1G -Xmx2G -jar paper.jar --nogui > console.log 2>&1 &
@@ -54,7 +54,7 @@ for v in "${CLIENTS[@]}"; do
   while [ $(( $(date +%s) - START )) -lt 300 ]; do
     if grep -q "$NAME joined the game" console.log; then RESULT=joined; break; fi
     if [ "$(grep -c -E "$ERR" console.log)" -gt "$E0" ]; then RESULT=error; break; fi
-    if grep -q -E "$NAME (lost connection|was kicked)" console.log; then RESULT=dropped; break; fi
+    if grep -q -E "$NAME (lost connection|was kicked)|Disconnecting $NAME " console.log; then RESULT=dropped; break; fi
     kill -0 $CPID 2>/dev/null || { RESULT=client-exited; break; }
     sleep 1
   done
