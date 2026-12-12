@@ -13,7 +13,8 @@ on:
       grim: {description: 'Grim commit or branch, both builds', default: '2.0'}
       paper: {description: 'server version', default: '1.21.11'}
       via: {description: 'ViaVersion version on Modrinth', default: '5.13.0'}
-      clients: {description: 'clients that join, in order', default: '26.4 26.3 1.21.11'}
+      clients: {description: 'clients that join, in order', default: '26.4 26.3 1.21.11 1.21.1'}
+      viabackwards: {description: 'ViaBackwards version on Modrinth for older clients, blank = none', default: '5.13.0'}
 permissions:
   contents: read
 env:
@@ -21,7 +22,8 @@ env:
   GRIM_REF: ${{ inputs.grim || '2.0' }}
   PAPER: ${{ inputs.paper || '1.21.11' }}
   VIA: ${{ inputs.via || '5.13.0' }}
-  CLIENTS: ${{ inputs.clients || '26.4 26.3 1.21.11' }}
+  CLIENTS: ${{ inputs.clients || '26.4 26.3 1.21.11 1.21.1' }}
+  VIA_BACKWARDS: ${{ github.event_name == 'push' && '5.13.0' || inputs.viabackwards }}
 jobs:
   jars:
     runs-on: ubuntu-latest
@@ -69,12 +71,12 @@ jobs:
         env: {THRESHOLD: '${{ matrix.threshold }}'}
         run: |
           mkdir -p out mc-cache
-          docker run --rm -e PAPER -e VIA -e CLIENTS -e THRESHOLD -v "$PWD/jars:/jars:ro" -v "$PWD/rig:/rigsrc:ro" \
+          docker run --rm -e PAPER -e VIA -e VIA_BACKWARDS -e CLIENTS -e THRESHOLD -v "$PWD/jars:/jars:ro" -v "$PWD/rig:/rigsrc:ro" \
             -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /rigsrc/join.sh "/jars/${{ matrix.build }}.jar" "${{ matrix.build }}"
           {
-            echo "| build | threshold | client | result | packetevents errors | time | left |"
-            echo "|---|---|---|---|---|---|---|"
+            echo "| build | threshold | client | result | packetevents errors | grim alerts | time | left |"
+            echo "|---|---|---|---|---|---|---|---|"
             cat out/result.md
             echo; echo '```'; cat out/timing.txt; cat out/errors.txt; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

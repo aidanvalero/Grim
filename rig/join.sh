@@ -8,7 +8,10 @@
 set -u
 JAR=$1; LABEL=$2
 PAPER=${PAPER:-1.21.11}; VIA=${VIA:-5.13.0}; CLIENTS=(${CLIENTS:-26.4 26.3 1.21.11}); THRESHOLD=${THRESHOLD:-256}
-declare -A JVM=([1.21.11]=/opt/jdk21/bin/java [26.1.2]=/opt/jdk/bin/java [26.2]=/opt/jdk/bin/java [26.3]=/opt/jdk/bin/java [26.4]=/opt/jdk/bin/java)
+# VIA_BACKWARDS (a Modrinth version, blank = none) lets clients older than the server in, e.g. 1.21.1 for the pre 1.21.2 flying packet
+VIA_BACKWARDS=${VIA_BACKWARDS:-}
+declare -A JVM=([1.20.4]=/opt/jdk21/bin/java [1.21.1]=/opt/jdk21/bin/java [1.21.11]=/opt/jdk21/bin/java
+                [26.1.2]=/opt/jdk/bin/java [26.2]=/opt/jdk/bin/java [26.3]=/opt/jdk/bin/java [26.4]=/opt/jdk/bin/java)
 ERR='PacketProcessException|Failed to map the Packet ID|An error occurred while processing a packet'
 T0=$(date +%s)
 stamp() { echo "$(( $(date +%s) - T0 ))s $*" | tee -a /out/timing.txt; }
@@ -23,6 +26,11 @@ curl -fsSL -o paper.jar "$URL"
 VURL=$(curl -fsSL -G "https://api.modrinth.com/v2/project/viaversion/version" --data-urlencode 'loaders=["paper"]' \
   | python3 -c 'import json, sys; print(next(v for v in json.load(sys.stdin) if v["version_number"] == sys.argv[1])["files"][0]["url"])' "$VIA")
 curl -fsSL -o plugins/ViaVersion.jar "$VURL"
+if [ -n "$VIA_BACKWARDS" ]; then
+  BURL=$(curl -fsSL -G "https://api.modrinth.com/v2/project/viabackwards/version" --data-urlencode 'loaders=["paper"]' \
+    | python3 -c 'import json, sys; print(next(v for v in json.load(sys.stdin) if v["version_number"] == sys.argv[1])["files"][0]["url"])' "$VIA_BACKWARDS")
+  curl -fsSL -o plugins/ViaBackwards.jar "$BURL"
+fi
 cp "$JAR" plugins/grim.jar
 echo eula=true > eula.txt
 printf 'online-mode=false\nserver-port=25600\nnetwork-compression-threshold=%s\nlevel-type=minecraft\\:flat\nspawn-protection=0\nview-distance=4\nsimulation-distance=4\nuse-native-transport=false\n' \
@@ -53,9 +61,11 @@ for v in "${CLIENTS[@]}"; do
   T=$(( $(date +%s) - START ))
   sleep 10   # an error right after joining still counts, and a dropped login gets its reason logged
   E=$(( $(grep -c -E "$ERR" console.log) - E0 ))
+  # Grim's alerts on this player (alerts.print-to-console is on by default), standing still after the join
+  FL=$(grep -c "$NAME failed" console.log)
   WHY=$(grep -E "$NAME (lost connection|was kicked)|Disconnecting $NAME" console.log | head -1 | sed 's/^.*INFO\]: //' | cut -c1-120)
-  echo "| $LABEL | $THRESHOLD | $v | $RESULT | $E | ${T}s | ${WHY:--} |" >> /out/result.md
-  stamp "$v: $RESULT after ${T}s, packetevents errors $E${WHY:+, $WHY}"
+  echo "| $LABEL | $THRESHOLD | $v | $RESULT | $E | $FL | ${T}s | ${WHY:--} |" >> /out/result.md
+  stamp "$v: $RESULT after ${T}s, packetevents errors $E, grim alerts $FL${WHY:+, $WHY}"
   pkill -f 'net.minecraft.client.main.Main'; pkill -f portablemc; sleep 5
 done
 grep -n -E -A3 "$ERR" console.log | head -12 > /out/errors.txt
