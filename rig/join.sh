@@ -12,7 +12,8 @@ declare -A JVM=([1.21.11]=/opt/jdk21/bin/java [26.1.2]=/opt/jdk/bin/java [26.2]=
 ERR='PacketProcessException|Failed to map the Packet ID|An error occurred while processing a packet'
 T0=$(date +%s)
 stamp() { echo "$(( $(date +%s) - T0 ))s $*" | tee -a /out/timing.txt; }
-export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null
+# 26.x asks SDL for an sRGB GL framebuffer that Xvfb's GLX doesn't have; through EGL it comes up on llvmpipe (run.sh)
+export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null SDL_VIDEO_FORCE_EGL=1
 Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 &
 
 mkdir -p /srv/plugins && cd /srv
