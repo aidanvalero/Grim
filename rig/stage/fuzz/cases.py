@@ -835,6 +835,35 @@ for _v in ('1.14.4', '1.21.8', '26.3'):
         if _v != '1.21.8': BY_NAME[f'window-{_n}-{_v}'] = {'make': _window(_n, _s), 'version': _v, 'expect': '0 on every build: an honest player clicking in a window'}
 
 
+# 12-15, ManInMyVan's camera change (3032): nothing in the suite looks through another entity. Two cows in the plot to
+# spectate. After it the player is back in survival and digs, so the checks that wait for the own camera run again
+def spectate(client, how):
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+    cow = lambda i: f'@e[type=minecraft:cow,tag=cam{client}x{i},limit=1]'
+    before = [f'kill @e[type=minecraft:cow,tag=cam{client}]'] + [
+        f'summon minecraft:cow {ox + dx}.5 {y} {oz + 6}.5 {{NoAI:1b,Silent:1b,Tags:["cam{client}","cam{client}x{i}"]}}' for i, dx in ((1, -3), (2, 3))]
+    look, stop = (lambda i: f'spectate {cow(i)} {p}'), f'execute as {p} run spectate'
+    ev = [(5, 'rcon', f'gamemode spectator {p}')]
+    if how == 'plain': ev += [(15, 'rcon', look(1)), (35, 'rcon', stop), (50, 'rcon', look(2)), (70, 'rcon', stop)]
+    elif how == 'switch': ev += [(15, 'rcon', look(1)), (25, 'rcon', look(2)), (26, 'rcon', look(1)), (27, 'rcon', look(2)), (40, 'rcon', stop), (41, 'rcon', look(1)), (42, 'rcon', stop), (43, 'rcon', stop)]
+    elif how == 'gone': ev += [(15, 'rcon', look(1)), (35, 'rcon', f'kill {cow(1)}'), (50, 'rcon', look(2)), (65, 'rcon', f'tp {cow(2)} ~ ~40 ~')]
+    elif how == 'survival': ev += [(15, 'rcon', look(1)), (35, 'rcon', f'gamemode survival {p}')]
+    elif how == 'death': ev += [(15, 'rcon', look(1)), (35, 'rcon', f'gamemode survival {p}'), (36, 'rcon', f'kill {p}')]
+    ev += [(90, 'rcon', stop), (92, 'rcon', f'gamemode survival {p}'), (94, 'rcon', f'tp {p} {ox}.5 {y} {oz}.5 0 0'), (110, 'grab', 'on'),
+           (112, 'flick', '0.0 40.0'), (120, 'down', 'attack'), (150, 'up', 'attack'), (155, 'down', 'forward'), (175, 'up', 'forward'), (180, 'grab', 'off')]
+    after = [f'gamemode survival {p}', f'kill @e[type=minecraft:cow,tag=cam{client}]']
+    return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 190, 'events': ev}, before, after
+
+
+def _spectate(how):
+    return lambda c: spectate(c, how)
+
+
+for _h in ('plain', 'switch', 'gone', 'survival', 'death'):
+    BY_NAME[f'spectate-{_h}'] = {'make': _spectate(_h), 'expect': '0 on every build: look through a cow, then play on'}
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
