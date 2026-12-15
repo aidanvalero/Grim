@@ -165,6 +165,9 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)) {
                 player.compensatedEntities.hasSprintingAttributeEnabled = false;
                 player.sprintBonusAmbiguous = false; // set outright, so no doubt from before carries on
+                // The client stops sprinting here and sends nothing, so if it starts again by itself once it's off, the sync
+                // in MovementCheckRunner turns the speed back on
+                player.lastSprinting = false;
             }
         }
 
