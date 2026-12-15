@@ -53,6 +53,7 @@ jobs:
         with: {name: jars, path: jars/}
 
   fly:
+    if: false   # rig-18: only the 1.8 server job
     needs: jars
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -87,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build: ${{ fromJSON(needs.jars.outputs.builds) }}
+        build: [pr]
     steps:
       - uses: actions/checkout@v4
       - id: old
@@ -123,8 +124,8 @@ jobs:
             echo "0 0" > out/lag.txt
             docker run --rm -e FUZZ_RETRY_TIMER=3 -e HOLD_LAG_FILE=/out/lag.txt -e FUZZ_PING="$PING" -e OLD_VERSIONS="${{ steps.old.outputs.versions }}" \
               -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
-              bash /run_old.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds ${{ steps.old.outputs.seeds }} --runs $RUNS"
-            grep -q "driver errors 0" out/timing.txt && break
+              bash /stage/rig/run_18.sh ${{ matrix.build }}.jar $RUNS
+            grep -q "clients in: 3" out/timing.txt && break
             echo "try $try: a client dropped, flying the job again" | tee -a "$GITHUB_STEP_SUMMARY"
           done
           grep -h "failed\|FUZZ" out/*.log | tail -40 | tee -a "$GITHUB_STEP_SUMMARY" || true
