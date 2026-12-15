@@ -704,7 +704,17 @@ def tick_rate(client, rate, freezes=0):
     return sc, normal, normal
 
 
+def tick_rate_walk(client, rate):
+    # forward held the whole way round a square, so nothing stands still long enough to reset NegativeTimer
+    ev = [(1, 'grab', 'on'), (10, 'down', 'forward'), (30, 'rcon', f'tick rate {rate}')]
+    ev += [(20 + 14 * i, 'look', str(90.0 * ((i + 1) % 4))) for i in range(9)]
+    ev += [(150, 'up', 'forward'), (152, 'rcon', 'tick rate 20')]
+    normal = ['tick unfreeze', 'tick rate 20']
+    return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 180, 'events': ev}, normal, normal
+
+
 BY_NAME.update({
+    'tickrate-5-walk': {'make': lambda c: tick_rate_walk(c, 5), 'expect': '2.0 flags NegativeTimer (#2609): walk on at 5 ticks a second'},
     'tickrate-10': {'make': lambda c: tick_rate(c, 10), 'expect': '2.0 flags NegativeTimer (#2609): walk at 10 ticks a second'},
     'tickrate-10-freeze': {'make': lambda c: tick_rate(c, 10, 6), 'expect': '2.0 flags (#2609): the same, frozen and unfrozen six times'},
     'tickrate-5-freeze': {'make': lambda c: tick_rate(c, 5, 6), 'expect': '2.0 flags (#2609): at 5 ticks a second, frozen and unfrozen six times'},
