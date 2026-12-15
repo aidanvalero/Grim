@@ -687,7 +687,16 @@ BY_NAME.update({
 
 # 12-14, /tick rate and /tick freeze (#2609). A 1.20.3+ client ticks at the server's rate when that is below 20, and at
 # 20 again while frozen (Minecraft#getTickTargetMillis only takes the rate if the game runs normally). The rate is the
-# whole server's, so both clients get each other's changes too
+# whole server's, so only client 1 sends the commands and client 2 walks along under whatever the rate is. With both
+# sending them, one's cleanup put the rate back to 20 in the middle of the other's flight
+def _rate_by_client_1(client, sc):
+    if client != 1:
+        sc['events'] = [e for e in sc['events'] if not (e[1] == 'rcon' and e[2].startswith('tick '))]
+        return sc, [], []
+    normal = ['tick unfreeze', 'tick rate 20']
+    return sc, normal, normal
+
+
 def tick_rate(client, rate, freezes=0):
     # walk back and forth, the rate drops at tick 30, then freeze and unfreeze every 15 ticks
     p = f'AidanFuzz{client}'
@@ -699,9 +708,7 @@ def tick_rate(client, rate, freezes=0):
         key = 'back' if i % 2 else 'forward'
         ev += [(t, 'down', key), (t + 18, 'up', key)]
     ev.append((end, 'rcon', 'tick rate 20'))
-    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': end + 30, 'events': ev}
-    normal = ['tick unfreeze', 'tick rate 20']
-    return sc, normal, normal
+    return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': end + 30, 'events': ev})
 
 
 def tick_rate_walk(client, rate):
@@ -709,8 +716,7 @@ def tick_rate_walk(client, rate):
     ev = [(1, 'grab', 'on'), (10, 'down', 'forward'), (30, 'rcon', f'tick rate {rate}')]
     ev += [(20 + 14 * i, 'look', str(90.0 * ((i + 1) % 4))) for i in range(9)]
     ev += [(150, 'up', 'forward'), (152, 'rcon', 'tick rate 20')]
-    normal = ['tick unfreeze', 'tick rate 20']
-    return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 180, 'events': ev}, normal, normal
+    return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 180, 'events': ev})
 
 
 BY_NAME.update({
