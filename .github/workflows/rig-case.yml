@@ -73,7 +73,7 @@ jobs:
           # 12-04: a case's third party plugin (GSit for gsit-crawl), pinned by sha256 and only when a named case asks for it
           python3 rig/stage/fuzz/plugins.py "$CASES" rig/stage/repro263/plugins >> "$GITHUB_STEP_SUMMARY"
           docker run --rm -e FUZZ_RETRY_TIMER=3 -e JCMD_PROBE=1 -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
-            bash /run.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds $SEEDS --runs $RUNS --clients 1,2"
+            bash /run.sh ${{ matrix.build }}.jar ${{ matrix.build }} - "" "python3 -I fuzz/stall.py ${{ matrix.build }} 2 $RUNS"
           grep -h "failed\|FUZZ" out/console.log | tail -40 | tee -a "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
@@ -123,7 +123,7 @@ jobs:
             echo "0 0" > out/lag.txt
             docker run --rm -e FUZZ_RETRY_TIMER=3 -e HOLD_LAG_FILE=/out/lag.txt -e FUZZ_PING="$PING" -e OLD_VERSIONS="${{ steps.old.outputs.versions }}" \
               -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
-              bash /run_old.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds ${{ steps.old.outputs.seeds }} --runs $RUNS"
+              bash /run_old.sh ${{ matrix.build }}.jar ${{ matrix.build }} - "python3 -I fuzz/stall.py ${{ matrix.build }} 3 $RUNS"
             grep -q "driver errors 0" out/timing.txt && break
             echo "try $try: a client dropped, flying the job again" | tee -a "$GITHUB_STEP_SUMMARY"
           done
