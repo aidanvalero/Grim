@@ -685,6 +685,33 @@ BY_NAME.update({
 })
 
 
+# 12-14, /tick rate and /tick freeze (#2609). A 1.20.3+ client ticks at the server's rate when that is below 20, and at
+# 20 again while frozen (Minecraft#getTickTargetMillis only takes the rate if the game runs normally). The rate is the
+# whole server's, so both clients get each other's changes too
+def tick_rate(client, rate, freezes=0):
+    # walk back and forth, the rate drops at tick 30, then freeze and unfreeze every 15 ticks
+    p = f'AidanFuzz{client}'
+    ev = [(1, 'grab', 'on'), (30, 'rcon', f'tick rate {rate}')]
+    end = 60 + 30 * max(freezes, 4)
+    for i in range(freezes):
+        ev += [(60 + 30 * i, 'rcon', 'tick freeze'), (75 + 30 * i, 'rcon', 'tick unfreeze')]
+    for i, t in enumerate(range(10, end, 20)):
+        key = 'back' if i % 2 else 'forward'
+        ev += [(t, 'down', key), (t + 18, 'up', key)]
+    ev.append((end, 'rcon', 'tick rate 20'))
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': end + 30, 'events': ev}
+    normal = ['tick unfreeze', 'tick rate 20']
+    return sc, normal, normal
+
+
+BY_NAME.update({
+    'tickrate-10': {'make': lambda c: tick_rate(c, 10), 'expect': '2.0 flags NegativeTimer (#2609): walk at 10 ticks a second'},
+    'tickrate-10-freeze': {'make': lambda c: tick_rate(c, 10, 6), 'expect': '2.0 flags (#2609): the same, frozen and unfrozen six times'},
+    'tickrate-5-freeze': {'make': lambda c: tick_rate(c, 5, 6), 'expect': '2.0 flags (#2609): at 5 ticks a second, frozen and unfrozen six times'},
+    'tickrate-20-freeze': {'make': lambda c: tick_rate(c, 20, 6), 'expect': '0 on every build: freezes at the normal rate'},
+})
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
