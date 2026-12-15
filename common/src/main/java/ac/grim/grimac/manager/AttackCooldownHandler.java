@@ -80,7 +80,7 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
             if (stackChanged && slotChanged && player.supportsEndTickPreVia()) {
                 // A movement packet gets here ahead of its tick end, which still adds 1
                 boolean beforeTickEnd = player.supportsEndTick() && event.getPacketType() != PacketType.Play.Client.CLIENT_TICK_END;
-                maxTicksSinceLastSwing = Math.min(maxTicksSinceLastSwing, beforeTickEnd ? 0 : 1);
+                maxTicksSinceLastSwing = Math.min(maxTicksSinceLastSwing, 0);   // TEST ONLY: what one tighter standing would do
             }
             stackChanged = false;
             slotChanged = false;
