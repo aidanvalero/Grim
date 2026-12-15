@@ -264,8 +264,8 @@ public class MovementTicker {
 
         player.resetStuckSpeedMultiplier();
 
-        // 1.15 and older clients use the handleInsideBlocks method for lava
-        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_16))
+        // 1.14 and 1.15 clients use the handleInsideBlocks method for lava
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_16) && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14))
             player.wasTouchingLava = false;
 
         Collisions.handleInsideBlocks(player);
