@@ -36,7 +36,11 @@ def one(rc, c, fluid, dig, walk, mark):
 
 
 def client(c):
-    rc = fuzz.Rcon(); ox, oz = fuzz.origin(c); p = f'AidanFuzz{c}'
+    time.sleep(2 * c)
+    for _try in range(20):
+        try: rc = fuzz.Rcon(); rc(f'minecraft:testfor AidanFuzz{c}'); break
+        except Exception as e: print(c, 'rcon not ready', type(e).__name__, e, flush=True); time.sleep(3)
+    ox, oz = fuzz.origin(c); p = f'AidanFuzz{c}'
     rc(f'minecraft:effect {p} minecraft:resistance 600 9 true'); print(c, rc(f'minecraft:tp {p} {ox + 0.5} 120 {oz + 0.5} 0 0').strip(), flush=True); time.sleep(6)
     for r in range(RUNS):
         for i, (f, d, w) in enumerate(CASES):
@@ -47,5 +51,8 @@ def client(c):
 
 
 os.makedirs(fuzz.OUT, exist_ok=True)
-boot = fuzz.Rcon(); boot('minecraft:setworldspawn 1048 100 1000'); boot('minecraft:gamerule doDaylightCycle false')
+for _try in range(20):      # 12-15: a fresh 1.8 server refused or dropped the first rcon connection once and the run ended empty
+    try: boot = fuzz.Rcon(); boot('minecraft:testfor AidanFuzz1'); break
+    except Exception as e: print('rcon not ready', type(e).__name__, e, flush=True); time.sleep(3)
+boot('minecraft:setworldspawn 1048 100 1000'); boot('minecraft:gamerule doDaylightCycle false')
 T = [threading.Thread(target=client, args=(c,)) for c in V]; [t.start() for t in T]; [t.join() for t in T]
