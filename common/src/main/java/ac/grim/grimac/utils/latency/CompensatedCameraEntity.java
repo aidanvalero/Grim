@@ -19,6 +19,18 @@ public class CompensatedCameraEntity extends GrimProcessor implements PreViaPack
     @Getter
     private boolean isSelf;
 
+    // TEST ONLY: 2.0's version next to this one, every change logged with both answers
+    private java.util.ArrayDeque<PacketEntity> old;
+
+    private void both(String when) {
+        PacketEntity self = player.compensatedEntities.self;
+        boolean oldSelf = true;
+        for (PacketEntity e : old) if (e != self) oldSelf = false;
+        java.util.Set<PacketEntity> a = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()), b = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        a.addAll(old); b.addAll(java.util.Arrays.asList(getPossibilities()));
+        ac.grim.grimac.utils.anticheat.LogUtil.info("CAMERA " + when + " old=" + oldSelf + " new=" + isSelf + " oldN=" + a.size() + " newN=" + b.size() + (oldSelf == isSelf && a.equals(b) ? " same" : " DIFFERENT"));
+    }
+
     public CompensatedCameraEntity(@NotNull GrimPlayer player) {
         super(player);
         reset();
@@ -32,16 +44,21 @@ public class CompensatedCameraEntity extends GrimProcessor implements PreViaPack
 
         player.addRealTimeTaskNow(() -> {
             PacketEntity entity = player.compensatedEntities.getEntity(camera);
-            if (entity == null || entity == this.camera) return;
+            if (entity != null) old.add(entity);
+            if (entity == null || entity == this.camera) { both("now-nochange"); return; }
             this.splitCamera = this.camera;
             this.camera = entity;
             update();
+            both("now");
         });
 
         player.addRealTimeTaskNext(() -> {
-            if (this.splitCamera == null) return;
+            while (old.size() > 1) old.poll();
+            if (old.isEmpty()) old.add(player.compensatedEntities.self);
+            if (this.splitCamera == null) { both("next-nochange"); return; }
             this.splitCamera = null;
             update();
+            both("next");
         });
     }
 
@@ -50,6 +67,10 @@ public class CompensatedCameraEntity extends GrimProcessor implements PreViaPack
         this.camera = player.compensatedEntities.self;
         this.splitCamera = null;
         update();
+        boolean first = old == null;
+        if (first) old = new java.util.ArrayDeque<>();
+        old.clear(); old.add(player.compensatedEntities.self);
+        if (!first) both("reset");
     }
 
     public @Nullable PacketEntity getSinglePossibilityOrNull() {
