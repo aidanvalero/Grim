@@ -775,6 +775,34 @@ for _v in ('1.12.2', '1.8.9'):
     })
 
 
+# 12-15, calcastor's water fix (3095): stand in water on a block and break it. The client sinks slower than it reports a
+# position for, so its first packet only says it left the ground, and 2.0 pulls it back for that. There is no flag, so this
+# needs a build that logs pull-backs (test/pullback-log-*): count the PULLBACK lines in console.log
+def sink(client, fluid, dig):
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+    build = [('fill', (-2, 1, -2, 2, 3, 2), 'glass'), ('fill', (-1, 1, -1, 1, 3, 1), fluid or 'air')]
+    ev = [(2, 'rcon', f'say SINK {fluid or "dry"} start'), (3, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:diamond_shovel'),
+          (10, 'grab', 'on'), (20, 'flick', '0.0 30.0'), (21, 'flick', '0.0 60.0'), (22, 'flick', '0.0 88.0')]
+    if dig:
+        ev += [(40, 'down', 'attack'), (75, 'up', 'attack')]
+    else:
+        ev += [(50, 'rcon', f'setblock {ox} {y} {oz} minecraft:{fluid or "air"}')]
+    ev += [(80, 'rcon', f'execute unless block {ox} {y} {oz} minecraft:grass_block run say SINK block gone'), (96, 'grab', 'off')] + pos_log(p, (35, 95))
+    clean = [f'clear {p}', f'kill @e[type=minecraft:item,x={ox - 12},y={y - 5},z={oz - 12},dx=24,dy=24,dz=24]']
+    effects = [('fire_resistance', 0)] if fluid == 'lava' else []
+    return {'build': build, 'effects': effects, 'yaw': 0.0, 'ticks': 100, 'events': ev}, POS_BEFORE + clean, clean
+
+
+def _sink(fluid, dig):
+    return lambda c: sink(c, fluid, dig)
+
+
+for _v in ('1.8.9', '1.12.2', '1.14.4', '26.3'):
+    for _n, _f, _d in (('water-dig', 'water', True), ('water-pop', 'water', False), ('lava-pop', 'lava', False), ('dry-dig', None, True)):
+        BY_NAME[f'sink-{_n}-{_v}'] = {'make': _sink(_f, _d), 'version': _v, 'expect': 'no flag on any build, count PULLBACK lines'}
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
