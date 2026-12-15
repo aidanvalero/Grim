@@ -642,6 +642,49 @@ BY_NAME.update({
 })
 
 
+# 12-14, the charge after a slot change (FastStab, the review's "set the ticks to 1"). The client zeroes its charge in
+# Player#tick once the main hand holds a different item, so the first stab after a swap is a full charge later
+COPPER_SPEAR = 'minecraft:copper_spear'
+
+
+def spear_swap_wait(client, base, spear, back, walk=False):
+    # hotbar 1 with no click, then a click every tick: the first stab goes out on the first tick the spear is charged
+    # after the swap. hotbar 0 comes `back` ticks after the swap. walk = the same while moving, where a movement packet
+    # closes the tick instead of the tick end
+    p = f'AidanFuzz{client}'
+    ev, t = _spear_hotbar(p, {0: base, 1: spear}), 40
+    while t < 360:
+        ev += [(t, 'press', 'hotbar 1')] + [(t + k, 'lclick', '') for k in range(1, back)] + [(t + back, 'press', 'hotbar 0')]
+        if walk:        # half the wait each way, so it stays on the plot
+            half = back // 2
+            ev += [(t, 'down', 'forward'), (t + half, 'up', 'forward'), (t + half, 'down', 'back'), (t + back, 'up', 'back')]
+        t += back + 6
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': t + 10, 'events': ev}
+    return sc, [f'clear {p}'], [f'clear {p}']
+
+
+def spear_swap_spam(client, items, gap):
+    # a click every tick while the slots go round every `gap` ticks, the swap and a click on the same tick. With the same
+    # item in both slots the client keeps its charge through the swaps, with two different spears it starts over
+    p = f'AidanFuzz{client}'
+    ev = _spear_hotbar(p, dict(enumerate(items))) + [(t, 'lclick', '') for t in range(30, 330)]
+    ev += [(t, 'press', f'hotbar {(i + 1) % len(items)}') for i, t in enumerate(range(40, 330, gap))]
+    sc = {'build': [], 'effects': list(SATURATION), 'yaw': 0.0, 'ticks': 340, 'events': ev}
+    return sc, [f'clear {p}'], [f'clear {p}']
+
+
+BY_NAME.update({
+    'spear-swap-wait': {'make': lambda c: spear_swap_wait(c, 'minecraft:netherite_sword', IRON_SPEAR, 30),
+                        'expect': '0 on every build: swap to the spear, then a click every tick until it is charged'},
+    'spear-swap-wait-walk': {'make': lambda c: spear_swap_wait(c, 'minecraft:netherite_sword', IRON_SPEAR, 30, walk=True),
+                             'expect': '0 on every build: the same while walking'},
+    'spear-swap-same': {'make': lambda c: spear_swap_spam(c, (IRON_SPEAR, LUNGE_SPEAR), 7),
+                        'expect': '0 on every build: two iron spears, the client keeps its charge through the swaps'},
+    'spear-swap-spears': {'make': lambda c: spear_swap_spam(c, (IRON_SPEAR, COPPER_SPEAR), 26),
+                          'expect': '0 on every build: iron and copper spear, each swap on the same tick as a click'},
+})
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
