@@ -363,11 +363,28 @@ public class KeyDriver {
                             gameMode.invokeMethod(th, handle, List.of(vm.mirrorOf(Integer.parseInt(c[0])), vm.mirrorOf(Integer.parseInt(c[1])),
                                     vm.mirrorOf(Integer.parseInt(c[2])), input.getValue(input.fieldByName(c[3])), player), ObjectReference.INVOKE_SINGLE_THREADED);
                         }
+                        // "clickopen <slot>": a left click on a slot of whatever window is open, nothing if none is. Any version
+                        // whose names file has the container names
+                        case "clickopen" -> {
+                            ThreadReference th = ((BreakpointEvent) e).thread();
+                            ObjectReference player = (ObjectReference) mc.getValue(mcClass.fieldByName(n.getProperty("player")));
+                            ObjectReference gameMode = (ObjectReference) mc.getValue(mcClass.fieldByName(n.getProperty("gameMode", "gameMode")));
+                            ObjectReference menu = (ObjectReference) player.getValue(player.referenceType().fieldByName(n.getProperty("containerMenu", "containerMenu")));
+                            Value id = menu.getValue(menu.referenceType().fieldByName(n.getProperty("containerId", "containerId")));
+                            System.out.println("window " + ((IntegerValue) id).value() + " " + menu.referenceType().name());
+                            if (((IntegerValue) id).value() == 0) break;
+                            ClassType input = (ClassType) vm.classesByName(n.getProperty("containerInput", "net.minecraft.world.inventory.ContainerInput")).get(0);
+                            Method handle = null;
+                            for (Method m : gameMode.referenceType().methodsByName(n.getProperty("handleContainerInput", "handleContainerInput")))
+                                if (m.argumentTypeNames().size() == 5 && m.argumentTypeNames().subList(0, 3).equals(List.of("int", "int", "int"))) handle = m;
+                            gameMode.invokeMethod(th, handle, List.of(id, vm.mirrorOf(Integer.parseInt(s.arg().trim())), vm.mirrorOf(0),
+                                    input.getValue(input.fieldByName(n.getProperty("inputPICKUP", "PICKUP"))), player), ObjectReference.INVOKE_SINGLE_THREADED);
+                        }
                         // What closing the inventory screen sends: LocalPlayer.closeContainer (26.x names)
                         case "close" -> {
                             ThreadReference th = ((BreakpointEvent) e).thread();
                             ObjectReference player = (ObjectReference) mc.getValue(mcClass.fieldByName(n.getProperty("player")));
-                            player.invokeMethod(th, player.referenceType().methodsByName("closeContainer", "()V").get(0), List.of(), ObjectReference.INVOKE_SINGLE_THREADED);
+                            player.invokeMethod(th, player.referenceType().methodsByName(n.getProperty("closeContainer", "closeContainer"), "()V").get(0), List.of(), ObjectReference.INVOKE_SINGLE_THREADED);
                         }
                         case "grab" -> {
                             grab = s.arg().equals("on");

@@ -813,6 +813,28 @@ for _v in ('1.8.9', '1.12.2', '1.14.4', '26.3'):
         BY_NAME[f'sink-{_n}-{_v}'] = {'make': _sink(_f, _d), 'version': _v, 'expect': 'no flag on any build, count PULLBACK lines'}
 
 
+# 12-15, ManInMyVan's pre-via change (3065): open a block's window and click around in it. Window numbers differ by version
+# (1.20.3 put the crafter in front of the rest), so a 1.14.4 client's loom has the number a 26.3 server has for a lectern
+def window_click(client, block, slots):
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+    pitch = math.degrees(math.atan2(1.62 - 0.5, 1.5))
+    ev = [(2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:dirt 5'), (8, 'grab', 'on'), (12, 'flick', f'0.0 {pitch:.2f}'), (24, 'down', 'use'), (25, 'up', 'use')]
+    # the player's first hotbar slot comes after the block's own slots and the 27 of the inventory
+    for t in range(50, 130, 10): ev.append((t, 'clickopen', str(slots + 27)))
+    ev += [(140, 'close', ''), (150, 'grab', 'off')]
+    return {'build': [('set', (0, 1, 2), block)], 'effects': [], 'yaw': 0.0, 'ticks': 160, 'events': ev}, [f'clear {p}'], [f'clear {p}']
+
+
+def _window(block, slots):
+    return lambda c: window_click(c, block, slots)
+
+
+for _v in ('1.14.4', '1.21.8', '26.3'):
+    for _n, _s in (('loom', 4), ('hopper', 5), ('stonecutter', 2)):
+        if _v != '1.21.8': BY_NAME[f'window-{_n}-{_v}'] = {'make': _window(_n, _s), 'version': _v, 'expect': '0 on every build: an honest player clicking in a window'}
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 

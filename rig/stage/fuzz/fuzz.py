@@ -232,6 +232,9 @@ def play_once(rc, tail, sc, client):
         p = subprocess.run([JAVA, '-cp', COBWEB, 'KeyDriver', path] + names, env=env, capture_output=True, text=True,
                            timeout=sc['ticks'] / 20 + 90)
         driver = p.stdout.strip().splitlines()[-1:] if p.stdout else []
+        if 'window ' in p.stdout and os.path.isdir('/out'):      # 12-15: which windows a run's clicks went to (clickopen)
+            with open('/out/windows.txt', 'a') as f:
+                f.write(f'c{client} s{sc["seed"]} ' + ' | '.join(l for l in p.stdout.splitlines() if l.startswith('window ')) + '\n')
         if p.returncode:
             return [('DriverError', (p.stdout + p.stderr).strip()[-160:])]
     except subprocess.TimeoutExpired:
