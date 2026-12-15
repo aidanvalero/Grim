@@ -97,6 +97,7 @@ Punishments:
     checks:
       - "Interact"
       - "Aim"
+      - "FastStab"
     commands:
       - "1:1 [alert]"
       - "1:1 [log]"
