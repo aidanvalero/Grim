@@ -67,6 +67,7 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
 
         if (event.getPacketType() == PacketType.Play.Client.HELD_ITEM_CHANGE) {
             slotChanged = true;
+            resetMaximum();   // TEST ONLY, WRONG ON PURPOSE: on the packet and for any item, the control the swap cases have to catch
         }
 
         if (isTickPacket(event.getPacketType())) {
