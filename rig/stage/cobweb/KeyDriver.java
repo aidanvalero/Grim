@@ -285,6 +285,13 @@ public class KeyDriver {
                             for (String f : new String[]{"yaw", "prevYaw"}) player.setValue(entity.fieldByName(n.getProperty(f)), vm.mirrorOf(Float.parseFloat(yp[0])));
                             for (String f : new String[]{"pitch", "prevPitch"}) player.setValue(entity.fieldByName(n.getProperty(f)), vm.mirrorOf(Float.parseFloat(yp[1])));
                         }
+                        // What the scroll wheel does (MouseHandler.onScroll, between ticks): the slot is picked before the tick
+                        // starts, where a hotbar key ("press hotbar") is only read halfway through it. 26.x names
+                        case "scroll" -> {
+                            ObjectReference player = (ObjectReference) mc.getValue(mcClass.fieldByName(n.getProperty("player")));
+                            ObjectReference inventory = (ObjectReference) player.getValue(player.referenceType().fieldByName("inventory"));
+                            inventory.setValue(inventory.referenceType().fieldByName("selected"), vm.mirrorOf(Integer.parseInt(s.arg().trim())));
+                        }
                         // What the death screen's Respawn button does: EntityPlayerSP.respawnPlayer, then close the screen
                         case "respawn" -> {
                             ThreadReference th = ((BreakpointEvent) e).thread();

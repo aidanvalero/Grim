@@ -648,14 +648,15 @@ BY_NAME.update({
 COPPER_SPEAR = 'minecraft:copper_spear'
 
 
-def spear_swap_wait(client, base, spear, back, walk=False):
+def spear_swap_wait(client, base, spear, back, walk=False, scroll=False):
     # hotbar 1 with no click, then a click every tick: the first stab goes out on the first tick the spear is charged
     # after the swap. hotbar 0 comes `back` ticks after the swap. walk = the same while moving, where a movement packet
     # closes the tick instead of the tick end
     p = f'AidanFuzz{client}'
     ev, t = _spear_hotbar(p, {0: base, 1: spear}), 40
     while t < 360:
-        ev += [(t, 'press', 'hotbar 1')] + [(t + k, 'lclick', '') for k in range(1, back)] + [(t + back, 'press', 'hotbar 0')]
+        to = (lambda t, s: (t, 'scroll', str(s))) if scroll else (lambda t, s: (t, 'press', f'hotbar {s}'))
+        ev += [to(t, 1)] + [(t + k, 'lclick', '') for k in range(1, back)] + [to(t + back, 0)]
         if walk:        # half the wait each way, so it stays on the plot
             half = back // 2
             ev += [(t, 'down', 'forward'), (t + half, 'up', 'forward'), (t + half, 'down', 'back'), (t + back, 'up', 'back')]
@@ -675,6 +676,10 @@ def spear_swap_spam(client, items, gap):
 
 
 BY_NAME.update({
+    'spear-scroll-wait': {'make': lambda c: spear_swap_wait(c, 'minecraft:netherite_sword', IRON_SPEAR, 30, scroll=True),
+                          'expect': '0 on every build: the scroll wheel, the client ends the swap tick at 0 and not 1'},
+    'spear-scroll-wait-walk': {'make': lambda c: spear_swap_wait(c, 'minecraft:netherite_sword', IRON_SPEAR, 30, walk=True, scroll=True),
+                               'expect': '0 on every build: the scroll wheel while moving'},
     'spear-swap-wait': {'make': lambda c: spear_swap_wait(c, 'minecraft:netherite_sword', IRON_SPEAR, 30),
                         'expect': '0 on every build: swap to the spear, then a click every tick until it is charged'},
     'spear-swap-wait-walk': {'make': lambda c: spear_swap_wait(c, 'minecraft:netherite_sword', IRON_SPEAR, 30, walk=True),
