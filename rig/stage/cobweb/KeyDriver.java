@@ -373,7 +373,12 @@ public class KeyDriver {
                             Value id = menu.getValue(menu.referenceType().fieldByName(n.getProperty("containerId", "containerId")));
                             System.out.println("window " + ((IntegerValue) id).value() + " " + menu.referenceType().name());
                             if (((IntegerValue) id).value() == 0) break;
-                            ClassType input = (ClassType) vm.classesByName(n.getProperty("containerInput", "net.minecraft.world.inventory.ContainerInput")).get(0);
+                            String inputName = n.getProperty("containerInput", "net.minecraft.world.inventory.ContainerInput");
+                            if (vm.classesByName(inputName).isEmpty()) {     // an old client loads this enum on its first click
+                                ClassType cls = (ClassType) vm.classesByName("java.lang.Class").get(0);
+                                cls.invokeMethod(th, cls.methodsByName("forName", "(Ljava/lang/String;)Ljava/lang/Class;").get(0), List.of(vm.mirrorOf(inputName)), ObjectReference.INVOKE_SINGLE_THREADED);
+                            }
+                            ClassType input = (ClassType) vm.classesByName(inputName).get(0);
                             Method handle = null;
                             for (Method m : gameMode.referenceType().methodsByName(n.getProperty("handleContainerInput", "handleContainerInput")))
                                 if (m.argumentTypeNames().size() == 5 && m.argumentTypeNames().subList(0, 3).equals(List.of("int", "int", "int"))) handle = m;

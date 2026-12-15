@@ -235,6 +235,8 @@ def play_once(rc, tail, sc, client):
         if 'window ' in p.stdout and os.path.isdir('/out'):      # 12-15: which windows a run's clicks went to (clickopen)
             with open('/out/windows.txt', 'a') as f:
                 f.write(f'c{client} s{sc["seed"]} ' + ' | '.join(l for l in p.stdout.splitlines() if l.startswith('window ')) + '\n')
+        if p.returncode and os.path.isdir('/out'):
+            with open('/out/driver-errors.txt', 'a') as f: f.write(f'c{client} s{sc["seed"]}\n{p.stdout[-600:]}{p.stderr[-1500:]}\n')
         if p.returncode:
             return [('DriverError', (p.stdout + p.stderr).strip()[-160:])]
     except subprocess.TimeoutExpired:
