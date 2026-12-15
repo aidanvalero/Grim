@@ -199,7 +199,7 @@ class Tail(threading.Thread):
             return list(self.flags.pop((client, seed), [])) + [('NoEndMarker', '')]
 
 
-RETRY_TIMER = int(os.environ.get('FUZZ_RETRY_TIMER', '0'))
+RETRY_TIMER = 0   # rig-tick: a Timer flag is what these cases are for, count every flight once
 
 
 def play(rc, tail, sc, client):
