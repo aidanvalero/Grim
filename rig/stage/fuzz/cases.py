@@ -7,6 +7,7 @@
 #   build(name, client) -> (scenario, rcon commands to run before it, rcon commands to run after it)
 #   pick('all' | 'old' | 'a,b' | 'shard:K/N') -> case names. shard:K/N is every Nth 26.3 case starting at K, old is
 #   every case that needs an older client
+import math
 import random
 
 import fuzz
@@ -726,6 +727,52 @@ BY_NAME.update({
     'tickrate-5-freeze': {'make': lambda c: tick_rate(c, 5, 6), 'expect': '2.0 flags (#2609): at 5 ticks a second, frozen and unfrozen six times'},
     'tickrate-20-freeze': {'make': lambda c: tick_rate(c, 20, 6), 'expect': '0 on every build: freezes at the normal rate'},
 })
+
+
+# 12-14, the boxes a client before 1.13 works out from the blocks next to it. Grim had the chorus plant's sides mixed up
+# (north as east, south and west as north) and looked for a double chest's other half on the wrong axis
+def chorus_walk(client, side):
+    # walk south into a chorus plant on end stone with one more plant on `side` of it, then along it
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+    dx = {'west': -1, 'east': 1, None: 0}[side]
+    ev = [(2, 'rcon', f'fill {ox - 2} {y} {oz + 3} {ox + 2} {y} {oz + 3} minecraft:end_stone'),
+          (4, 'rcon', f'setblock {ox} {y + 1} {oz + 3} minecraft:chorus_plant[down=true]')]
+    if side:
+        ev.append((5, 'rcon', f'setblock {ox + dx} {y + 1} {oz + 3} minecraft:chorus_plant[down=true]'))
+    ev += [(20, 'down', 'forward'), (60, 'up', 'forward'), (66, 'down', 'back'), (76, 'up', 'back'), (82, 'down', 'forward'), (110, 'up', 'forward')]
+    clean = [f'fill {ox - 2} {y + 1} {oz + 3} {ox + 2} {y + 1} {oz + 3} minecraft:air', f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=24,dz=24]']
+    return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 120, 'events': ev}, clean, clean
+
+
+def chest_place(client, seam):
+    # sneak and place cobblestone on top of a double chest (seam: aimed 0.03 from where the halves meet, else mid chest),
+    # taken away again after each place
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+    tx, tz = (0.97 if seam else 0.5) - 0.5, 2.0
+    yaw, pitch = -math.degrees(math.atan2(tx, tz)), math.degrees(math.atan2(1.54 - 0.875, math.hypot(tx, tz)))
+    ev = [(2, 'rcon', f'setblock {ox} {y + 1} {oz + 2} minecraft:chest[facing=north,type=left]'),
+          (2, 'rcon', f'setblock {ox + 1} {y + 1} {oz + 2} minecraft:chest[facing=north,type=right]'),
+          (3, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:cobblestone 64'), (10, 'grab', 'on'), (12, 'down', 'sneak'), (20, 'flick', f'{yaw:.3f} {pitch:.3f}')]
+    for t in range(40, 200, 20):
+        ev += [(t, 'down', 'use'), (t + 1, 'up', 'use'), (t + 10, 'rcon', f'fill {ox} {y + 2} {oz + 2} {ox + 1} {y + 2} {oz + 2} minecraft:air')]
+    ev.append((204, 'up', 'sneak'))
+    clean = [f'clear {p}', f'fill {ox} {y + 1} {oz + 2} {ox + 1} {y + 2} {oz + 2} minecraft:air', f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=24,dz=24]']
+    return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 212, 'events': ev}, clean, clean
+
+
+for _v in ('1.12.2', '1.8.9'):
+    if _v == '1.12.2':
+        BY_NAME.update({
+            'chorus-west-1.12.2': {'make': lambda c: chorus_walk(c, 'west'), 'version': _v, 'expect': 'Simulation on 2.0 until the chorus fix, 0 after'},
+            'chorus-east-1.12.2': {'make': lambda c: chorus_walk(c, 'east'), 'version': _v, 'expect': '0 on every build, east was right'},
+            'chorus-alone-1.12.2': {'make': lambda c: chorus_walk(c, None), 'version': _v, 'expect': '0 on every build, a plant with nothing next to it'},
+        })
+    BY_NAME.update({
+        f'chest-seam-{_v}': {'make': lambda c: chest_place(c, True), 'version': _v, 'expect': 'a place flag on 2.0 until the chest fix, 0 after'},
+        f'chest-middle-{_v}': {'make': lambda c: chest_place(c, False), 'version': _v, 'expect': '0 on every build'},
+    })
 
 
 def build(name, client):

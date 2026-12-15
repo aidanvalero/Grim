@@ -11,7 +11,7 @@ JAR=$1; LABEL=$2; SUITE=$3; EXTRA=${4:-}
 # OLD_VERSIONS picks other clients, the actor first. 1.8.9 (11-30) is LWJGL 2 on Java 8 and needs ViaRewind on the server
 VERSIONS=(${OLD_VERSIONS:-1.14.4 1.21.8})
 N=${#VERSIONS[@]}
-declare -A JVM=([1.8.9]=/opt/jre8/bin/java [1.14.4]=/opt/jre8/bin/java [1.18.1]=/opt/jre17/bin/java [1.21.8]=/opt/jdk/bin/java)
+declare -A JVM=([1.8.9]=/opt/jre8/bin/java [1.12.2]=/opt/jre8/bin/java [1.14.4]=/opt/jre8/bin/java [1.18.1]=/opt/jre17/bin/java [1.21.8]=/opt/jdk/bin/java)
 T0=$(date +%s)
 stamp() { echo "$(( $(date +%s) - T0 ))s $*" | tee -a /out/timing.txt; }
 rm -rf /rig && cp -r /stage/rig /rig
@@ -43,7 +43,7 @@ for i in $(seq 1 $N); do
   # before 1.20 the client joins while it's still loading, and on software GL the join wins and the first block level
   # event kills it; fuzz/hold_join.py keeps it in the login phase until its log says it's done loading
   # 1.8 only connects once it has loaded, so it needs no hold; it joins straight, with no relay and so no ping
-  if [ "$v" != 1.21.8 ] && [[ "$v" != 1.8* ]]; then
+  if [ "$v" != 1.21.8 ] && [[ "$v" != 1.8* ]] && [[ "$v" != 1.12* ]]; then
     PORT=$((25610 + i))
     python3 -I /rig/fuzz/hold_join.py $PORT 25600 /rig/mc-fuzz/$i/logs/latest.log 240 > /out/hold$i.log 2>&1 &
     sleep 1
@@ -62,7 +62,7 @@ for i in $(seq 1 420); do
   sleep 1
 done
 stamp "clients joined: $(grep -c 'joined the game' /rig/repro263/console.log) ($PAIRS); held: $(cat /out/hold*.log 2>/dev/null | grep -o 'released after.*' | tr '\n' ' ')"
-[[ "${VERSIONS[0]}" == 1.8* ]] && unset HOLD_LAG_FILE
+[[ "${VERSIONS[0]}" == 1.8* || "${VERSIONS[0]}" == 1.12* ]] && unset HOLD_LAG_FILE
 export FUZZ_FLOOR_Y=99
 cd /rig && python3 -I fuzz/fuzz.py setup $N > /out/setup.log 2>&1
 if [ "$SUITE" != "-" ]; then
