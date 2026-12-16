@@ -720,11 +720,22 @@ def tick_rate_walk(client, rate):
     return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 180, 'events': ev})
 
 
+def tick_rate_step(client, rate):
+    # 12-15: forward held round a square at the low rate, frozen, then /tick step 20 three times. A frozen client ticks 20
+    # times a second, but it runs the ticks of a step at its rate
+    ev = [(1, 'grab', 'on'), (10, 'down', 'forward'), (30, 'rcon', f'tick rate {rate}'), (40, 'rcon', 'tick freeze')]
+    ev += [(60 + 50 * i, 'rcon', 'tick step 20') for i in range(3)]
+    ev += [(20 + 14 * i, 'look', str(90.0 * ((i + 1) % 4))) for i in range(14)]
+    ev += [(215, 'up', 'forward'), (216, 'rcon', 'tick unfreeze'), (217, 'rcon', 'tick rate 20')]
+    return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 240, 'events': ev})
+
+
 BY_NAME.update({
     'tickrate-5-walk': {'make': lambda c: tick_rate_walk(c, 5), 'expect': '2.0 flags NegativeTimer (#2609): walk on at 5 ticks a second'},
     'tickrate-10': {'make': lambda c: tick_rate(c, 10), 'expect': '2.0 flags NegativeTimer (#2609): walk at 10 ticks a second'},
     'tickrate-10-freeze': {'make': lambda c: tick_rate(c, 10, 6), 'expect': '2.0 flags (#2609): the same, frozen and unfrozen six times'},
     'tickrate-5-freeze': {'make': lambda c: tick_rate(c, 5, 6), 'expect': '2.0 flags (#2609): at 5 ticks a second, frozen and unfrozen six times'},
+    'tickrate-5-step': {'make': lambda c: tick_rate_step(c, 5), 'expect': '2.0 flags NegativeTimer: frozen at 5 ticks a second, three steps of 20'},
     'tickrate-20-freeze': {'make': lambda c: tick_rate(c, 20, 6), 'expect': '0 on every build: freezes at the normal rate'},
 })
 
