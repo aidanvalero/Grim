@@ -727,6 +727,8 @@ BY_NAME.update({
                              'expect': '0 on every build: the same while walking'},
     'spear-swap-same': {'make': lambda c: spear_swap_spam(c, (IRON_SPEAR, LUNGE_SPEAR), 7),
                         'expect': '0 on every build: two iron spears, the client keeps its charge through the swaps'},
+    'craft-return-tower': {'make': craft_return_tower,
+                           'expect': '0 on every build: stone handed back from a crafting grid into the hand, then built up with'},
     'spear-hand-swap': {'make': lambda c: spear_hand_swap(c, 26),
                         'expect': '0 on every build: the swap hands key between two spears, a click every tick'},
     'spear-server-swap': {'make': lambda c: spear_server_swap(c, 26),
@@ -873,6 +875,22 @@ def window_click(client, block, slots):
     for t in range(50, 130, 10): ev.append((t, 'clickopen', str(slots + 27)))
     ev += [(140, 'close', ''), (150, 'grab', 'off')]
     return {'build': [('set', (0, 1, 2), block)], 'effects': [], 'yaw': 0.0, 'ticks': 160, 'events': ev}, [f'clear {p}'], [f'clear {p}']
+
+
+def craft_return_tower(client):
+    # 12-15, Kingsadev's inventory slot fix (3102, issue 3075): put the stone from the inventory into a crafting table's grid
+    # and close it. The server hands it back into the first free slot, the empty hand, with its player inventory slot
+    # packet. Then build up with it: look down, hold jump and use
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+    pitch = math.degrees(math.atan2(1.62 - 0.5, 1.5))
+    ev = [(2, 'rcon', f'clear {p}'), (3, 'rcon', f'item replace entity {p} container.9 with minecraft:stone 64'),
+          (8, 'grab', 'on'), (12, 'flick', f'0.0 {pitch:.2f}'), (24, 'down', 'use'), (25, 'up', 'use'),
+          (60, 'clickopen', '10'), (72, 'clickopen', '1'), (84, 'close', ''), (96, 'flick', '0.0 90.0'),
+          (104, 'down', 'jump'), (104, 'down', 'use'), (224, 'up', 'use'), (224, 'up', 'jump')]
+    clean = [f'clear {p}', f'fill {ox} {y + 1} {oz} {ox} {y + 40} {oz} minecraft:air',
+             f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=60,dz=24]']
+    return {'build': [('set', (0, 1, 2), 'crafting_table')], 'effects': [], 'yaw': 0.0, 'ticks': 240, 'events': ev}, clean, clean
 
 
 def _window(block, slots):
