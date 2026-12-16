@@ -136,6 +136,11 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
         }
     }
 
+    // TEST ONLY
+    public int testOnlyMaxTicks() {
+        return maxTicksSinceLastSwing;
+    }
+
     public void resetMaximum() {
         // With no tick ends to count it back up with, it stays unknown
         if (player.supportsEndTickPreVia()) maxTicksSinceLastSwing = 0;
