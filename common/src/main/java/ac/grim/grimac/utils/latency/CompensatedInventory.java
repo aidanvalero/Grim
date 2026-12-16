@@ -425,6 +425,8 @@ public class CompensatedInventory extends GrimProcessor implements PacketReceive
         // This packet replaces SET_SLOT for player inventory for 1.21.2+
         if (event.getPacketType() == PacketType.Play.Server.SET_PLAYER_INVENTORY) {
             WrapperPlayServerSetPlayerInventory slot = new WrapperPlayServerSetPlayerInventory(event);
+            // TEST ONLY
+            ac.grim.grimac.utils.anticheat.LogUtil.info("SETPLAYERINV " + player.getName() + " slot=" + slot.getSlot() + " item=" + slot.getStack().getType().getName());
             final int slotID = mapDirectInventorySlot(slot.getSlot());
             if (slotID == -1) return;
             final ItemStack item = slot.getStack();
