@@ -730,6 +730,12 @@ def tick_rate_step(client, rate):
     return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 240, 'events': ev})
 
 
+def tick_rate_still(client, rate):
+    # 12-15: stand still for 70 ticks at the low rate. A still client sends its position once every 20 ticks
+    ev = [(1, 'grab', 'on'), (20, 'rcon', f'tick rate {rate}'), (90, 'rcon', 'tick rate 20')]
+    return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 110, 'events': ev})
+
+
 BY_NAME.update({
     'tickrate-5-walk': {'make': lambda c: tick_rate_walk(c, 5), 'expect': '2.0 flags NegativeTimer (#2609): walk on at 5 ticks a second'},
     'tickrate-10': {'make': lambda c: tick_rate(c, 10), 'expect': '2.0 flags NegativeTimer (#2609): walk at 10 ticks a second'},
@@ -739,6 +745,7 @@ BY_NAME.update({
     # 12-15: a client from before 1.20.3 never gets the ticking state (Via drops it) and keeps 20 ticks a second
     'tickrate-5-walk-1.18.1': {'make': lambda c: tick_rate_walk(c, 5), 'version': '1.18.1',
                                'expect': '0 on every build: an old client walks on at its own 20 a second while the server runs 5'},
+    'tickrate-5-still': {'make': lambda c: tick_rate_still(c, 5), 'expect': '2.0 flags: standing still at 5 ticks a second'},
     'tickrate-20-freeze': {'make': lambda c: tick_rate(c, 20, 6), 'expect': '0 on every build: freezes at the normal rate'},
 })
 
