@@ -180,6 +180,11 @@ public class CompensatedInventory extends GrimProcessor implements PacketReceive
 
     @Override
     public void onPacketReceive(final PacketReceiveEvent event) {
+        // TEST ONLY: our copy of the main hand next to the server's, on every block place
+        if (event.getPacketType() == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT && player.platformPlayer != null) {
+            ac.grim.grimac.utils.anticheat.LogUtil.info("HANDCOPY " + player.getName() + " grim=" + inventory.getHeldItem().getType().getName()
+                    + " server=" + player.platformPlayer.getInventory().getItemInHand().getType().getName());
+        }
         if (event.getPacketType() == PacketType.Play.Client.USE_ITEM) {
             WrapperPlayClientUseItem item = new WrapperPlayClientUseItem(event);
 
