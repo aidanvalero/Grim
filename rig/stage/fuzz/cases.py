@@ -736,6 +736,9 @@ BY_NAME.update({
     'tickrate-10-freeze': {'make': lambda c: tick_rate(c, 10, 6), 'expect': '2.0 flags (#2609): the same, frozen and unfrozen six times'},
     'tickrate-5-freeze': {'make': lambda c: tick_rate(c, 5, 6), 'expect': '2.0 flags (#2609): at 5 ticks a second, frozen and unfrozen six times'},
     'tickrate-5-step': {'make': lambda c: tick_rate_step(c, 5), 'expect': '2.0 flags NegativeTimer: frozen at 5 ticks a second, three steps of 20'},
+    # 12-15: a client from before 1.20.3 never gets the ticking state (Via drops it) and keeps 20 ticks a second
+    'tickrate-5-walk-1.18.1': {'make': lambda c: tick_rate_walk(c, 5), 'version': '1.18.1',
+                               'expect': '0 on every build: an old client walks on at its own 20 a second while the server runs 5'},
     'tickrate-20-freeze': {'make': lambda c: tick_rate(c, 20, 6), 'expect': '0 on every build: freezes at the normal rate'},
 })
 
