@@ -81,7 +81,7 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
             // Player#tick resets the charge once the main hand holds a different item. The slot change goes out on that
             // same tick (scroll wheel, or a click behind it) or on the next one (hotbar key), so the client ends this
             // tick at 0 or 1. Not on the slot change itself, a stab right behind it still has the last item's charge
-            if (stackChanged && slotChanged && player.supportsEndTickPreVia()) {
+            if (stackChanged && player.supportsEndTickPreVia()) {   // TEST ONLY: every item change, not only a slot change
                 // A movement packet gets here ahead of its tick end, which still adds 1
                 boolean beforeTickEnd = player.supportsEndTick() && event.getPacketType() != PacketType.Play.Client.CLIENT_TICK_END;
                 maxTicksSinceLastSwing = Math.min(maxTicksSinceLastSwing, beforeTickEnd ? 0 : 1);
@@ -100,6 +100,11 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
 
     public void reset() {
         minTicksSinceLastSwing = 0;
+    }
+
+    // TEST ONLY
+    public int testOnlyMaxTicks() {
+        return maxTicksSinceLastSwing;
     }
 
     public void resetMaximum() {
