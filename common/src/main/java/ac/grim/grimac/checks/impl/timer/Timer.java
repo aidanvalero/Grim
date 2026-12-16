@@ -66,10 +66,17 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
         if (!shouldCountPacketForTimer(event.getPacketType())) return;
 
         hasGottenMovementAfterTransaction = true;
+        // TEST ONLY: one line a second with what a tick counts for
+        if (getClass() == Timer.class && System.nanoTime() - testOnlyLast > 1_000_000_000L) {
+            testOnlyLast = System.nanoTime();
+            ac.grim.grimac.utils.anticheat.LogUtil.info("TIMERTICK " + player.getName() + " counts=" + getNanosPerTick() / 1000000L + "ms behind=" + (System.nanoTime() - timerBalanceRealTime) / 1000000L + "ms");
+        }
         timerBalanceRealTime += getNanosPerTick();
 
         doCheck(event);
     }
+
+    private long testOnlyLast;   // TEST ONLY
 
     protected long getNanosPerTick() {
         return player.tickingState.getMinNanosPerTick();

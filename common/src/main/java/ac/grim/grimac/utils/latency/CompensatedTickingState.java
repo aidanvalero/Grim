@@ -48,6 +48,8 @@ public class CompensatedTickingState extends GrimProcessor implements PreViaPack
         if (event.getPacketType() != PacketType.Play.Server.TICKING_STATE) return;
 
         WrapperPlayServerTickingState packet = new WrapperPlayServerTickingState(event);
+        // TEST ONLY
+        ac.grim.grimac.utils.anticheat.LogUtil.info("TICKSTATE " + player.getName() + " client=" + player.getClientVersion() + " rate=" + packet.getTickRate() + " frozen=" + packet.isFrozen());
 
         float tickRate = GrimMath.clamp(packet.getTickRate(), 1f, 20f);
         ClientTickingState state = new ClientTickingState((long) (NANOS_PER_SECOND / tickRate), packet.isFrozen());
