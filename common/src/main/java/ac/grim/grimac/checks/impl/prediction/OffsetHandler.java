@@ -44,7 +44,10 @@ public class OffsetHandler extends Check implements PostPredictionListener {
             ac.grim.grimac.utils.anticheat.LogUtil.info("SIMDBG " + player.getName() + " off=" + String.format("%.6f", offset)
                     + " predicted=" + player.predictedVelocity.vector + " actual=" + player.actualMovement + " clientVel=" + player.clientVelocity
                     + " ground=" + player.onGround + " lastGround=" + player.lastOnGround + " sprint=" + player.isSprinting
-                    + " lastSprint=" + player.lastSprintingForSpeed + " speed=" + player.speed + " pos=" + player.x + "," + player.y + "," + player.z);
+                    + " lastSprint=" + player.lastSprintingForSpeed + " speed=" + player.speed + " pos=" + player.x + "," + player.y + "," + player.z
+                    + " yaw=" + player.yaw + " lastYaw=" + player.lastYaw + " known=" + player.packetStateData.knownInput
+                    + " input=" + player.predictedVelocity.input + " type=" + player.predictedVelocity.vectorType
+                    + " teleport=" + player.packetStateData.lastPacketWasTeleport);
         }
 
         if (COMPLETE_CHANNEL.fire(player, this, offset)) return;
