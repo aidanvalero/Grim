@@ -934,6 +934,25 @@ def chest_cursor_boots(client):
 
 BY_NAME['chest-cursor-boots'] = {'make': chest_cursor_boots,
                                  'expect': '0 on every build: a stack off the cursor lands in hotbar slot 9, then a walk in water with depth strider'}
+def chest_cursor_snow(client):
+    # 12-15, the same packet into hotbar slot 9 (index 8, the boots slot's number in the inventory window), with something
+    # that still reads our copy of the boots on a new client: leather boots on powder snow. The floor strip turns into
+    # powder snow once the boots are on, then: chest, stack on the cursor, close, turn round and walk the strip
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+    pitch = math.degrees(math.atan2(1.62 - 0.5, 1.5))
+    ev = [(2, 'rcon', f'clear {p}'), (3, 'rcon', f'item replace entity {p} container.9 with minecraft:stone 64'),
+          (3, 'rcon', f'item replace entity {p} armor.feet with minecraft:leather_boots')]
+    ev += [(3, 'rcon', f'item replace entity {p} hotbar.{h} with minecraft:stick') for h in range(8)]
+    ev += [(7, 'rcon', f'fill {ox} {y} {oz - 10} {ox} {y} {oz + 1} minecraft:powder_snow'),
+           (8, 'grab', 'on'), (12, 'flick', f'0.0 {pitch:.2f}'), (24, 'down', 'use'), (25, 'up', 'use'),
+           (60, 'clickopen', '27'), (72, 'close', ''), (73, 'flick', '180.0 0.0'), (74, 'down', 'forward'), (114, 'up', 'forward')]
+    clean = [f'clear {p}', f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 14},dx=24,dy=24,dz=28]']
+    return {'build': [('set', (0, 1, 2), 'chest')], 'effects': [], 'yaw': 0.0, 'ticks': 130, 'events': ev}, clean, clean
+
+
+BY_NAME['chest-cursor-snow'] = {'make': chest_cursor_snow,
+                                'expect': '0 on every build: a stack off the cursor lands in hotbar slot 9, then a walk on powder snow in leather boots'}
 BY_NAME['craft-return-tower-fast'] = {'make': lambda c: craft_return_tower(c, fast=True),
                                       'expect': '0 on every build: the same, placing from the tick the stone is back'}
 BY_NAME['craft-return-tower'] = {'make': craft_return_tower,
