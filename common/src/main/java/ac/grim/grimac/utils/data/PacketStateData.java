@@ -40,6 +40,8 @@ public class PacketStateData {
     private Vector3d teleportedTo = null;
     // Where a teleport had put the client when lastSentPosition was the first position it sent from there
     private Vector3d sentOneTickFrom = null;
+    // Whether the tick that ended on lastSentPosition moved the way we predicted
+    public boolean predictedLastSentPosition = false;
     public float lastHealth, lastSaturation;
     public int lastFood;
     public boolean lastServerTransWasValid = false;
@@ -59,18 +61,21 @@ public class PacketStateData {
         sentOneTickFrom = teleportedTo;
         teleportedTo = null;
         lastSentPosition = position;
+        predictedLastSentPosition = false;
     }
 
     public void onNewClientPlayer() {
         lastSentPosition = Vector3d.zero();
         teleportedTo = null;
         sentOneTickFrom = null;
+        predictedLastSentPosition = false;
     }
 
     // The client is back on a spot it has already taken one tick from, and that tick is the last position it sent. The
-    // same tick again ends on that position, so the client sends nothing for it
+    // same tick again ends on that position, so the client sends nothing for it. Only a tick we predicted the first
+    // time: one we got wrong would be wrong again, and that would flag a tick the client never sent
     public boolean isBackWhereLastSentTickBegan() {
-        return teleportedTo != null && sentOneTickFrom != null && teleportedTo.getX() == sentOneTickFrom.getX()
+        return predictedLastSentPosition && teleportedTo != null && sentOneTickFrom != null && teleportedTo.getX() == sentOneTickFrom.getX()
                 && teleportedTo.getY() == sentOneTickFrom.getY() && teleportedTo.getZ() == sentOneTickFrom.getZ();
     }
 
