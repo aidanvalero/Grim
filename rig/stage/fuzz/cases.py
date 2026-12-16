@@ -750,6 +750,20 @@ def respawn_walk(client):
     return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 220, 'events': ev}, [], []
 
 
+def tp_same_spot(client):
+    # 12-16: forward held while the server teleports the client to one fixed spot again and again (a freeze command, a
+    # region border). The client only sends a position that differs from the last one it sent, and a teleport does not
+    # change what it remembers sending: its first tick after a teleport lands where the first tick after the teleport
+    # before did, so nothing is sent for it and the next packet carries two ticks of movement
+    ox, oz = fuzz.origin(client)
+    p = f'AidanFuzz{client}'
+    tp = f'tp {p} {ox + 0.5} {fuzz.FLOOR_Y + 1} {oz + 0.5}'
+    ev = [(1, 'grab', 'on'), (10, 'down', 'forward')]
+    ev += [(30 + i, 'rcon', tp) for i in range(12)] + [(70 + 2 * i, 'rcon', tp) for i in range(8)]
+    ev += [(110 + 3 * i, 'rcon', tp) for i in range(6)] + [(150, 'up', 'forward')]
+    return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 165, 'events': ev}, [], []
+
+
 def tick_rate_still(client, rate):
     # 12-15: stand still for 70 ticks at the low rate. A still client sends its position once every 20 ticks
     ev = [(1, 'grab', 'on'), (20, 'rcon', f'tick rate {rate}'), (90, 'rcon', 'tick rate 20')]
@@ -768,6 +782,10 @@ BY_NAME.update({
     'tickrate-5-still': {'make': lambda c: tick_rate_still(c, 5), 'expect': '2.0 flags: standing still at 5 ticks a second'},
     'tickrate-5-respawn': {'make': lambda c: tick_rate_respawn(c, 5), 'expect': '2.0 flags NegativeTimer: frozen at 5 ticks a second, three respawns'},
     'respawn-walk': {'make': respawn_walk, 'expect': '0 on every build: killed three times while walking, normal tick rate'},
+    'respawn-walk-1.21.8': {'make': respawn_walk, 'version': '1.21.8', 'expect': '0 on every build: the same on a 1.21.8 client'},
+    'tp-same-spot': {'make': tp_same_spot, 'expect': '0 on every build: forward held through teleports to one spot'},
+    'tp-same-spot-1.21.8': {'make': tp_same_spot, 'version': '1.21.8', 'expect': '0 on every build: the same on a 1.21.8 client'},
+    'tp-same-spot-1.8.9': {'make': tp_same_spot, 'version': '1.8.9', 'expect': '0 on every build: the same on a 1.8.9 client'},
     'tickrate-20-freeze': {'make': lambda c: tick_rate(c, 20, 6), 'expect': '0 on every build: freezes at the normal rate'},
 })
 
