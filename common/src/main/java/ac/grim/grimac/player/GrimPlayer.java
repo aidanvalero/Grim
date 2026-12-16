@@ -200,6 +200,7 @@ public class GrimPlayer implements GrimUser {
     public final @NotNull VehicleData vehicleData = new VehicleData();
     // The client claims this
     public boolean clientClaimsLastOnGround;
+    public int testOnlyRespawnTicks;   // TEST ONLY
     // Set from base tick
     public boolean wasTouchingWater;
     public boolean wasWasTouchingWater;
