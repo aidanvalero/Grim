@@ -85,6 +85,7 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
                 player.isSneaking = input.isShift();
             }
 
+            ac.grim.grimac.utils.anticheat.LogUtil.info("SIMDBG " + player.getName() + " INPUTPACKET forward=" + input.isForward() + " back=" + input.isBackward() + " left=" + input.isLeft() + " right=" + input.isRight() + " sprint=" + input.isSprint());   // TEST ONLY
             player.packetStateData.knownInput = new KnownInput(input.isForward(), input.isBackward(), input.isLeft(), input.isRight(), input.isJump(), input.isShift(), input.isSprint());
         } else if (event.getPacketType() == PacketType.Play.Client.PLAYER_ROTATION) {
             GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
