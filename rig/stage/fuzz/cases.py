@@ -912,6 +912,28 @@ def chest_cursor_tower(client):
 
 BY_NAME['chest-cursor-tower'] = {'make': chest_cursor_tower,
                                  'expect': '0 on every build: a stack on the cursor when a chest closes lands in the hand, then built up with'}
+def chest_cursor_boots(client):
+    # 12-15, the same packet into hotbar slot 9: slots 1 to 8 are full, so what the cursor held when the chest closed
+    # lands in the 9th, player inventory index 8, which is also the number of the boots slot in the inventory window.
+    # Depth strider boots on, standing in a water lane: close the chest, turn round and walk down the lane
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+    pitch = math.degrees(math.atan2(1.62 - 0.5, 1.5))
+    boots = 'minecraft:diamond_boots[minecraft:enchantments={"minecraft:depth_strider":3}]'
+    ev = [(2, 'rcon', f'clear {p}'), (3, 'rcon', f'item replace entity {p} container.9 with minecraft:stone 64'),
+          (3, 'rcon', f'item replace entity {p} armor.feet with {boots}')]
+    ev += [(3, 'rcon', f'item replace entity {p} hotbar.{h} with minecraft:stick') for h in range(8)]
+    ev += [(8, 'grab', 'on'), (12, 'flick', f'0.0 {pitch:.2f}'), (24, 'down', 'use'), (25, 'up', 'use'),
+           (60, 'clickopen', '27'), (72, 'close', ''), (73, 'flick', '180.0 0.0'), (74, 'down', 'forward'), (134, 'up', 'forward')]
+    build = [('fill', (-1, 1, -12, 1, 2, 1), 'glass'), ('fill', (0, 1, -11, 0, 1, 1), 'water'), ('fill', (0, 2, -11, 0, 2, 1), 'air'),
+             ('set', (0, 1, 2), 'chest')]
+    clean = [f'clear {p}', f'fill {ox - 1} {y + 1} {oz - 12} {ox + 1} {y + 2} {oz + 2} minecraft:air',
+             f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 14},dx=24,dy=24,dz=28]']
+    return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 150, 'events': ev}, clean, clean
+
+
+BY_NAME['chest-cursor-boots'] = {'make': chest_cursor_boots,
+                                 'expect': '0 on every build: a stack off the cursor lands in hotbar slot 9, then a walk in water with depth strider'}
 BY_NAME['craft-return-tower-fast'] = {'make': lambda c: craft_return_tower(c, fast=True),
                                       'expect': '0 on every build: the same, placing from the tick the stone is back'}
 BY_NAME['craft-return-tower'] = {'make': craft_return_tower,
