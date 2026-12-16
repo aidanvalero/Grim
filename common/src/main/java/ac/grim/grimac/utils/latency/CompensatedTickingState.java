@@ -8,6 +8,7 @@ import ac.grim.grimac.utils.math.GrimMath;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingState;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingStep;
 import org.jetbrains.annotations.NotNull;
@@ -35,6 +36,9 @@ public class CompensatedTickingState extends GrimProcessor implements PreViaPack
 
     @Override
     public void onPreViaPacketSend(@NotNull PacketSendEvent event) {
+        // The tick rate came in 1.20.3. An older client never gets these packets and keeps 20 ticks a second
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_20_3)) return;
+
         if (event.getPacketType() == PacketType.Play.Server.TICKING_STEP) {
             ClientStep step = new ClientStep(new WrapperPlayServerTickingStep(event).getTickSteps());
             player.addRealTimeTaskNow(() -> {
