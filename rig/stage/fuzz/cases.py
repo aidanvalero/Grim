@@ -894,6 +894,24 @@ def craft_return_tower(client, fast=False):
     return {'build': [('set', (0, 1, 2), 'crafting_table')], 'effects': [], 'yaw': 0.0, 'ticks': 240, 'events': ev}, clean, clean
 
 
+def chest_cursor_tower(client):
+    # 12-15, the same packet without a window we don't track: open a chest, pick the stone in the inventory up on the
+    # cursor and close. The server puts what the cursor held into the first free slot, the empty hand, with its player
+    # inventory slot packet. Then build up with it
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+    pitch = math.degrees(math.atan2(1.62 - 0.5, 1.5))
+    ev = [(2, 'rcon', f'clear {p}'), (3, 'rcon', f'item replace entity {p} container.9 with minecraft:stone 64'),
+          (8, 'grab', 'on'), (12, 'flick', f'0.0 {pitch:.2f}'), (24, 'down', 'use'), (25, 'up', 'use'),
+          (60, 'clickopen', '27'), (72, 'close', ''), (73, 'flick', '0.0 90.0'), (74, 'down', 'jump'), (74, 'down', 'use'),
+          (214, 'up', 'use'), (214, 'up', 'jump')]
+    clean = [f'clear {p}', f'fill {ox} {y + 1} {oz} {ox} {y + 40} {oz} minecraft:air',
+             f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=60,dz=24]']
+    return {'build': [('set', (0, 1, 2), 'chest')], 'effects': [], 'yaw': 0.0, 'ticks': 230, 'events': ev}, clean, clean
+
+
+BY_NAME['chest-cursor-tower'] = {'make': chest_cursor_tower,
+                                 'expect': '0 on every build: a stack on the cursor when a chest closes lands in the hand, then built up with'}
 BY_NAME['craft-return-tower-fast'] = {'make': lambda c: craft_return_tower(c, fast=True),
                                       'expect': '0 on every build: the same, placing from the tick the stone is back'}
 BY_NAME['craft-return-tower'] = {'make': craft_return_tower,
