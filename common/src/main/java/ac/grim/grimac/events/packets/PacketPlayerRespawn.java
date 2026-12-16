@@ -162,6 +162,8 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     player.isSneaking = false;
                 }
 
+                player.testOnlyRespawnTicks = 14;   // TEST ONLY
+                ac.grim.grimac.utils.anticheat.LogUtil.info("SIMDBG " + player.getName() + " RESPAWN clientVel=" + player.clientVelocity + " sprint=" + player.isSprinting + " ground=" + player.onGround);
                 player.lastOnGround = false;
                 player.clientClaimsLastOnGround = false;
                 player.onGround = false;
