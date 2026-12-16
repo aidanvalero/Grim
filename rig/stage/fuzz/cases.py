@@ -730,6 +730,17 @@ def tick_rate_step(client, rate):
     return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 240, 'events': ev})
 
 
+def tick_rate_respawn(client, rate):
+    # 12-15: forward held round a square at the low rate and frozen, killed three times (immediate respawn is on). Each
+    # respawn is a new level on the client, which starts at the normal rate and not frozen until the server's state is in
+    p = f'AidanFuzz{client}'
+    ev = [(1, 'grab', 'on'), (10, 'down', 'forward'), (30, 'rcon', f'tick rate {rate}'), (40, 'rcon', 'tick freeze')]
+    ev += [(70 + 40 * i, 'rcon', f'kill {p}') for i in range(3)]
+    ev += [(20 + 14 * i, 'look', str(90.0 * ((i + 1) % 4))) for i in range(12)]
+    ev += [(195, 'up', 'forward'), (196, 'rcon', 'tick unfreeze'), (197, 'rcon', 'tick rate 20')]
+    return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 220, 'events': ev})
+
+
 def tick_rate_still(client, rate):
     # 12-15: stand still for 70 ticks at the low rate. A still client sends its position once every 20 ticks
     ev = [(1, 'grab', 'on'), (20, 'rcon', f'tick rate {rate}'), (90, 'rcon', 'tick rate 20')]
@@ -746,6 +757,7 @@ BY_NAME.update({
     'tickrate-5-walk-1.18.1': {'make': lambda c: tick_rate_walk(c, 5), 'version': '1.18.1',
                                'expect': '0 on every build: an old client walks on at its own 20 a second while the server runs 5'},
     'tickrate-5-still': {'make': lambda c: tick_rate_still(c, 5), 'expect': '2.0 flags: standing still at 5 ticks a second'},
+    'tickrate-5-respawn': {'make': lambda c: tick_rate_respawn(c, 5), 'expect': '2.0 flags NegativeTimer: frozen at 5 ticks a second, three respawns'},
     'tickrate-20-freeze': {'make': lambda c: tick_rate(c, 20, 6), 'expect': '0 on every build: freezes at the normal rate'},
 })
 
