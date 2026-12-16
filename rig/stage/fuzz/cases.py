@@ -665,6 +665,47 @@ def spear_swap_wait(client, base, spear, back, walk=False, scroll=False):
     return sc, [f'clear {p}'], [f'clear {p}']
 
 
+def spear_hand_swap(client, gap):
+    # 12-15: a different spear in each hand, the swap hands key every `gap` ticks and a click every tick. The server does
+    # the swap, so the other spear gets to the client a round trip later and its charge starts over on that tick
+    p = f'AidanFuzz{client}'
+    ev = _spear_hotbar(p, {0: IRON_SPEAR}) + [(2, 'rcon', f'item replace entity {p} weapon.offhand with {COPPER_SPEAR}')]
+    ev += [(t, 'lclick', '') for t in range(30, 330)] + [(t, 'press', 'swap') for t in range(40, 330, gap)]
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 340, 'events': ev}
+    return sc, [f'clear {p}'], [f'clear {p}']
+
+
+def spear_server_swap(client, gap):
+    # 12-15: the server puts a different spear in the held slot every `gap` ticks, a click every tick
+    p = f'AidanFuzz{client}'
+    items = (IRON_SPEAR, COPPER_SPEAR)
+    ev = _spear_hotbar(p, {0: IRON_SPEAR}) + [(t, 'lclick', '') for t in range(30, 330)]
+    ev += [(t, 'rcon', f'item replace entity {p} hotbar.0 with {items[(i + 1) % 2]}') for i, t in enumerate(range(40, 330, gap))]
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 340, 'events': ev}
+    return sc, [f'clear {p}'], [f'clear {p}']
+
+
+def spear_server_swap_click(client, flicker=False):
+    # 12-15: no clicks until the spear is charged, then the server puts a different spear in the held slot and one click
+    # goes out 0 to 5 ticks after that. A click before the new spear is there, or on the tick it gets there, still stabs
+    # on the old charge; one after that doesn't stab. flicker = the first spear is back a tick later, so a client that
+    # got both between two ticks never had its charge start over and stabs
+    p = f'AidanFuzz{client}'
+    items = (IRON_SPEAR, COPPER_SPEAR)
+    ev, t, i, cur = _spear_hotbar(p, {0: IRON_SPEAR}), 70, 0, 0
+    while t < 470:
+        ev.append((t, 'rcon', f'item replace entity {p} hotbar.0 with {items[1 - cur]}'))
+        if flicker:
+            ev.append((t + 1, 'rcon', f'item replace entity {p} hotbar.0 with {items[cur]}'))
+        else:
+            cur = 1 - cur
+        ev.append((t + i % 6, 'lclick', ''))
+        t += 40
+        i += 1
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': t + 10, 'events': ev}
+    return sc, [f'clear {p}'], [f'clear {p}']
+
+
 def spear_swap_spam(client, items, gap):
     # a click every tick while the slots go round every `gap` ticks, the swap and a click on the same tick. With the same
     # item in both slots the client keeps its charge through the swaps, with two different spears it starts over
@@ -686,6 +727,14 @@ BY_NAME.update({
                              'expect': '0 on every build: the same while walking'},
     'spear-swap-same': {'make': lambda c: spear_swap_spam(c, (IRON_SPEAR, LUNGE_SPEAR), 7),
                         'expect': '0 on every build: two iron spears, the client keeps its charge through the swaps'},
+    'spear-hand-swap': {'make': lambda c: spear_hand_swap(c, 26),
+                        'expect': '0 on every build: the swap hands key between two spears, a click every tick'},
+    'spear-server-swap': {'make': lambda c: spear_server_swap(c, 26),
+                          'expect': '0 on every build: the server changes the held spear, a click every tick'},
+    'spear-server-swap-click': {'make': lambda c: spear_server_swap_click(c),
+                                'expect': '0 on every build: one click around the tick the server changes the held spear'},
+    'spear-server-flicker-click': {'make': lambda c: spear_server_swap_click(c, flicker=True),
+                                   'expect': '0 on every build: the server changes the held spear and puts it back a tick later'},
     'spear-swap-spears': {'make': lambda c: spear_swap_spam(c, (IRON_SPEAR, COPPER_SPEAR), 26),
                           'expect': '0 on every build: iron and copper spear, each swap on the same tick as a click'},
 })

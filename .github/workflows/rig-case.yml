@@ -15,6 +15,7 @@ on:
       runs: {description: 'runs per case and client', default: '6'}
       pr: {description: 'GrimAnticheat/Grim PR number or owner/repo:branch to fly next to stock (blank = stock only)', default: ''}
       base: {description: 'Grim commit or branch', default: '2.0'}
+      stock: {description: 'no = fly only the pr build', default: 'yes'}
       ping: {description: 'old client job only: one-way delay "<min ms> <max ms>" for the clients on the join relay (1.14.4, 1.18.1), blank = none', default: ''}
 permissions:
   contents: read
@@ -24,6 +25,7 @@ env:
   PR: ${{ inputs.pr || '' }}
   BASE: ${{ inputs.base || '2.0' }}
   PING: ${{ inputs.ping || '' }}
+  STOCK: ${{ inputs.stock || 'yes' }}
   PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
 jobs:
   jars:
@@ -48,7 +50,8 @@ jobs:
             -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
             bash /build_grim.sh /grim /out "$BASE" "$PR" | tee -a "$GITHUB_STEP_SUMMARY"
       - id: plan
-        run: echo "builds=$([ -n "$PR" ] && echo '["stock","pr"]' || echo '["stock"]')" >> "$GITHUB_OUTPUT"
+        # 12-15: stock=no flies only the PR's build
+        run: echo "builds=$([ -n "$PR" ] && { [ "$STOCK" = no ] && echo '["pr"]' || echo '["stock","pr"]'; } || echo '["stock"]')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with: {name: jars, path: jars/}
 
@@ -72,7 +75,13 @@ jobs:
           if [ -z "$SEEDS" ]; then echo "no 26.3 cases"; exit 0; fi
           # 12-04: a case's third party plugin (GSit for gsit-crawl), pinned by sha256 and only when a named case asks for it
           python3 rig/stage/fuzz/plugins.py "$CASES" rig/stage/repro263/plugins >> "$GITHUB_STEP_SUMMARY"
-          docker run --rm -e FUZZ_RETRY_TIMER=3 -e JCMD_PROBE=1 -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
+          # 12-15: ping for the 26.3 clients too, through the same relay (run.sh starts it when HOLD_LAG_FILE is set)
+          LAG=()
+          if [ -n "$PING" ]; then
+            mkdir -p out && echo "0 0" > out/lag.txt && chmod 666 out/lag.txt && echo "ping: $PING" >> "$GITHUB_STEP_SUMMARY"
+            LAG=(-e HOLD_LAG_FILE=/out/lag.txt -e FUZZ_PING="$PING")
+          fi
+          docker run --rm -e FUZZ_RETRY_TIMER=3 -e JCMD_PROBE=1 "${LAG[@]}" -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds $SEEDS --runs $RUNS --clients 1,2"
           grep -h "failed\|FUZZ" out/console.log | tail -40 | tee -a "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4

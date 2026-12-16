@@ -25,9 +25,16 @@ for i in $(seq 1 180); do grep -q 'Done (' /rig/repro263/console.log && break; s
 stamp "server: $(grep -o 'Done ([0-9.]*s)' /rig/repro263/console.log)"
 for i in 1 2; do
   mkdir -p /rig/mc-fuzz/$i && cp /rig/options.txt /rig/mc-fuzz/$i/options.txt
+  # 12-15: with HOLD_LAG_FILE set each client joins through fuzz/hold_join.py (no hold, max 0), which gives it the ping
+  # in that file. suite.py writes FUZZ_PING there once both have joined
+  PORT=25600
+  if [ -n "${HOLD_LAG_FILE:-}" ]; then
+    PORT=$((25600 + i))
+    python3 -I /rig/fuzz/hold_join.py $PORT 25600 /rig/mc-fuzz/$i/logs/latest.log 0 > /out/hold$i.log 2>&1 &
+  fi
   JAVA_TOOL_OPTIONS="-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:$((5005 + i))" \
     /opt/pmc/bin/portablemc --main-dir /cache/mc start --mc-dir /rig/mc-fuzz/$i 26.3 -u AidanFuzz$i --join-server localhost \
-    --join-server-port 25600 --jvm /opt/jdk/bin/java --resolution 320x240 > /out/client$i.log 2>&1 &
+    --join-server-port $PORT --jvm /opt/jdk/bin/java --resolution 320x240 > /out/client$i.log 2>&1 &
   sleep 2
 done
 for i in $(seq 1 300); do [ "$(grep -c 'joined the game' /rig/repro263/console.log)" -ge 2 ] && break; sleep 1; done
