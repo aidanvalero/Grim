@@ -38,6 +38,15 @@ public class OffsetHandler extends Check implements PostPredictionListener {
 
         double offset = predictionComplete.getOffset();
 
+        // TEST ONLY: the ticks after a respawn and every tick over the threshold
+        if (player.testOnlyRespawnTicks > 0 || offset >= threshold) {
+            player.testOnlyRespawnTicks--;
+            ac.grim.grimac.utils.anticheat.LogUtil.info("SIMDBG " + player.getName() + " off=" + String.format("%.6f", offset)
+                    + " predicted=" + player.predictedVelocity.vector + " actual=" + player.actualMovement + " clientVel=" + player.clientVelocity
+                    + " ground=" + player.onGround + " lastGround=" + player.lastOnGround + " sprint=" + player.isSprinting
+                    + " lastSprint=" + player.lastSprintingForSpeed + " speed=" + player.speed + " pos=" + player.x + "," + player.y + "," + player.z);
+        }
+
         if (COMPLETE_CHANNEL.fire(player, this, offset)) return;
 
         if ((offset >= threshold || offset >= immediateSetbackThreshold)) {
