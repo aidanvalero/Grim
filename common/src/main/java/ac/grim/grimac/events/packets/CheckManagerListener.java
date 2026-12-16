@@ -814,6 +814,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         // It didn't leave the spot on that tick either, the tick is idle like any other
         if (VectorUtils.distanceSquared(player.x, player.y, player.z, sent) <= threshold * threshold) return;
 
+        ac.grim.grimac.utils.anticheat.LogUtil.info("SIMDBG " + player.getName() + " REPLAY from=" + player.x + "," + player.y + "," + player.z + " to=" + sent); // TEST ONLY
         updateKnockbackAndExplosions(player);
         // No ground status packet either, so it is the one it sent last
         handleFlying(player, sent.getX(), sent.getY(), sent.getZ(), player.yaw, player.pitch, true, false, player.packetStateData.packetPlayerOnGround, new TeleportAcceptData());
