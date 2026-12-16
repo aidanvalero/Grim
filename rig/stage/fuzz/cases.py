@@ -727,8 +727,6 @@ BY_NAME.update({
                              'expect': '0 on every build: the same while walking'},
     'spear-swap-same': {'make': lambda c: spear_swap_spam(c, (IRON_SPEAR, LUNGE_SPEAR), 7),
                         'expect': '0 on every build: two iron spears, the client keeps its charge through the swaps'},
-    'craft-return-tower': {'make': craft_return_tower,
-                           'expect': '0 on every build: stone handed back from a crafting grid into the hand, then built up with'},
     'spear-hand-swap': {'make': lambda c: spear_hand_swap(c, 26),
                         'expect': '0 on every build: the swap hands key between two spears, a click every tick'},
     'spear-server-swap': {'make': lambda c: spear_server_swap(c, 26),
@@ -891,6 +889,10 @@ def craft_return_tower(client):
     clean = [f'clear {p}', f'fill {ox} {y + 1} {oz} {ox} {y + 40} {oz} minecraft:air',
              f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=60,dz=24]']
     return {'build': [('set', (0, 1, 2), 'crafting_table')], 'effects': [], 'yaw': 0.0, 'ticks': 240, 'events': ev}, clean, clean
+
+
+BY_NAME['craft-return-tower'] = {'make': craft_return_tower,
+                                 'expect': '0 on every build: stone handed back from a crafting grid into the hand, then built up with'}
 
 
 def _window(block, slots):
