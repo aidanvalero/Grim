@@ -8,15 +8,19 @@ env:
   GRIM_URL: https://cdn.modrinth.com/data/LJNGWSvH/versions/iWtmfqjp/grimac-bukkit-2.3.75-9185ebb.jar
   DSRV_URL: https://cdn.modrinth.com/data/UmLGoGij/versions/ATlquwiT/DiscordSRV-Build-1.30.5.jar
   LP_URL: https://cdn.modrinth.com/data/Vebnzrzj/versions/kDV5uNjT/LuckPerms-Bukkit-5.5.95.jar
+  VV131: https://cdn.modrinth.com/data/P1OZGk5p/versions/yUv4dWFN/ViaVersion-5.13.1.jar
+  VV132: https://cdn.modrinth.com/data/P1OZGk5p/versions/kKCCUxhD/ViaVersion-5.13.2.jar
+  VB130: https://cdn.modrinth.com/data/NpvuJQoq/versions/LXAcsvtV/ViaBackwards-5.13.0.jar
+  VB132: https://cdn.modrinth.com/data/NpvuJQoq/versions/dEwi3U1a/ViaBackwards-5.13.2.jar
   VIA_URL: https://cdn.modrinth.com/data/P1OZGk5p/versions/kKCCUxhD/ViaVersion-5.13.2.jar
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        setup: [paper, grim, dsrv, grim-dsrv, grim-lp, grim-dsrv-via, grim-dsrv-70]
+        setup: [b13, b13-nogrim, b13-nocomp, b132]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

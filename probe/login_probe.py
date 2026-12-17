@@ -58,7 +58,10 @@ class Conn:
         data, self.buf = self.buf[start:start + length], self.buf[start + length:]
         if self.threshold >= 0:
             dlen, j = read_varint(data, 0)
-            data = zlib.decompress(data[j:]) if dlen else data[j:]
+            try:
+                data = zlib.decompress(data[j:]) if dlen else data[j:]
+            except zlib.error as e:
+                raise ValueError('bad compressed packet (%s), first bytes %s' % (e, data[:24].hex()))
         pid, j = read_varint(data, 0)
         return pid, data[j:]
 
@@ -146,6 +149,9 @@ def login(host, port, proto, name, wait=40):
             result = 'hung in login'
     except EOFError as e:
         log('closed: %s' % e)
+    except Exception as e:
+        log('PROBE ERROR %s: %s' % (type(e).__name__, e))
+        result = 'probe error'
     finally:
         try:
             c.s.close()
@@ -155,13 +161,17 @@ def login(host, port, proto, name, wait=40):
 
 
 if __name__ == '__main__':
-    host, port = sys.argv[1], int(sys.argv[2])
-    proto, vname = status(host, port)
-    print('server', vname, 'protocol', proto, flush=True)
-    for k in range(int(sys.argv[3]) if len(sys.argv) > 3 else 2):
-        name = 'Probe%d' % (k + 1)
-        res, ev = login(host, port, proto, name)
-        print('==', name, '->', res, flush=True)
-        for e in ev:
-            print('   ', e, flush=True)
-        time.sleep(2)
+    host, port, count = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+    sproto, vname = status(host, port)
+    print('server', vname, 'protocol', sproto, flush=True)
+    for proto in [int(x) for x in sys.argv[4:]] or [sproto]:
+        for k in range(count):
+            name = 'P%dn%d' % (proto, k + 1)
+            try:
+                res, ev = login(host, port, proto, name)
+            except Exception as e:
+                res, ev = 'probe error', ['%s: %s' % (type(e).__name__, e)]
+            print('== protocol', proto, name, '->', res, flush=True)
+            for e in ev:
+                print('   ', e, flush=True)
+            time.sleep(2)
