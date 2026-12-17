@@ -6,6 +6,8 @@ env:
   PAPER71: https://fill-data.papermc.io/v1/objects/78efd34434bddbce82c796b2a5829ecebe1a7ef96260ecb66d380e0da5c69ddd/paper-26.4-71.jar
   PAPER70: https://fill-data.papermc.io/v1/objects/28ba4b3342c4fe2396e8798ace8a924e61798cef0efbf4547244ba3d5a65864b/paper-26.4-70.jar
   GRIM_URL: https://cdn.modrinth.com/data/LJNGWSvH/versions/iWtmfqjp/grimac-bukkit-2.3.75-9185ebb.jar
+  GRIM_PRE: https://cdn.modrinth.com/data/LJNGWSvH/versions/rT5HRVem/grimac-bukkit-2.3.75-dd4a6de.jar
+  GRIM_FIX: https://cdn.modrinth.com/data/LJNGWSvH/versions/OAoy24hd/grimac-bukkit-2.3.75-d98a422.jar
   DSRV_URL: https://cdn.modrinth.com/data/UmLGoGij/versions/ATlquwiT/DiscordSRV-Build-1.30.5.jar
   LP_URL: https://cdn.modrinth.com/data/Vebnzrzj/versions/kDV5uNjT/LuckPerms-Bukkit-5.5.95.jar
   VV131: https://cdn.modrinth.com/data/P1OZGk5p/versions/yUv4dWFN/ViaVersion-5.13.1.jar
@@ -20,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        setup: [b13, b13-nogrim, b13-nocomp, b132]
+        setup: [pre-b13, fix-b13]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

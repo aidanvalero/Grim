@@ -6,8 +6,9 @@ SETUP=$1
 mkdir -p srv/plugins out
 cd srv
 curl -fsSL -o paper.jar "$PAPER70"
-[[ $SETUP != *nogrim* ]] && curl -fsSL -o plugins/grim.jar "$GRIM_URL"
-if [[ $SETUP == b132* ]]; then
+G=$GRIM_URL; [[ $SETUP == pre-* ]] && G=$GRIM_PRE; [[ $SETUP == fix-* ]] && G=$GRIM_FIX
+[[ $SETUP != *nogrim* ]] && curl -fsSL -o plugins/grim.jar "$G"
+if [[ $SETUP == *b132* ]]; then
   curl -fsSL -o plugins/ViaVersion.jar "$VV132"; curl -fsSL -o plugins/ViaBackwards.jar "$VB132"
 else
   curl -fsSL -o plugins/ViaVersion.jar "$VV131"; curl -fsSL -o plugins/ViaBackwards.jar "$VB130"
