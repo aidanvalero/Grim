@@ -790,6 +790,26 @@ BY_NAME.update({
 })
 
 
+def tp_same_spot_look(client):
+    # 12-17: tp-same-spot with the yaw nudged 0.1 every tick through the teleports, a hand resting on the mouse. The
+    # first tick after a teleport still ends within 0.0002 of the last sent position, but on a new yaw, so the client
+    # sends its rotation alone for it instead of nothing
+    sc, before, after = tp_same_spot(client)
+    sc['events'] = sc['events'] + [(29 + i, 'flick', f'{0.1 * (i % 2):.1f} 0') for i in range(100)]
+    return sc, before, after
+
+
+BY_NAME.update({
+    'tp-same-spot-look': {'make': tp_same_spot_look, 'expect': '0 on every build: tp-same-spot with the yaw nudged 0.1 every tick'},
+    'tp-same-spot-look-1.21.8': {'make': tp_same_spot_look, 'version': '1.21.8', 'expect': '0 on every build: the same on a 1.21.8 client'},
+})
+# 12-17: the clients between 1.8 and 1.21.2, which send no tick end
+for _v in ('1.12.2', '1.14.4', '1.18.1'):
+    BY_NAME[f'tp-same-spot-{_v}'] = {'make': tp_same_spot, 'version': _v, 'expect': f'0 on every build: tp-same-spot on a {_v} client'}
+for _v in ('1.8.9', '1.12.2', '1.14.4', '1.18.1'):
+    BY_NAME[f'respawn-walk-{_v}'] = {'make': respawn_walk, 'version': _v, 'expect': f'0 on every build: respawn-walk on a {_v} client'}
+
+
 # 12-14, the boxes a client before 1.13 works out from the blocks next to it. Grim had the chorus plant's sides mixed up
 # (north as east, south and west as north) and looked for a double chest's other half on the wrong axis
 def chorus_walk(client, side):
