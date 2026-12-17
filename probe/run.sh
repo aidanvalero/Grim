@@ -12,7 +12,7 @@ curl -fsSL -o paper.jar "$URL"
 [[ $SETUP == *via* ]] && curl -fsSL -o plugins/ViaVersion.jar "$VIA_URL"
 sha256sum paper.jar plugins/*.jar > ../out/jars.txt 2>/dev/null
 echo "eula=true" > eula.txt
-printf 'online-mode=false\nserver-port=25565\nlevel-type=minecraft\\:flat\nview-distance=4\nsimulation-distance=4\nspawn-protection=0\n' > server.properties
+printf 'online-mode=false\nserver-port=25565\nlevel-type=minecraft\\:flat\nview-distance=4\nsimulation-distance=4\nspawn-protection=0\nwhite-list=false\nenforce-whitelist=false\n' > server.properties
 java -Xms1G -Xmx2G -jar paper.jar --nogui < /dev/null > ../out/server.log 2>&1 &
 PID=$!
 for i in $(seq 1 300); do grep -q 'Done (' ../out/server.log && break; kill -0 $PID 2>/dev/null || break; sleep 1; done
