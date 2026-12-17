@@ -164,6 +164,9 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             return; // The player has permission to cheat
         requiredSetBack.setPlugin(false); // The player has illegal movement, block from vanilla ac override
         if (isPendingSetback()) return; // Don't spam setbacks
+        StackTraceElement from = new Throwable().getStackTrace()[2];
+        ac.grim.grimac.utils.anticheat.LogUtil.info("PULLBACK " + player.getName() + " " + from.getFileName() + ":" + from.getMethodName()
+                + " y=" + player.y + " vy=" + player.clientVelocity.getY() + " water=" + player.wasTouchingWater + " lava=" + player.wasTouchingLava);
 
         // Only let us full resync once every five seconds to prevent unneeded bukkit load
         if (System.currentTimeMillis() - lastWorldResync > 5 * 1000) {
