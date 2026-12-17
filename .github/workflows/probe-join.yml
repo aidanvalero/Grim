@@ -1,0 +1,31 @@
+name: probe-join
+on:
+  push:
+    branches: ['probe/join-264']
+env:
+  PAPER71: https://fill-data.papermc.io/v1/objects/78efd34434bddbce82c796b2a5829ecebe1a7ef96260ecb66d380e0da5c69ddd/paper-26.4-71.jar
+  PAPER70: https://fill-data.papermc.io/v1/objects/28ba4b3342c4fe2396e8798ace8a924e61798cef0efbf4547244ba3d5a65864b/paper-26.4-70.jar
+  GRIM_URL: https://cdn.modrinth.com/data/LJNGWSvH/versions/iWtmfqjp/grimac-bukkit-2.3.75-9185ebb.jar
+  DSRV_URL: https://cdn.modrinth.com/data/UmLGoGij/versions/ATlquwiT/DiscordSRV-Build-1.30.5.jar
+  LP_URL: https://cdn.modrinth.com/data/Vebnzrzj/versions/kDV5uNjT/LuckPerms-Bukkit-5.5.95.jar
+  VIA_URL: https://cdn.modrinth.com/data/P1OZGk5p/versions/kKCCUxhD/ViaVersion-5.13.2.jar
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        setup: [paper, grim, dsrv, grim-dsrv, grim-lp, grim-dsrv-via, grim-dsrv-70]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: bash probe/run.sh ${{ matrix.setup }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: join-${{ matrix.setup }}
+          path: out/
