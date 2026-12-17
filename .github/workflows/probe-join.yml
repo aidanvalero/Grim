@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        setup: [pre-b13, fix-b13]
+        setup: [b13, vbfix-b13, vbfix-b132]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
