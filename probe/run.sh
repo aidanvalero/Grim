@@ -15,7 +15,7 @@ else
 fi
 sha256sum paper.jar plugins/*.jar > ../out/jars.txt 2>/dev/null
 echo "eula=true" > eula.txt
-COMP=256; [[ $SETUP == *nocomp* ]] && COMP=-1
+COMP=256; [[ $SETUP == *nocomp* ]] && COMP=-1; [[ $SETUP == *comp0* ]] && COMP=0
 printf 'online-mode=false\nserver-port=25565\nlevel-type=minecraft\\:flat\nview-distance=4\nsimulation-distance=4\nspawn-protection=0\nwhite-list=false\nenforce-whitelist=false\nnetwork-compression-threshold=%s\n' "$COMP" > server.properties
 java -Xms1G -Xmx2G -jar paper.jar --nogui < /dev/null > ../out/server.log 2>&1 &
 PID=$!
