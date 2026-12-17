@@ -862,6 +862,33 @@ for _v in ('1.8.9', '1.12.2', '1.14.4', '26.3'):
         BY_NAME[f'sink-{_n}-{_v}'] = {'make': _sink(_f, _d), 'version': _v, 'expect': 'no flag on any build, count PULLBACK lines'}
 
 
+# 12-16, Axionize's instant break change (eaa70d5e8): WrongBreak judges a start by the selected slot alone now. A number
+# key and a click on the same tick send the start before the slot: Minecraft#tick sends the held slot in
+# MultiPlayerGameMode#tick, before handleKeybinds, and startDestroyBlock doesn't send it. So dig dirt by hand, look up so
+# it cancels, key to shears and click the leaves on one tick (instant with shears, 6 ticks by hand), then key back and
+# look at the dirt with the attack key still down: the client finishes it with no new start
+def key_shears_leaves(client):
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+    dirt = f'0.0 {math.degrees(math.atan2(0.12, 1.5)):.2f}'
+    leaves = f'{-math.degrees(math.atan2(1.25, 1.5)):.2f} {math.degrees(math.atan2(0.12, math.hypot(1.25, 1.5))):.2f}'
+    ev, t = _spear_hotbar(p, {1: 'minecraft:shears'}), 30
+    while t < 330:
+        ev += [(t, 'rcon', f'setblock {ox} {y + 2} {oz + 2} minecraft:dirt'),
+               (t, 'rcon', f'setblock {ox + 1} {y + 2} {oz + 2} minecraft:oak_leaves[persistent=true]'),
+               (t + 4, 'flick', dirt), (t + 6, 'down', 'attack'), (t + 12, 'flick', '0.0 -80.0'), (t + 14, 'up', 'attack'),
+               (t + 16, 'flick', leaves), (t + 18, 'press', 'hotbar 1'), (t + 18, 'down', 'attack'),
+               (t + 19, 'press', 'hotbar 0'), (t + 19, 'flick', dirt), (t + 42, 'up', 'attack')]
+        t += 50
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': t + 10, 'events': ev}
+    return sc, [f'clear {p}'], [f'clear {p}']
+
+
+for _v in ('26.3', '1.21.8'):
+    BY_NAME['key-shears-leaves' + ('' if _v == '26.3' else f'-{_v}')] = {
+        'make': key_shears_leaves, 'version': _v, 'expect': 'WrongBreak on 2.0 since the instant break change (eaa70d5e8), 0 before'}
+
+
 # 12-15, ManInMyVan's pre-via change (3065): open a block's window and click around in it. Window numbers differ by version
 # (1.20.3 put the crafter in front of the rest), so a 1.14.4 client's loom has the number a 26.3 server has for a lectern
 def window_click(client, block, slots):
