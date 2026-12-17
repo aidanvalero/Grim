@@ -803,10 +803,13 @@ BY_NAME.update({
     'tp-same-spot-look': {'make': tp_same_spot_look, 'expect': '0 on every build: tp-same-spot with the yaw nudged 0.1 every tick'},
     'tp-same-spot-look-1.21.8': {'make': tp_same_spot_look, 'version': '1.21.8', 'expect': '0 on every build: the same on a 1.21.8 client'},
 })
-# 12-17: the clients between 1.8 and 1.21.2, which send no tick end
-for _v in ('1.12.2', '1.14.4', '1.18.1'):
+# 12-17: the clients between 1.8 and 1.21.2, which send no tick end. 1.18.2 is the first to send its position once
+# it is 0.0002 from the last one it sent instead of 0.03 (Grim's isPointThree)
+for _v in ('1.12.2', '1.14.4', '1.18.1', '1.18.2'):
     BY_NAME[f'tp-same-spot-{_v}'] = {'make': tp_same_spot, 'version': _v, 'expect': f'0 on every build: tp-same-spot on a {_v} client'}
-for _v in ('1.8.9', '1.12.2', '1.14.4', '1.18.1'):
+for _v in ('1.18.1', '1.18.2'):
+    BY_NAME[f'tp-same-spot-look-{_v}'] = {'make': tp_same_spot_look, 'version': _v, 'expect': f'0 on every build: tp-same-spot-look on a {_v} client'}
+for _v in ('1.8.9', '1.12.2', '1.14.4', '1.18.1', '1.18.2'):
     BY_NAME[f'respawn-walk-{_v}'] = {'make': respawn_walk, 'version': _v, 'expect': f'0 on every build: respawn-walk on a {_v} client'}
 
 
