@@ -13,12 +13,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {paper: 1.12.2, grim: none}
-          - {paper: 1.12.2, grim: 2.3.75-a5e8a5d}
-          - {paper: 1.12.2, grim: 2.3.75-a3e42e5}
-          - {paper: 1.8.8, grim: 2.3.75-a3e42e5}
-          - {paper: 1.16.5, grim: 2.3.75-a3e42e5}
-          - {paper: 1.21.11, grim: 2.3.75-a3e42e5}
+          - {paper: 1.8.8, grim: grim-latedecomp.jar, clients: '26.4.1 26.4.1 26.4.1 26.4.1 26.4.1 26.3', comp: 256}
+          - {paper: 1.12.2, grim: grim-latedecomp.jar, clients: '26.4.1 26.4.1 26.4.1 26.4.1 26.4.1 26.3', comp: 256}
+          - {paper: 1.12.2, grim: grim-latedecomp.jar, clients: '26.4.1 26.4.1 26.4.1 26.3', comp: 0}
+          - {paper: 1.12.2, grim: grim-latedecomp.jar, clients: '26.4.1 26.4.1 26.3', comp: -1}
+          - {paper: 1.16.5, grim: grim-latedecomp.jar, clients: '26.4.1 26.4.1 26.4.1 26.4.1 26.4.1 26.3', comp: 256}
+          - {paper: 1.21.11, grim: grim-latedecomp.jar, clients: '26.4.1 26.4.1 26.3', comp: 256}
+          - {paper: 26.4.1, grim: grim-latedecomp.jar, clients: '1.21.11 26.3 26.4.1', comp: 256, vb: 5.13.2}
+          - {paper: 26.4.1, grim: 2.3.75-a3e42e5, clients: '1.21.11 26.3 26.4.1', comp: 256, vb: 5.13.2}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -29,11 +31,11 @@ jobs:
       - name: join
         run: |
           mkdir -p out mc-cache
-          docker run --rm -e PAPER=${{ matrix.paper }} -e GRIM=${{ matrix.grim }} -e VIA=5.13.2 -e CLIENTS="26.4.1 26.4.1 26.4.1 26.3" \
+          docker run --rm -e PAPER=${{ matrix.paper }} -e GRIM=${{ matrix.grim }} -e VIA=5.13.2 -e CLIENTS="${{ matrix.clients }}" -e THRESHOLD=${{ matrix.comp }} -e VIA_BACKWARDS=${{ matrix.vb }} \
             -v "$PWD/probe:/probe2:ro" -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" \
             -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci bash /probe2/join_old.sh
           { echo "| paper | grim | client | result | packetevents errors | time | why |"; echo "|---|---|---|---|---|---|---|"; cat out/result.md; echo; echo '```'; cat out/errors.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           cat out/result.md out/errors.txt
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'join-${{ matrix.paper }}-${{ matrix.grim }}', path: out/}
+        with: {name: 'join-${{ matrix.paper }}-${{ matrix.grim }}-${{ matrix.comp }}', path: out/}

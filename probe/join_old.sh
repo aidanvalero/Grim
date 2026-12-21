@@ -17,12 +17,14 @@ curl -fsSL -o paper.jar "$(curl -fsSL "https://fill.papermc.io/v3/projects/paper
 curl -fsSL -o plugins/ViaVersion.jar "$(modrinth viaversion "$VIA")"
 if [ -f "/probe2/$GRIM" ]; then cp "/probe2/$GRIM" plugins/grim.jar
 elif [ "$GRIM" != none ]; then curl -fsSL -o plugins/grim.jar "$(modrinth grimac "$GRIM")"; fi
+[ -n "${VIA_BACKWARDS:-}" ] && curl -fsSL -o plugins/ViaBackwards.jar "$(modrinth viabackwards "$VIA_BACKWARDS")"
 sha256sum paper.jar plugins/*.jar > /out/jars.txt
 echo eula=true > eula.txt
 FLAT=FLAT; GUI=nogui; SJAVA=/opt/jre17/bin/java
 [[ $PAPER == 1.16.5 ]] && FLAT=flat
 [[ $PAPER == 1.21.11 ]] && FLAT='minecraft\:flat' GUI=--nogui SJAVA=/opt/jdk21/bin/java
-printf 'online-mode=false\nwhite-list=false\nserver-port=25600\nnetwork-compression-threshold=256\nlevel-type=%s\nspawn-protection=0\nview-distance=4\nuse-native-transport=false\n' "$FLAT" > server.properties
+[[ $PAPER == 26.* ]] && FLAT='minecraft\:flat' GUI=--nogui SJAVA=/opt/jdk/bin/java
+printf 'online-mode=false\nwhite-list=false\nserver-port=25600\nnetwork-compression-threshold=%s\nlevel-type=%s\nspawn-protection=0\nview-distance=4\nuse-native-transport=false\n' "${THRESHOLD:-256}" "$FLAT" > server.properties
 $SJAVA -DPaper.IgnoreJavaVersion=true -Xms1G -Xmx2G -jar paper.jar $GUI > console.log 2>&1 < /dev/null &
 for v in $(printf '%s\n' $CLIENTS | sort -u); do /opt/pmc/bin/portablemc --main-dir /cache/mc start "$v" --dry >> /out/pmc-install.log 2>&1; done
 for i in $(seq 1 300); do grep -q 'Done (' console.log && break; sleep 1; done
@@ -46,7 +48,7 @@ for v in $CLIENTS; do
   E=$(( $(grep -c -E "$ERR" console.log) - E0 ))
   if grep -q -E "$NAME.*(lost connection|left the game)" console.log; then [ "$E" -gt 0 ] && RESULT=kicked || RESULT=dropped; fi
   WHY=$(tail -n +$((L0 + 1)) console.log | grep -m1 -E "Failed to map the Packet ID|InformativeException|lost connection" | sed 's/^.*\]: //' | cut -c1-190)
-  echo "| $PAPER | $GRIM | $v #$K | $RESULT | $E | ${T}s | ${WHY:--} |" | tee -a /out/result.md
+  echo "| $PAPER (${THRESHOLD:-256}) | $GRIM | $v #$K | $RESULT | $E | ${T}s | ${WHY:--} |" | tee -a /out/result.md
   pkill -f 'net.minecraft.client.main.Main'; pkill -f portablemc; sleep 6
 done
 grep -n -E "$ERR|Disconnected J|lost connection" console.log | cut -c1-260 | head -30 > /out/errors.txt
