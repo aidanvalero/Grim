@@ -5,7 +5,9 @@
 # towards it and away, and the attacker's KeyDriver writes where the target really was on its screen every tick.
 #   old: the attacker is the 1.14.4 client (no tick end packet), the target the 1.21.8 one, both through ViaBackwards
 #   new: two 26.3 clients (the attacker sends tick end packets), the comparison
-#   gh workflow run rig-duel.yml --repo aidanvalero/Grim --ref rig [-f rounds=30] [-f seed=1] [-f debug=...]
+#   mc (12-21): run the new job on another version, server and both clients, e.g. 26.4.1 (Paper 26.4.1-81, hash-pinned
+#     below); the old job is skipped then. Added to fly Cyramek's 26.4 interpolation rewrite (Grim PR 3111) on real clients.
+#   gh workflow run rig-duel.yml --repo aidanvalero/Grim --ref rig [-f rounds=30] [-f seed=1] [-f debug=...] [-f mc=26.4.1]
 # rig/duel_report.py lines the two up. Nothing here expects a flag. A push that changes this file or duel.py runs it once.
 name: rig-duel
 on:
@@ -20,6 +22,7 @@ on:
       seed: {description: 'schedule seed', default: '1'}
       modes: {description: 'attacker styles, cycled round by round (still, wiggle, freeze, move, stop)', default: 'still,wiggle,freeze'}
       post: {description: 'anything here: Reach.enable-post-packet on in the rig config (a transaction just before each flush)', default: ''}
+      mc: {description: 'new job version, server and clients (26.3 or 26.4.1); anything but 26.3 skips the old job', default: '26.3'}
 permissions:
   contents: read
 env:
@@ -29,6 +32,7 @@ env:
   SEED: ${{ inputs.seed || '1' }}
   MODES: ${{ inputs.modes || 'still,wiggle,freeze' }}
   POST: ${{ inputs.post || '' }}
+  MC: ${{ inputs.mc || '26.3' }}
   PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
 jobs:
   jars:
@@ -55,6 +59,7 @@ jobs:
 
   old:
     needs: jars
+    if: ${{ !inputs.mc || inputs.mc == '26.3' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -92,11 +97,23 @@ jobs:
       - uses: ./.github/actions/rig-setup
       - uses: actions/download-artifact@v4
         with: {name: jars, path: rig/stage/grim-jars}
-      - name: two 26.3 clients
+      - name: Paper ${{ env.MC }} in place of 26.3 (hash-pinned)
+        if: env.MC != '26.3'
+        run: |
+          case "$MC" in
+            26.4.1) SHA=4fb4350f1b0f19aab3b0f0467b7f0c2607b2d14f4b2920b8605eef35b2c28e20; JAR=paper-26.4.1-81.jar ;;
+            *) echo "no pinned Paper build for $MC" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1 ;;
+          esac
+          cd rig/stage/repro263
+          curl -fsSL -o paper.jar "https://fill-data.papermc.io/v1/objects/$SHA/$JAR"
+          echo "$SHA  paper.jar" | sha256sum -c
+          java -Dpaperclip.patchonly=true -jar paper.jar
+          echo "server: $JAR, clients: $MC" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: two ${{ env.MC }} clients
         run: |
           if [ -n "$POST" ]; then sed -i 's/enable-post-packet: false/enable-post-packet: true/' rig/stage/repro263/plugins/GrimAC/config.yml; fi
           mkdir -p out/duel
-          docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
+          docker run --rm -e MC -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run.sh pr.jar duel - "" "python3 -I fuzz/duel.py new --attacker 1 --target 2 --rounds $ROUNDS --seed $SEED --modes $MODES"
       - uses: actions/upload-artifact@v4
         if: always()

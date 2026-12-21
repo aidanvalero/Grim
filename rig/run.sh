@@ -1,9 +1,10 @@
 #!/bin/bash
-# One CI-shaped job: a fresh server with the given Grim jar, 2 vanilla 26.3 clients under Xvfb + Mesa, then suite.py.
+# One CI-shaped job: a fresh server with the given Grim jar, 2 vanilla clients ($MC, default 26.3) under Xvfb + Mesa, then suite.py.
 #   run.sh <grim jar> <label> "<suite args>" ["<second suite args>"] ["<extra command run from /rig>"]
 #   suite args "-" skips the suite, for a job that only runs the extra command (the nightly fuzz)
 set -u
 JAR=$1; LABEL=$2; SUITE1=$3; SUITE2=${4:-}; EXTRA=${5:-}
+MC=${MC:-26.3}   # client version; the job puts the matching Paper jar in repro263 (rig-duel mc input)
 T0=$(date +%s)
 stamp() { echo "$(( $(date +%s) - T0 ))s $*" | tee -a /out/timing.txt; }
 rm -rf /rig && cp -r /stage/rig /rig
@@ -19,14 +20,14 @@ export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null SDL_VIDEO_FORCE_E
 Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 &
 stamp "start: $(nproc) cpus, $(/opt/jdk/bin/java -version 2>&1 | sed -n 2p)"
 cd /rig/repro263 && /opt/jdk/bin/java -Xms1G -Xmx3G -jar paper.jar --nogui > console.log 2>&1 &
-/opt/pmc/bin/portablemc --main-dir /cache/mc start 26.3 --dry > /out/pmc-install.log 2>&1
-stamp "client 26.3 installed (exit $?)"
+/opt/pmc/bin/portablemc --main-dir /cache/mc start "$MC" --dry > /out/pmc-install.log 2>&1
+stamp "client $MC installed (exit $?)"
 for i in $(seq 1 180); do grep -q 'Done (' /rig/repro263/console.log && break; sleep 1; done
 stamp "server: $(grep -o 'Done ([0-9.]*s)' /rig/repro263/console.log)"
 for i in 1 2; do
   mkdir -p /rig/mc-fuzz/$i && cp /rig/options.txt /rig/mc-fuzz/$i/options.txt
   JAVA_TOOL_OPTIONS="-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:$((5005 + i))" \
-    /opt/pmc/bin/portablemc --main-dir /cache/mc start --mc-dir /rig/mc-fuzz/$i 26.3 -u AidanFuzz$i --join-server localhost \
+    /opt/pmc/bin/portablemc --main-dir /cache/mc start --mc-dir /rig/mc-fuzz/$i "$MC" -u AidanFuzz$i --join-server localhost \
     --join-server-port 25600 --jvm /opt/jdk/bin/java --resolution 320x240 > /out/client$i.log 2>&1 &
   sleep 2
 done
