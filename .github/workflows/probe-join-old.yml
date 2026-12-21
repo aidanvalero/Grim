@@ -1,0 +1,39 @@
+name: probe-join-old
+# Real 26.4.1 clients joining servers without Paper's compression event (1.8.8, 1.12.2, 1.16.5), 1.21.11 as the control
+on:
+  push:
+    branches: ['probe/join-1122']
+permissions:
+  contents: read
+jobs:
+  join:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {paper: 1.12.2, grim: none}
+          - {paper: 1.12.2, grim: 2.3.75-a5e8a5d}
+          - {paper: 1.12.2, grim: 2.3.75-a3e42e5}
+          - {paper: 1.8.8, grim: 2.3.75-a3e42e5}
+          - {paper: 1.16.5, grim: 2.3.75-a3e42e5}
+          - {paper: 1.21.11, grim: 2.3.75-a3e42e5}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: {path: mc-cache, key: mc-probe-old-26.4.1-26.3-portablemc-5.0.6-v1}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
+      - name: join
+        run: |
+          mkdir -p out mc-cache
+          docker run --rm -e PAPER=${{ matrix.paper }} -e GRIM=${{ matrix.grim }} -e VIA=5.13.2 -e CLIENTS="26.4.1 26.4.1 26.4.1 26.3" \
+            -v "$PWD/probe:/probe2:ro" -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" \
+            -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci bash /probe2/join_old.sh
+          { echo "| paper | grim | client | result | packetevents errors | time | why |"; echo "|---|---|---|---|---|---|---|"; cat out/result.md; echo; echo '```'; cat out/errors.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          cat out/result.md out/errors.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'join-${{ matrix.paper }}-${{ matrix.grim }}', path: out/}
