@@ -13,8 +13,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {paper: 1.12.2, grim: 2.3.75-a3e42e5, clients: '26.4.1 26.4.1 26.4.1 26.4.1', comp: -1}
-          - {paper: 1.12.2, grim: 2.3.75-a5e8a5d, clients: '26.4.1 26.4.1 26.4.1 26.4.1', comp: -1}
+          - {paper: 1.8.8, grim: grim-latedecomp.jar, clients: '26.4.1 26.4.1 26.4.1 26.3', comp: 256}
+          - {paper: 1.12.2, grim: grim-latedecomp.jar, clients: '26.4.1 26.4.1 26.4.1 26.3', comp: 256}
+          - {paper: 1.16.5, grim: grim-latedecomp.jar, clients: '26.4.1 26.4.1 26.4.1 26.3', comp: 256}
+          - {paper: spigot-1.20.4, grim: none, clients: '26.4.1 26.4.1 26.3', comp: 256}
+          - {paper: spigot-1.20.4, grim: 2.3.75-a3e42e5, clients: '26.4.1 26.4.1 26.4.1 26.3', comp: 256}
+          - {paper: spigot-1.20.4, grim: grim-latedecomp.jar, clients: '26.4.1 26.4.1 26.4.1 26.4.1 26.3', comp: 256}
+          - {paper: 26.4.1, grim: grim-latedecomp.jar, clients: '1.21.11 26.3 26.4.1', comp: 256, vb: 5.13.2}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -22,6 +27,15 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
+      - if: startsWith(matrix.paper, 'spigot')
+        uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - if: startsWith(matrix.paper, 'spigot')
+        name: build spigot
+        run: |
+          mkdir bt && cd bt && curl -fsSL -o BuildTools.jar https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar
+          java -jar BuildTools.jar --rev 1.20.4 --output-dir ../probe > bt.log 2>&1 || { tail -30 bt.log; exit 1; }
+          ls -la ../probe
       - name: join
         run: |
           mkdir -p out mc-cache

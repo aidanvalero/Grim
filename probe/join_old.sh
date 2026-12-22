@@ -12,8 +12,8 @@ modrinth() {
   curl -fsSL -G "https://api.modrinth.com/v2/project/$1/version" --data-urlencode 'loaders=["paper"]' \
     | python3 -c 'import json, sys; print(next(v for v in json.load(sys.stdin) if v["version_number"] == sys.argv[1])["files"][0]["url"])' "$2"
 }
-curl -fsSL -o paper.jar "$(curl -fsSL "https://fill.papermc.io/v3/projects/paper/versions/$PAPER/builds" \
-  | python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["downloads"]["server:default"]["url"])')"
+if [[ $PAPER == spigot-* ]]; then cp "/probe2/$PAPER.jar" paper.jar; else curl -fsSL -o paper.jar "$(curl -fsSL "https://fill.papermc.io/v3/projects/paper/versions/$PAPER/builds" \
+  | python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["downloads"]["server:default"]["url"])')"; fi
 curl -fsSL -o plugins/ViaVersion.jar "$(modrinth viaversion "$VIA")"
 if [ -f "/probe2/$GRIM" ]; then cp "/probe2/$GRIM" plugins/grim.jar
 elif [ "$GRIM" != none ]; then curl -fsSL -o plugins/grim.jar "$(modrinth grimac "$GRIM")"; fi
@@ -23,6 +23,7 @@ echo eula=true > eula.txt
 FLAT=FLAT; GUI=nogui; SJAVA=/opt/jre17/bin/java
 [[ $PAPER == 1.16.5 ]] && FLAT=flat
 [[ $PAPER == 1.21.11 ]] && FLAT='minecraft\:flat' GUI=--nogui SJAVA=/opt/jdk21/bin/java
+[[ $PAPER == spigot-1.20.4 ]] && FLAT='minecraft\:flat' SJAVA=/opt/jdk21/bin/java
 [[ $PAPER == 26.* ]] && FLAT='minecraft\:flat' GUI=--nogui SJAVA=/opt/jdk/bin/java
 printf 'online-mode=false\nwhite-list=false\nserver-port=25600\nnetwork-compression-threshold=%s\nlevel-type=%s\nspawn-protection=0\nview-distance=4\nuse-native-transport=false\n' "${THRESHOLD:-256}" "$FLAT" > server.properties
 $SJAVA -DPaper.IgnoreJavaVersion=true -Xms1G -Xmx2G -jar paper.jar $GUI > console.log 2>&1 < /dev/null &
