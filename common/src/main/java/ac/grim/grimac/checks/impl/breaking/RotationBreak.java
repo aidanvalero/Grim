@@ -62,6 +62,8 @@ public class RotationBreak extends Check implements BlockBreakListener, PostFlyi
         if (didRayTraceHit(blockBreak)) {
             flagBuffer = Math.max(0, flagBuffer - 0.1);
         } else {
+            ac.grim.grimac.utils.anticheat.LogUtil.info("RBDBG " + player.getName() + " " + player.getClientVersion() + " " + blockBreak.action + " " + blockBreak.position
+                    + " block=" + blockBreak.block.getType().getName() + " eye=" + player.x + "," + player.y + "," + player.z + " buffer=" + flagBuffer + " forced=" + ignorePost + " " + player.rbDebug);
             flagBuffer = 1;
             if (!ignorePost) { // Don't flag twice
                 flag(V.write(verbose()).bool(false)

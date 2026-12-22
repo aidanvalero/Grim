@@ -187,15 +187,15 @@ public class CheckManagerListener extends PacketListenerAbstract {
                 player.z = posFromVehicle.getZ();
             }
 
-            // Less than 15 milliseconds ago means this is likely (fix all look vectors being a tick behind server sided)
-            // Or mojang had the idle packet... for the 1.7/1.8 clients
-            // No idle packet on 1.9+
+            player.rbDebug = "look=" + hasLook + " gap=" + (now - player.lastBlockBreak) + " before=" + player.yaw + "/" + player.pitch
+                    + " new=" + yaw + "/" + pitch + " last=" + player.lastYaw + "/" + player.lastPitch + " left=" + player.queuedBreaks.size();
             if ((now - player.lastBlockBreak < 15 || player.getClientVersion().isOlderThan(ClientVersion.V_1_9)) && hasLook) {
                 player.yaw = yaw;
                 player.pitch = pitch;
             }
 
             player.checkManager.onPostFlyingBlockBreak(blockBreak);
+            player.rbDebug = "";
 
             player.x = lastX;
             player.y = lastY;
