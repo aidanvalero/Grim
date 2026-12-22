@@ -1,120 +1,91 @@
-# Legit hits on a moving player, recorded on both sides (11-30, issue 2802: Grim's reach box on 1.9-1.21.1 clients).
-# The server runs Grim with aidanvalero/Grim's debug/reach-timing on top of base, which writes rt.log (every transaction,
-# every tick packet with Grim's own "ticking reliably" verdict, every target update and every attack with the box Grim
-# accepts the target in). rig/stage/fuzz/duel.py has one client stand and left-click at another that walks and sprints
-# towards it and away, and the attacker's KeyDriver writes where the target really was on its screen every tick.
-#   old: the attacker is the 1.14.4 client (no tick end packet), the target the 1.21.8 one, both through ViaBackwards
-#   new: two 26.3 clients (the attacker sends tick end packets), the comparison
-#   mc (12-21): run the new job on another version, server and both clients, e.g. 26.4.1 (Paper 26.4.1-81, hash-pinned
-#     below); the old job is skipped then. Added to fly Cyramek's 26.4 interpolation rewrite (Grim PR 3111) on real clients.
-#   gh workflow run rig-duel.yml --repo aidanvalero/Grim --ref rig [-f rounds=30] [-f seed=1] [-f debug=...] [-f mc=26.4.1]
-# rig/duel_report.py lines the two up. Nothing here expects a flag. A push that changes this file or duel.py runs it once.
+# rig-dup: this branch flies ManInMyVan's PR 2062 again (rig/dup.sh, rig/stage/fuzz/dup2062_sweep.py), 1.18.1 client on Paper
+# 26.3 (ViaVersion + ViaBackwards), 1.16.5 (ViaVersion) and 1.18.1 (no Via): 2.0, his branch, and his branch with one line changed
+#   gh workflow run rig-duel.yml --repo aidanvalero/Grim --ref rig-dup [-f base=2.0] [-f pr=...] [-f fix=...]
 name: rig-duel
 on:
-  push:
-    branches: [rig]
-    paths: ['.github/workflows/rig-duel.yml', 'rig/stage/fuzz/duel.py']
   workflow_dispatch:
     inputs:
-      base: {description: 'Grim commit or branch the debug branch goes on', default: '2.0'}
-      debug: {description: 'owner/repo:branch with the rt.log lines', default: 'aidanvalero/Grim:debug/reach-timing'}
-      rounds: {description: 'rounds per job (each about 6 s of clicking)', default: '30'}
-      seed: {description: 'schedule seed', default: '1'}
-      modes: {description: 'attacker styles, cycled round by round (still, wiggle, freeze, move, stop)', default: 'still,wiggle,freeze'}
-      post: {description: 'anything here: Reach.enable-post-packet on in the rig config (a transaction just before each flush)', default: ''}
-      mc: {description: 'new job version, server and clients (26.3 or 26.4.1); anything but 26.3 skips the old job', default: '26.3'}
+      base: {description: 'Grim commit or branch', default: '2.0'}
+      pr: {description: 'PR number or owner/repo:branch', default: 'aidanvalero/Grim:test/2062-log'}
+      fix: {description: 'the same with the fix', default: 'aidanvalero/Grim:test/2062-fix-log'}
 permissions:
   contents: read
 env:
   BASE: ${{ inputs.base || '2.0' }}
-  DEBUG: ${{ inputs.debug || 'aidanvalero/Grim:debug/reach-timing' }}
-  ROUNDS: ${{ inputs.rounds || '30' }}
-  SEED: ${{ inputs.seed || '1' }}
-  MODES: ${{ inputs.modes || 'still,wiggle,freeze' }}
-  POST: ${{ inputs.post || '' }}
-  MC: ${{ inputs.mc || '26.3' }}
   PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
 jobs:
   jars:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - {name: pr, ref: '${{ inputs.pr }}'}
+          - {name: fix, ref: '${{ inputs.fix }}'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with: {repository: GrimAnticheat/Grim, ref: '2.0', path: grim, fetch-depth: 0, persist-credentials: false}
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with: {path: gradle-home, key: 'gradle-${{ github.run_id }}', restore-keys: gradle-}
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
-      - name: build the debug branch on base
+      - name: build ${{ matrix.name }}
+        env: {REF: '${{ matrix.ref }}'}
         run: |
           set -o pipefail
           mkdir -p jars gradle-home
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
             -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
-            bash /build_grim.sh /grim /out "$BASE" "$DEBUG" | tee -a "$GITHUB_STEP_SUMMARY"
+            bash /build_grim.sh /grim /out "$BASE" "$REF" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir up && mv jars/pr.jar up/${{ matrix.name }}.jar && { [ ${{ matrix.name }} = fix ] || mv jars/stock.jar up/; }
       - uses: actions/upload-artifact@v4
-        with: {name: jars, path: jars/}
+        with: {name: 'jars-${{ matrix.name }}', path: up/}
 
-  old:
+  sweep:
     needs: jars
-    if: ${{ !inputs.mc || inputs.mc == '26.3' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {server: '26.3', build: stock, option: 'none', cases: all, lag: 0}
+          - {server: '26.3', build: pr, option: 'off', cases: lag, lag: 0}
+          - {server: '26.3', build: pr, option: 'on', cases: all, lag: 0}
+          - {server: '26.3', build: fix, option: 'on', cases: all, lag: 0}
+          - {server: '26.3', build: pr, option: 'on', cases: lag, lag: 100}
+          - {server: '26.3', build: fix, option: 'on', cases: lag, lag: 100}
+          - {server: '1.16.5', build: stock, option: 'none', cases: lag, lag: 0}
+          - {server: '1.16.5', build: pr, option: 'on', cases: all, lag: 0}
+          - {server: '1.16.5', build: fix, option: 'on', cases: all, lag: 0}
+          - {server: '1.18.1', build: stock, option: 'none', cases: lag, lag: 0}
+          - {server: '1.18.1', build: pr, option: 'on', cases: all, lag: 0}
+          - {server: '1.18.1', build: fix, option: 'on', cases: all, lag: 0}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rig-setup
       - uses: actions/cache@v4
-        with: {path: mc-cache-old, key: mc-1.14.4-1.21.8-1.18.1-portablemc-5.0.6-v1}
+        with: {path: mc-cache-old, key: mc-old-1.18.1-portablemc-5.0.6-v1}
       - uses: actions/download-artifact@v4
-        with: {name: jars, path: rig/stage/grim-jars}
-      - name: 1.14.4 attacker, 1.21.8 target, through ViaBackwards
+        with: {pattern: 'jars-*', merge-multiple: true, path: rig/stage/grim-jars}
+      - name: Paper ${{ matrix.server }} (hash-pinned)
+        if: matrix.server != '26.3'
         run: |
-          if [ -n "$POST" ]; then sed -i 's/enable-post-packet: false/enable-post-packet: true/' rig/stage/repro263/plugins/GrimAC/config.yml; fi
-          grep -n "enable-post-packet" rig/stage/repro263/plugins/GrimAC/config.yml | tee -a "$GITHUB_STEP_SUMMARY"
-          # the 1.14.4 client sometimes drops while it is held in the login phase: a fresh server and clients up to three times
-          mkdir -p mc-cache-old
-          for try in 1 2 3; do
-            mkdir -p out/duel
-            docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
-              bash /run_old.sh pr.jar duel-old - "python3 -I fuzz/duel.py old --attacker 1 --target 2 --rounds $ROUNDS --seed $SEED --modes $MODES"
-            if grep -q -s "^T .* tgt=[0-9]" out/duel/old-r*.txt; then break; fi
-            echo "attempt $try: no tick with a target in the attacker's trace" | tee -a "$GITHUB_STEP_SUMMARY"
-            mkdir -p failed && mv out "failed/$try"
-          done
-          mkdir -p out
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: duel-old, path: 'out/'}
-
-  new:
-    needs: jars
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/rig-setup
-      - uses: actions/download-artifact@v4
-        with: {name: jars, path: rig/stage/grim-jars}
-      - name: Paper ${{ env.MC }} in place of 26.3 (hash-pinned)
-        if: env.MC != '26.3'
-        run: |
-          case "$MC" in
-            26.4.1) SHA=4fb4350f1b0f19aab3b0f0467b7f0c2607b2d14f4b2920b8605eef35b2c28e20; JAR=paper-26.4.1-81.jar ;;
-            *) echo "no pinned Paper build for $MC" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1 ;;
+          case "${{ matrix.server }}" in
+            1.16.5) SHA=e67da4851d08cde378ab2b89be58849238c303351ed2482181a99c2c2b489276; JAR=paper-1.16.5-794.jar ;;
+            1.18.1) SHA=a94917a4472c2cbc9907a15c666bbb784f95ecd7b53c77bc08fe71103e5487f5; JAR=paper-1.18.1-216.jar ;;
           esac
-          cd rig/stage/repro263
-          curl -fsSL -o paper.jar "https://fill-data.papermc.io/v1/objects/$SHA/$JAR"
-          echo "$SHA  paper.jar" | sha256sum -c
-          java -Dpaperclip.patchonly=true -jar paper.jar
-          echo "server: $JAR, clients: $MC" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: two ${{ env.MC }} clients
+          curl -fsSL -o "rig/stage/paper-${{ matrix.server }}.jar" "https://fill-data.papermc.io/v1/objects/$SHA/$JAR"
+          echo "$SHA  rig/stage/paper-${{ matrix.server }}.jar" | sha256sum -c
+      - name: ${{ matrix.server }} ${{ matrix.build }} ${{ matrix.option }} ${{ matrix.lag }}
         run: |
-          if [ -n "$POST" ]; then sed -i 's/enable-post-packet: false/enable-post-packet: true/' rig/stage/repro263/plugins/GrimAC/config.yml; fi
-          mkdir -p out/duel
-          docker run --rm -e MC -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
-            bash /run.sh pr.jar duel - "" "python3 -I fuzz/duel.py new --attacker 1 --target 2 --rounds $ROUNDS --seed $SEED --modes $MODES"
+          mkdir -p out mc-cache-old
+          docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/rig/dup.sh:/dup.sh:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            bash /dup.sh ${{ matrix.build }}.jar ${{ matrix.server }}-${{ matrix.build }}-${{ matrix.option }}-${{ matrix.lag }} \
+            ${{ matrix.server }} ${{ matrix.option }} ${{ matrix.cases }} ${{ matrix.lag }} 3
+          cat out/timing.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: duel-new, path: 'out/'}
+        with: {name: 'dup-${{ matrix.server }}-${{ matrix.build }}-${{ matrix.option }}-${{ matrix.lag }}', path: out/}
