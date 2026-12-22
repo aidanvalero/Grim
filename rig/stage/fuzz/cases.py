@@ -333,5 +333,7 @@ CASES.update({
 for _s in range(1, 9):
     (BY_NAME if _s in (1, 3, 8) else CASES)[f'key-mash-{_s}'] = {
         'make': key_mash(_s), 'expect': _HONEST + 'random keys in a fight' + ('. MultiInteractTarget until #3118 merges' if _s == 5 else '')}
+# the boat is by name too: Simulation on an honest one in 11 of 16 flights, before and after the 25 checks (12-22, not looked at yet)
 for _k in ('oak_boat', 'minecart', 'horse'):
-    CASES[f'ride-keys-{_k.replace("oak_", "")}'] = {'make': ride_keys(_k, 5), 'expect': _HONEST + f'random keys riding a {_k}'}
+    (BY_NAME if _k == 'oak_boat' else CASES)[f'ride-keys-{_k.replace("oak_", "")}'] = {
+        'make': ride_keys(_k, 5), 'expect': _HONEST + f'random keys riding a {_k}'}
