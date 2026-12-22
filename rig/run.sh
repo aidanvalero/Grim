@@ -48,15 +48,6 @@ if [ -n "$EXTRA" ]; then
   stamp "extra: $EXTRA"
   bash -c "$EXTRA" 2>&1 | tail -5 | tee -a /out/timing.txt
 fi
-# tick pacing: probe each client for 40 s while the other one runs scenarios
-for pair in "1 2" "2 1"; do
-  set -- $pair
-  python3 -I fuzz/suite.py $LABEL-pace$2 --seeds 7000001,7000002,7000003,7000004 --runs 1 --clients $2 > /out/pace-bg$2.log 2>&1 &
-  BG=$!
-  sleep 3
-  /opt/jdk/bin/java -cp /probe TickProbe $((5005 + $1)) 40 2>&1 | tee -a /out/timing.txt
-  wait $BG
-done
 stamp "done"
 cp /rig/fuzz/out/suite-*.json /rig/fuzz/out/voided.jsonl /rig/fuzz/out/results-*.jsonl /out/ 2>/dev/null
 mkdir -p /out/finds && cp /rig/fuzz/finds/s*.json /out/finds/ 2>/dev/null
