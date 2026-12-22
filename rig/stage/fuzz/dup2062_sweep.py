@@ -101,9 +101,13 @@ VEH = {
     'minecart, get out + eat':            (APPLE + ride(CART, 2.5, 32) + hold(30, 33, 'sneak') + hold(34, 76, 'use'), ['golden_apple']),
 }
 CASES.update(VEH)
+# the server turning the player (1.21.2+) goes out between two bundles Grim writes itself, through the same helpers
+ROT = {'walk, server rotate twice': (FWD + [(25, 'rcon', f'rotate {P} 40 10'), (45, 'rcon', f'rotate {P} -30 0')], []),
+       'snowballs, server rotate mid': (SNOW + THROW + [(30, 'rcon', f'rotate {P} 60 5')], ['snowball'])}
+CASES.update(ROT)
 SHORT = ['stand, eat golden apple', 'stand, sword + shield up', 'stand, snowballs', 'turn, no item', 'turn, eat golden apple',
          'walk, snowballs', 'sprint jump, snowballs', 'pillar up (jump + hold use)', 'eat, server teleport mid']
-names = list(VEH) if which == 'veh' else [n for n in CASES if n not in VEH] if which in ('all', 'debug') else SHORT if which in ('lag', 'control') else [n.strip() for n in which.split(';')]
+names = list(VEH) if which == 'veh' else SHORT + list(ROT) + list(VEH) if which == 'ctl' else [n for n in CASES if n not in VEH and n not in ROT] if which in ('all', 'debug') else SHORT if which in ('lag', 'control') else [n.strip() for n in which.split(';')]
 
 tail = fuzz.Tail()
 tail.start()

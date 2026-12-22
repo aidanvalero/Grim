@@ -18,35 +18,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        server: ['26.3', '1.18.1', '1.8.8']
         build: [stock, fix]
-        option: ['on']
-        cases: [veh]
-        lag: [0]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rig-setup
-      - uses: actions/cache@v4
-        with: {path: mc-cache-old, key: mc-old-1.18.1-portablemc-5.0.6-v1}
       - uses: actions/download-artifact@v4
         with: {pattern: 'jars-*', merge-multiple: true, path: rig/stage/grim-jars, run-id: '${{ inputs.jars }}', github-token: '${{ github.token }}'}
-      - name: Paper ${{ matrix.server }} (hash-pinned)
-        if: matrix.server != '26.3'
+      - name: two 26.3 clients, ${{ matrix.build }}, option on
         run: |
-          case "${{ matrix.server }}" in
-            1.16.5) SHA=e67da4851d08cde378ab2b89be58849238c303351ed2482181a99c2c2b489276; JAR=paper-1.16.5-794.jar ;;
-            1.8.8) SHA=7ff6d2cec671ef0d95b3723b5c92890118fb882d73b7f8fa0a2cd31d97c55f86; JAR=paper-1.8.8-445.jar ;;
-            1.18.1) SHA=a94917a4472c2cbc9907a15c666bbb784f95ecd7b53c77bc08fe71103e5487f5; JAR=paper-1.18.1-216.jar ;;
-          esac
-          curl -fsSL -o "rig/stage/paper-${{ matrix.server }}.jar" "https://fill-data.papermc.io/v1/objects/$SHA/$JAR"
-          echo "$SHA  rig/stage/paper-${{ matrix.server }}.jar" | sha256sum -c
-      - name: ${{ matrix.server }} ${{ matrix.build }} ${{ matrix.option }} ${{ matrix.lag }}
-        run: |
-          mkdir -p out mc-cache-old
-          docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/rig/dup.sh:/dup.sh:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
-            bash /dup.sh ${{ matrix.build }}.jar ${{ matrix.server }}-${{ matrix.build }}-${{ matrix.option }}-${{ matrix.lag }} \
-            ${{ matrix.server }} ${{ matrix.option }} ${{ matrix.cases }} ${{ matrix.lag }} 3
+          mkdir -p out
+          sed -i 's/^ignore-duplicate-packet-rotation:.*/&\n\nstrict-duplicate-handling: true/' rig/stage/repro263/plugins/GrimAC/config.yml
+          grep -n "duplicate" rig/stage/repro263/plugins/GrimAC/config.yml | grep -v "#" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker run --rm -e RIG_RELAUNCHES=0 -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            bash /run.sh ${{ matrix.build }}.jar dup - "" "python3 -I fuzz/dup2062_sweep.py 26.3client-${{ matrix.build }}-on-0 3 ctl > /out/sweep.txt 2>&1; tail -1 /out/sweep.txt; cp fuzz/out/dup2062-*.json /out/"
           cat out/timing.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'dup-${{ matrix.server }}-${{ matrix.build }}-${{ matrix.option }}-${{ matrix.lag }}', path: out/}
+        with: {name: 'dup-26.3client-${{ matrix.build }}', path: out/}
