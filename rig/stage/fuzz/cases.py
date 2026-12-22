@@ -232,3 +232,106 @@ def pick(spec):
     if unknown:
         raise SystemExit(f'unknown cases {unknown}, known: {names}')
     return spec.split(',')
+
+
+# 12-21, honest players against the 25 checks 2.0 marked stable that night (e6dbfab00). They were off by default before, and the
+# random seeds only move, so nothing here had flown them. Every key goes through the client's own handleKeybinds
+EFF20 = 'minecraft:netherite_pickaxe[minecraft:enchantments={"minecraft:efficiency":20}]'
+
+
+def mine_wall(client, sweep=0, strafe=False, hold=120):
+    # issue 2042 (RotationBreak, open since 2025-03, confirmed twice): an efficiency 20 pickaxe breaks stone in a tick, attack stays
+    # held and the mouse goes side to side. Here also with the player strafing along the wall
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+    wall = f'fill {ox - 6} {y + 1} {oz + 3} {ox + 6} {y + 3} {oz + 4} minecraft:stone'
+    ev = [(1, 'grab', 'on')] + [(2, 'rcon', f'item replace entity {p} hotbar.{h} with {EFF20}') for h in range(9)]
+    ev += [(6, 'rcon', wall), (40, 'down', 'attack')]
+    for i in range(hold):
+        if sweep:
+            k = (i * sweep) % 160
+            ev.append((40 + i, 'flick', f'{(k - 40 if k <= 80 else 120 - k):.2f} 12'))
+        if i % 12 == 11:
+            ev.append((40 + i, 'rcon', wall))
+    if strafe:
+        for i in range(0, hold, 20):
+            key = 'left' if (i // 20) % 2 else 'right'
+            ev += [(40 + i, 'down', key), (59 + i, 'up', key)]
+    ev += [(40 + hold, 'up', 'attack'), (44 + hold, 'grab', 'off')]
+    items = f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=30,dz=24]'
+    return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 50 + hold, 'events': ev}, [f'clear {p}', items], [f'clear {p}', items]
+
+
+def key_mash(seed, hotbar=True):
+    # a fight next to a wall: clicks, held attack and use, number keys, offhand swaps, drops, sneak, sprint and steps at random
+    def make(client):
+        rng = random.Random(seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'km{client}'
+        kit = ['diamond_sword', NETH5.split(':', 1)[1], 'golden_apple 64', 'cobblestone 64', 'bow', 'shield', 'cobblestone 64',
+               'diamond_axe', 'golden_apple 64']
+        nbt = '{NoAI:1b,Silent:1b,Invulnerable:1b,Tags:["%s"]}' % tag
+        ev = [(1, 'grab', 'on')] + [(2, 'rcon', f'item replace entity {p} hotbar.{h} with minecraft:{i}') for h, i in enumerate(kit)]
+        ev += [(2, 'rcon', f'item replace entity {p} inventory.0 with minecraft:arrow 64'),
+               (4, 'rcon', f'fill {ox - 4} {y + 1} {oz + 3} {ox + 4} {y + 2} {oz + 3} minecraft:stone'),
+               (5, 'rcon', f'summon minecraft:villager {ox + 0.5} {y + 1} {oz + 2.6} {nbt}'),
+               (5, 'rcon', f'summon minecraft:cow {ox + 2.0} {y + 1} {oz + 2.6} {nbt}')]
+        down, yaw = {}, 0.0
+        for t in range(40, 240):
+            for k in [k for k, until in down.items() if until <= t]:
+                ev.append((t, 'up', k)); del down[k]
+            for k, chance, lo, hi in (('attack', .05, 2, 20), ('use', .07, 1, 40), ('sneak', .04, 1, 12), ('sprint', .04, 1, 12),
+                                      ('jump', .03, 1, 3), ('left', .03, 2, 8), ('right', .03, 2, 8), ('forward', .03, 2, 6), ('back', .03, 2, 6)):
+                if k not in down and rng.random() < chance:
+                    ev.append((t, 'down', k)); down[k] = t + rng.randint(lo, hi)
+            if hotbar and rng.random() < .15:
+                ev.append((t, 'press', f'hotbar {rng.randint(0, 8)}'))
+            for what, chance in (('press swap', .05), ('press drop', .05), ('lclick ', .2)):
+                if rng.random() < chance:
+                    ev.append((t, *what.split(' ', 1)))
+            yaw = max(-60.0, min(60.0, yaw + rng.uniform(-22, 22)))
+            ev.append((t, 'flick', f'{yaw:.3f} {rng.uniform(0, 35):.3f}'))
+        ev += [(240, 'up', k) for k in down] + [(244, 'grab', 'off')]
+        clean = [f'clear {p}', f'kill @e[tag={tag}]', f'kill @e[type=!minecraft:player,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=30,dz=24]']
+        return {'build': [], 'effects': [('resistance', 4)], 'yaw': 0.0, 'ticks': 250, 'events': ev}, clean, clean
+    return make
+
+
+def ride_keys(kind, seed):
+    # in a boat, a minecart or on a saddled horse with the movement keys and jump at random, then off with sneak and a walk
+    def make(client):
+        rng = random.Random(seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'rk{client}'
+        nbt = {'horse': '{Tame:1b,Tags:["%s"],equipment:{saddle:{id:"minecraft:saddle",count:1}}}'}.get(kind, '{Tags:["%s"]}') % tag
+        ev = [(4, 'rcon', f'summon minecraft:{kind} {ox + 0.5} {y + 1} {oz + 0.5} {nbt}'), (12, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+        down = {}
+        for t in range(24, 150):
+            for k in [k for k, until in down.items() if until <= t]:
+                ev.append((t, 'up', k)); del down[k]
+            for k, chance, lo, hi in (('forward', .06, 1, 8), ('back', .06, 1, 8), ('left', .1, 1, 8), ('right', .1, 1, 8), ('jump', .06, 1, 15)):
+                if k not in down and rng.random() < chance:
+                    ev.append((t, 'down', k)); down[k] = t + rng.randint(lo, hi)
+        ev += [(150, 'up', k) for k in down] + [(156, 'down', 'sneak'), (160, 'up', 'sneak'), (168, 'down', 'forward'), (180, 'up', 'forward')]
+        clean = [f'kill @e[tag={tag}]']
+        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 190, 'events': ev}, clean, clean
+    return make
+
+
+# 12-22: in the automatic runs from here on. The random seeds and the cases above only move, dig or stab, so the night 25 checks went
+# from experimental to on for everyone nothing here pressed the keys that set two of them off (Grim #3118). Left out on purpose:
+# key-mash-1, -3 and -8, where NoSlow, MultiActions or RotationPlace flag an honest client some of the time on every build so far,
+# which would read as a difference between two builds. They fly by name.
+_HONEST = '0 on every build: an honest client, '
+CASES.update({
+    'mine-wall-sweep': {'make': lambda c: mine_wall(c, 15), 'expect': _HONEST + 'fast mining and turning. RotationBreak some runs until #3118 merges'},
+    'mine-wall-sweep-fast': {'make': lambda c: mine_wall(c, 37), 'expect': _HONEST + 'the same, turning faster'},
+    'mine-wall-strafe': {'make': lambda c: mine_wall(c, 0, True), 'expect': _HONEST + 'fast mining while strafing'},
+    'mine-wall-both': {'make': lambda c: mine_wall(c, 15, True), 'expect': _HONEST + 'fast mining, strafing and turning'},
+    'mine-wall-sweep-1.21.8': {'make': lambda c: mine_wall(c, 15), 'version': '1.21.8', 'expect': _HONEST + 'fast mining and turning'},
+})
+for _s in range(1, 9):
+    (BY_NAME if _s in (1, 3, 8) else CASES)[f'key-mash-{_s}'] = {
+        'make': key_mash(_s), 'expect': _HONEST + 'random keys in a fight' + ('. MultiInteractTarget until #3118 merges' if _s == 5 else '')}
+for _k in ('oak_boat', 'minecart', 'horse'):
+    CASES[f'ride-keys-{_k.replace("oak_", "")}'] = {'make': ride_keys(_k, 5), 'expect': _HONEST + f'random keys riding a {_k}'}
