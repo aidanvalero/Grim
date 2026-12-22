@@ -1,0 +1,38 @@
+name: probe-fabric-slots
+# Grim issue 3115: a real Fabric 26.4 client joins a Fabric 26.4 server whose mods add a slot to the player's inventory
+on:
+  push:
+    branches: ['probe/fabric-slots']
+permissions:
+  contents: read
+jobs:
+  join:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: grim-only, grim: 2.3.75-27507fc, mods: ''}
+          - {name: trinkets-alone, grim: 2.3.75-27507fc, mods: 'trinkets'}
+          - {name: trinkets-and-a-slot, grim: 2.3.75-27507fc, mods: 'trinkets elytra'}
+          - {name: trinkets-and-a-slot-reported-build, grim: 2.3.75-509db82, mods: 'trinkets elytra'}
+          - {name: trinkets-and-a-slot-no-grim, grim: none, mods: 'trinkets elytra'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: {path: mc-cache, key: mc-probe-fabric-26.4-0.20.1-portablemc-5.0.6-v1}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
+      - name: join
+        run: |
+          mkdir -p out mc-cache
+          docker run --rm -e NAME=${{ matrix.name }} -e GRIM=${{ matrix.grim }} -e MODS="${{ matrix.mods }}" \
+            -v "$PWD/probe:/probe2:ro" -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" \
+            -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci bash /probe2/fabric_slots.sh
+          { echo "| case | grim | client | result | slot errors | grim alerts | after death | why |"; echo "|---|---|---|---|---|---|---|---|"; cat out/result.md; echo; echo '```'; cat out/errors.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          cat out/result.md out/errors.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'fabric-${{ matrix.name }}', path: out/}
