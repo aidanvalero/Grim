@@ -701,9 +701,13 @@ public class MovementCheckRunner extends GrimProcessor {
             player.isSneaking = oldSneaking;
         }
 
+        byte before = player.riptideSpinAttackTicks;
         player.riptideSpinAttackTicks--;
-        if (player.predictedVelocity.isTrident())
+        if (before < 0 && player.riptideSpinAttackTicks >= 0) ac.grim.grimac.utils.anticheat.LogUtil.info("RIPPROBE wrap " + player.getName() + " " + before + " -> " + player.riptideSpinAttackTicks);
+        if (player.predictedVelocity.isTrident()) {
+            ac.grim.grimac.utils.anticheat.LogUtil.info("RIPPROBE pick " + player.getName() + " ticks=" + player.riptideSpinAttackTicks + " move=" + player.actualMovement + " pred=" + player.predictedVelocity.vector);
             player.riptideSpinAttackTicks = 20;
+        }
 
         player.uncertaintyHandler.lastMovementWasZeroPointZeroThree = !player.inVehicle() && player.skippedTickInActualMovement;
         player.uncertaintyHandler.lastMovementWasUnknown003VectorReset = !player.inVehicle() && player.couldSkipTick

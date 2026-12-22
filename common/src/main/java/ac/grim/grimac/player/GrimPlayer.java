@@ -396,6 +396,7 @@ public class GrimPlayer implements GrimUser {
         // for a bit of safety as I doubt people will try to bypass this, it would be a very useless cheat
         if (riptideSpinAttackTicks >= 0 && Collections.max(uncertaintyHandler.riptideEntities) > 0) {
             possibleMovements.add(new VectorData(clientVelocity.clone().multiply(-0.2), VectorData.VectorType.Trident));
+            ac.grim.grimac.utils.anticheat.LogUtil.info("RIPPROBE offer " + getName() + " ticks=" + riptideSpinAttackTicks);
         }
 
         if (lastWasClimbing != 0) {
