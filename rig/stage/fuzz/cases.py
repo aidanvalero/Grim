@@ -1035,3 +1035,10 @@ for _n, _k in (('use-swap-late', dict(item='golden_apple 8', press='swap', off='
                ('use-drop-shield', dict(item='shield', press='drop')), ('use-drop-last-apple', dict(item='golden_apple 1', press='drop')),
                ('use-plain-apple', dict(item='golden_apple 8', press=None))):
     BY_NAME[f'{_n}-1.14.4'] = {'make': use_gone(**_k), 'version': '1.14.4', 'expect': _HONEST + 'see the 26.3 one, with ping'}
+
+
+# with ping the click has to be down still when the answer to the swap lands: the client stops by itself then and never says so.
+# Fly with -f ping="50 50" (100 ms round trip, 2 ticks and what the server's tick adds)
+for _n, _f, _h in (('use-swap-ping-a', 1, 3), ('use-swap-ping-b', 1, 4), ('use-swap-ping-c', 0, 4), ('use-swap-ping-d', 2, 3)):
+    BY_NAME[f'{_n}-1.14.4'] = {'make': use_gone('golden_apple 8', 'swap', off='diamond_sword', hold=_h, first=_f, walk=40), 'version': '1.14.4',
+                               'expect': _HONEST + f'the click {_f} ticks after the swap, {_h} ticks long, with ping'}
