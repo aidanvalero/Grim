@@ -986,3 +986,52 @@ for _k in ('oak_boat', 'minecart', 'horse'):
 for _v in ('1.21.8', '1.14.4', '1.8.9'):
     BY_NAME[f'mine-wall-sweep-{_v}'] = {'make': lambda c: mine_wall(c, 15), 'version': _v, 'expect': _HONEST + 'fast mining and turning'}
     BY_NAME[f'mine-wall-strafe-{_v}'] = {'make': lambda c: mine_wall(c, 0, True), 'version': _v, 'expect': _HONEST + 'fast mining, strafing'}
+
+
+# 12-22: the item in use leaves the hand. A 26.3 client takes the dropped item out of its own hand on the key press, and sees the
+# hands trade places once the server answers. Either way it stops using on its next tick and walks at full speed
+def use_gone(item, press, off=None, hold=40, at=12, release=False, same_tick=False, first=None, walk=12):
+    # walk, start using what's in the main hand, press the key `at` ticks into it, keep walking
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p = f'AidanFuzz{client}'
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:{item}')]
+        if off:
+            ev.append((2, 'rcon', f'item replace entity {p} weapon.offhand with minecraft:{off}'))
+        ev += [(10, 'down', 'forward'), (20, 'down', 'use')]
+        if press:      # first: the key goes down this many ticks before the use, the gap a player's ping leaves open
+            ev.append((20 - first if first is not None else 20 + (0 if same_tick else at), 'press', press))
+        if release:
+            ev.append((20 + at + 1, 'up', 'use'))
+        else:
+            ev.append((20 + hold, 'up', 'use'))
+        ev += [(20 + hold + walk, 'up', 'forward'), (20 + hold + walk + 2, 'grab', 'off')]
+        clean = [f'clear {p}', f'kill @e[type=minecraft:item,x={ox - 12},y={fuzz.FLOOR_Y - 3},z={oz - 12},dx=24,dy=30,dz=40]']
+        lane = [('fill', (-2, 1, 1, 2, 4, 24), 'air')]
+        return {'build': lane, 'effects': [], 'yaw': 0.0, 'ticks': 20 + hold + walk + 8, 'events': ev}, clean, clean
+    return make
+
+
+BY_NAME.update({
+    'use-drop-bow': {'make': use_gone('bow', 'drop'), 'expect': _HONEST + 'the bow dropped while drawing'},
+    'use-drop-shield': {'make': use_gone('shield', 'drop'), 'expect': _HONEST + 'the shield dropped while blocking'},
+    'use-drop-last-apple': {'make': use_gone('golden_apple 1', 'drop'), 'expect': _HONEST + 'the last apple dropped while eating it'},
+    'use-drop-one-apple': {'make': use_gone('golden_apple 8', 'drop'), 'expect': _HONEST + 'one of 8 apples dropped, still eating'},
+    'use-swap-apple': {'make': use_gone('golden_apple 8', 'swap', hold=30, release=True), 'expect': _HONEST + 'hands swapped while eating, key let go'},
+    'use-swap-apple-hold': {'make': use_gone('golden_apple 8', 'swap'), 'expect': _HONEST + 'hands swapped while eating, key held'},
+    'use-swap-shield-sword': {'make': use_gone('shield', 'swap', off='diamond_sword', release=True), 'expect': _HONEST + 'shield to the off hand while blocking'},
+    'use-swap-same-tick': {'make': use_gone('golden_apple 8', 'swap', off='diamond_sword', same_tick=True), 'expect': _HONEST + 'swap and use on one tick'},
+    'use-plain-apple': {'make': use_gone('golden_apple 8', None), 'expect': _HONEST + 'just eating'},
+})
+BY_NAME.update({
+    'use-swap-tap': {'make': use_gone('golden_apple 8', 'swap', off='diamond_sword', hold=3, first=0, walk=40), 'expect': _HONEST + 'swap and a 3 tick click together, then walking on'},
+    'use-swap-tap-next': {'make': use_gone('golden_apple 8', 'swap', off='diamond_sword', hold=3, first=1, walk=40), 'expect': _HONEST + 'the click one tick after the swap'},
+    'use-swap-totem': {'make': use_gone('golden_apple 8', 'swap', off='totem_of_undying', hold=3, first=0, walk=40), 'expect': _HONEST + 'the same with a totem in the off hand'},
+    'use-swap-shield-tap': {'make': use_gone('shield', 'swap', off='diamond_sword', hold=3, first=0, walk=40), 'expect': _HONEST + 'the same with a shield going to the off hand'},
+})
+# an older client on the join relay, so rig-case's ping input counts. 1.14.4's names file has the keys
+for _n, _k in (('use-swap-late', dict(item='golden_apple 8', press='swap', off='diamond_sword', hold=3, first=2, walk=40)),
+               ('use-swap-late-hold', dict(item='golden_apple 8', press='swap', off='diamond_sword', first=2)),
+               ('use-drop-shield', dict(item='shield', press='drop')), ('use-drop-last-apple', dict(item='golden_apple 1', press='drop')),
+               ('use-plain-apple', dict(item='golden_apple 8', press=None))):
+    BY_NAME[f'{_n}-1.14.4'] = {'make': use_gone(**_k), 'version': '1.14.4', 'expect': _HONEST + 'see the 26.3 one, with ping'}
