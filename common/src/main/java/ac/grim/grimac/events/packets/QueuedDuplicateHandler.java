@@ -39,6 +39,7 @@ public class QueuedDuplicateHandler extends PacketListenerAbstract {
         player.packetStateData.isReceivingQueuedDuplicate = true;
         player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = event.getPacketType() == PacketType.Play.Client.USE_ITEM;
 
+        ac.grim.grimac.utils.anticheat.LogUtil.info("DUPQ flush dup=" + player.packetStateData.lastPacketWasOnePointSeventeenDuplicate + " next=" + event.getPacketType().getName());
         WrapperPlayClientPlayerFlying wrapper = new WrapperPlayClientPlayerFlying(true, true, queuedDuplicate.onGround(), queuedDuplicate.location());
         ConnectionUtils.receivePacketPostVia(player, wrapper);
 

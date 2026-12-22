@@ -509,6 +509,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
 
             if (player.packetStateData.isReceivingQueuedDuplicate) {
+                ac.grim.grimac.utils.anticheat.LogUtil.info("DUPQ arrive dup=" + player.packetStateData.lastPacketWasOnePointSeventeenDuplicate + " type=" + event.getPacketType().getName());
                 teleportData = new TeleportAcceptData();
                 break flying;
             }
@@ -538,6 +539,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
             if (player.packetStateData.lastPacketWasOnePointSeventeenDuplicate && player.isStrictDuplicateHandling()) {
                 player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = false;
                 player.packetStateData.queuedDuplicate = new QueuedDuplicate(location, flying.isOnGround());
+                ac.grim.grimac.utils.anticheat.LogUtil.info("DUPQ queue");
                 event.setCancelled(true);
                 return;
             }
