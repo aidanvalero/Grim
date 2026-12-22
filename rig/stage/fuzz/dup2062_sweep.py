@@ -30,6 +30,9 @@ def spin(a, b, step=12.0):
 
 
 def give(*items):
+    # RIG_18_CMDS: a 1.8.8 server, no offhand there
+    if os.environ.get('RIG_18_CMDS'):
+        return [(2, 'rcon', f'replaceitem entity {P} slot.{slot} minecraft:{item}') for slot, item in items if slot != 'weapon.offhand']
     # RIG_OLD_CMDS: a 1.16.5 server (the run-2062-1165 runner) only has replaceitem
     if os.environ.get('RIG_OLD_CMDS'):
         return [(2, 'rcon', f'replaceitem entity {P} {slot} minecraft:{item}') for slot, item in items]
@@ -87,8 +90,17 @@ rc = Rcon()
 
 
 def count(item):
+    if os.environ.get('RIG_18_CMDS'):
+        m = re.search(r'has (\d+) items', rc(f'clear {P} minecraft:{item} -1 0'))
+        return int(m.group(1)) if m else 0
     m = re.search(r'Found (\d+)', rc(f'clear {P} minecraft:{item} 0'))
     return int(m.group(1)) if m else 0
+
+
+def has(x, y, z, block):
+    if os.environ.get('RIG_18_CMDS'):
+        return any('Successfully found' in rc(f'testforblock {x} {y} {z} minecraft:{b}') for b in (block, 'flowing_' + block))
+    return 'passed' in rc(f'execute if block {x} {y} {z} minecraft:{block}')
 
 
 def online():
@@ -130,9 +142,9 @@ for name in names:
         m = re.search(r'\[(-?[\d.]+)d, (-?[\d.]+)d, (-?[\d.]+)d\]', pos)
         blocks = {}
         if still and name.startswith('place one stone'):
-            blocks['stone ahead'] = 'passed' in rc(f'execute if block {ox} {Y + 1} {oz + 1} minecraft:stone')
+            blocks['stone ahead'] = has(ox, Y + 1, oz + 1, 'stone')
         if still and 'water bucket' in name:
-            blocks['water ahead'] = 'passed' in rc(f'execute if block {ox} {Y + 1} {oz + 1} minecraft:water')
+            blocks['water ahead'] = has(ox, Y + 1, oz + 1, 'water')
         with open(SERVER_LOG, 'rb') as f:
             f.seek(start)
             text = ANSI.sub('', f.read().decode('utf-8', 'replace'))

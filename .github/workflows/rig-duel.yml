@@ -63,6 +63,9 @@ jobs:
           - {server: '1.18.1', build: stock, option: 'none', cases: lag, lag: 0}
           - {server: '1.18.1', build: pr, option: 'on', cases: all, lag: 0}
           - {server: '1.18.1', build: fix, option: 'on', cases: all, lag: 0}
+          - {server: '1.8.8', build: stock, option: 'none', cases: all, lag: 0}
+          - {server: '1.8.8', build: pr, option: 'on', cases: all, lag: 0}
+          - {server: '1.8.8', build: fix, option: 'on', cases: all, lag: 0}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rig-setup
@@ -75,6 +78,7 @@ jobs:
         run: |
           case "${{ matrix.server }}" in
             1.16.5) SHA=e67da4851d08cde378ab2b89be58849238c303351ed2482181a99c2c2b489276; JAR=paper-1.16.5-794.jar ;;
+            1.8.8) SHA=7ff6d2cec671ef0d95b3723b5c92890118fb882d73b7f8fa0a2cd31d97c55f86; JAR=paper-1.8.8-445.jar ;;
             1.18.1) SHA=a94917a4472c2cbc9907a15c666bbb784f95ecd7b53c77bc08fe71103e5487f5; JAR=paper-1.18.1-216.jar ;;
           esac
           curl -fsSL -o "rig/stage/paper-${{ matrix.server }}.jar" "https://fill-data.papermc.io/v1/objects/$SHA/$JAR"
