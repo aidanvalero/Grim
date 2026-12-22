@@ -13,11 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: grim-only, grim: 2.3.75-27507fc, mods: ''}
-          - {name: trinkets-alone, grim: 2.3.75-27507fc, mods: 'trinkets'}
-          - {name: trinkets-and-a-slot, grim: 2.3.75-27507fc, mods: 'trinkets elytra'}
-          - {name: trinkets-and-a-slot-reported-build, grim: 2.3.75-509db82, mods: 'trinkets elytra'}
-          - {name: trinkets-and-a-slot-no-grim, grim: none, mods: 'trinkets elytra'}
+          - {name: fixed-grim-only, grim: grim-modslots.jar, mods: ''}
+          - {name: fixed-trinkets-and-a-slot, grim: grim-modslots.jar, mods: 'trinkets elytra'}
+          - {name: fixed-seven-slots, grim: grim-modslots.jar, mods: 'trinkets many'}
+          - {name: stock-seven-slots, grim: 2.3.75-27507fc, mods: 'trinkets many'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4

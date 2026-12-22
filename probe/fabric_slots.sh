@@ -16,6 +16,7 @@ curl -fsSL -o server.jar "https://meta.fabricmc.net/v2/versions/loader/$MC/$LOAD
 curl -fsSL -o /m/fabric-api.jar "$(modrinth fabric-api 0.170.0+26.4.1)"
 case " $MODS " in *" trinkets "*) curl -fsSL -o /m/trinkets.jar "$(modrinth trinkets-updated 4.3.1+26.4)";; esac
 case " $MODS " in *" elytra "*) curl -fsSL -o /m/elytra.jar "$(modrinth trinkets-elytra-support 1.0.0+mod)";; esac
+case " $MODS " in *" many "*) (cd /probe2/manyslots && python3 -m zipfile -c /m/manyslots.jar fabric.mod.json data);; esac
 cp /m/*.jar mods/
 if [ -f "/probe2/$GRIM" ]; then cp "/probe2/$GRIM" mods/grim.jar
 elif [ "$GRIM" != none ]; then curl -fsSL -o mods/grim.jar "$(modrinth grimac "$GRIM")"; fi

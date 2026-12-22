@@ -1,0 +1,1 @@
+{"schemaVersion": 1, "id": "probe_many_slots", "version": "1.0.0", "name": "probe: many trinket slots", "environment": "*", "depends": {"fabric-resource-loader-v0": "*"}}
