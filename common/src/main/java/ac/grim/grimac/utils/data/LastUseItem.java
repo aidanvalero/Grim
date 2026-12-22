@@ -82,6 +82,11 @@ public final class LastUseItem<I> {
         return used.ticks == UNKNOWN || used.ticks >= forTicks && held.equals(used.startedWith);
     }
 
+    /** Whether the client can be using this item, by its own use or the server's word. A use ends when the hand holds another. */
+    public boolean canBeUsing(boolean inMainHand, I held) {
+        return clientStarted(inMainHand, held, 0) || serverMayHaveStarted(inMainHand, held, 0);
+    }
+
     /** Whether it can be one the server's word started with this item instead, see above. */
     public boolean serverMayHaveStarted(boolean inMainHand, I held, int forTicks) {
         Hand<I> used = hand(inMainHand);

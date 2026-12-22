@@ -123,6 +123,12 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
                 if (slotChanged) {
                     player.packetStateData.setSlowedByUsingItem(false);
                     player.checkManager.getNoSlow().didSlotChangeLastTick = true;
+                } else if (!player.packetStateData.lastUseItem.canBeUsing(!player.packetStateData.isUsingItemInOffHand(),
+                        player.inventory.getItemInHand(player.packetStateData.getItemInUseHand()).getType())) {
+                    // The hand holds another item now, so the client has stopped (LivingEntity#updatingUsingItem). The server
+                    // doesn't always say so: the client only sees swapped hands once the server answers, and with a use it
+                    // sends before that the server never started one
+                    player.packetStateData.setSlowedByUsingItem(false);
                 }
             }
         } else if (event.getPacketType() == PacketType.Play.Client.HELD_ITEM_CHANGE) {
