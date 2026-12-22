@@ -335,3 +335,40 @@ for _s in range(1, 9):
         'make': key_mash(_s), 'expect': _HONEST + 'random keys in a fight' + ('. MultiInteractTarget until #3118 merges' if _s == 5 else '')}
 for _k in ('oak_boat', 'minecart', 'horse'):
     CASES[f'ride-keys-{_k.replace("oak_", "")}'] = {'make': ride_keys(_k, 5), 'expect': _HONEST + f'random keys riding a {_k}'}
+
+
+# 12-22: the item in use leaves the hand. A 26.3 client takes the dropped item out of its own hand on the key press, and sees the
+# hands trade places once the server answers. Either way it stops using on its next tick and walks at full speed
+def use_gone(item, press, off=None, hold=40, at=12, release=False, same_tick=False):
+    # walk, start using what's in the main hand, press the key `at` ticks into it, keep walking
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p = f'AidanFuzz{client}'
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:{item}')]
+        if off:
+            ev.append((2, 'rcon', f'item replace entity {p} weapon.offhand with minecraft:{off}'))
+        ev += [(10, 'down', 'forward'), (20, 'down', 'use')]
+        if press:
+            ev.append((20 + (0 if same_tick else at), 'press', press))
+        if release:
+            ev.append((20 + at + 1, 'up', 'use'))
+        else:
+            ev.append((20 + hold, 'up', 'use'))
+        ev += [(20 + hold + 12, 'up', 'forward'), (20 + hold + 14, 'grab', 'off')]
+        clean = [f'clear {p}', f'kill @e[type=minecraft:item,x={ox - 12},y={fuzz.FLOOR_Y - 3},z={oz - 12},dx=24,dy=30,dz=40]']
+        lane = [('fill', (-2, 1, 1, 2, 4, 24), 'air')]
+        return {'build': lane, 'effects': [], 'yaw': 0.0, 'ticks': 20 + hold + 20, 'events': ev}, clean, clean
+    return make
+
+
+BY_NAME.update({
+    'use-drop-bow': {'make': use_gone('bow', 'drop'), 'expect': _HONEST + 'the bow dropped while drawing'},
+    'use-drop-shield': {'make': use_gone('shield', 'drop'), 'expect': _HONEST + 'the shield dropped while blocking'},
+    'use-drop-last-apple': {'make': use_gone('golden_apple 1', 'drop'), 'expect': _HONEST + 'the last apple dropped while eating it'},
+    'use-drop-one-apple': {'make': use_gone('golden_apple 8', 'drop'), 'expect': _HONEST + 'one of 8 apples dropped, still eating'},
+    'use-swap-apple': {'make': use_gone('golden_apple 8', 'swap', hold=30, release=True), 'expect': _HONEST + 'hands swapped while eating, key let go'},
+    'use-swap-apple-hold': {'make': use_gone('golden_apple 8', 'swap'), 'expect': _HONEST + 'hands swapped while eating, key held'},
+    'use-swap-shield-sword': {'make': use_gone('shield', 'swap', off='diamond_sword', release=True), 'expect': _HONEST + 'shield to the off hand while blocking'},
+    'use-swap-same-tick': {'make': use_gone('golden_apple 8', 'swap', off='diamond_sword', same_tick=True), 'expect': _HONEST + 'swap and use on one tick'},
+    'use-plain-apple': {'make': use_gone('golden_apple 8', None), 'expect': _HONEST + 'just eating'},
+})
