@@ -35,6 +35,7 @@ public class NoSlow extends Check implements PostPredictionListener {
             }
 
             if (bestOffset > offsetToFlag) {
+                ac.grim.grimac.utils.anticheat.LogUtil.info("NSLOG " + player.getName() + " not slowed, offset " + bestOffset + " second=" + flaggedLastTick);
                 if (flaggedLastTick) {
                     flagWithSetback();
                 }

@@ -47,6 +47,10 @@ public class PacketStateData {
     public boolean horseInteractCausedForcedRotation = false;
 
     public void setSlowedByUsingItem(boolean slowedByUsingItem) {
+        if (slowedByUsingItem != isSlowedByUsingItem()) {
+            StackTraceElement[] st = new Throwable().getStackTrace();
+            ac.grim.grimac.utils.anticheat.LogUtil.info("NSLOG using " + isSlowedByUsingItem() + " -> " + slowedByUsingItem + " at " + st[1].getFileName() + ":" + st[1].getLineNumber());
+        }
         slowedByUsingItemSlot = slowedByUsingItem ? lastSlotSelected : -1;
     }
 

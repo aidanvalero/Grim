@@ -63,6 +63,16 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
 
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
+        if (event.getPacketType() == PacketType.Play.Client.PLAYER_DIGGING || event.getPacketType() == PacketType.Play.Client.USE_ITEM || event.getPacketType() == PacketType.Play.Client.HELD_ITEM_CHANGE || event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END) {
+            GrimPlayer p = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
+            if (p != null) {
+                String what = event.getPacketType().getName();
+                if (event.getPacketType() == PacketType.Play.Client.PLAYER_DIGGING) what = new WrapperPlayClientPlayerDigging(event).getAction().name();
+                if (event.getPacketType() == PacketType.Play.Client.USE_ITEM) what += " " + new WrapperPlayClientUseItem(event).getHand();
+                if (event.getPacketType() == PacketType.Play.Client.HELD_ITEM_CHANGE) what += " " + new WrapperPlayClientHeldItemChange(event).getSlot();
+                ac.grim.grimac.utils.anticheat.LogUtil.info("NSLOG " + p.getName() + " in " + what + " using=" + p.packetStateData.isSlowedByUsingItem() + "/" + p.packetStateData.getItemInUseHand() + " main=" + p.inventory.getHeldItem().getType().getName() + "x" + p.inventory.getHeldItem().getAmount() + " off=" + p.inventory.getOffHand().getType().getName() + " tr=" + p.lastTransactionReceived.get());
+            }
+        }
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_DIGGING) {
             WrapperPlayClientPlayerDigging dig = new WrapperPlayClientPlayerDigging(event);
             if (dig.getAction() == DiggingAction.CANCEL_USE_ITEM) {

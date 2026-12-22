@@ -192,6 +192,7 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
                 // This was added for stuff like shields, but IMO it really should be all client sided
                 boolean isActive = (data & 0x1) != 0;
                 boolean isOffhand = (data & 0x2) != 0;
+                ac.grim.grimac.utils.anticheat.LogUtil.info("NSLOG " + player.getName() + " out metadata active=" + isActive + " off=" + isOffhand + " after tr=" + player.lastTransactionSent.get());
 
                 // A client that isn't using an item starts using what it holds when it gets this
                 InteractionHand usedHand = isOffhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
