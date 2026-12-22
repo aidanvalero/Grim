@@ -5,74 +5,31 @@ name: rig-duel
 on:
   workflow_dispatch:
     inputs:
-      base: {description: 'Grim commit or branch', default: '2.0'}
-      pr: {description: 'PR number or owner/repo:branch', default: 'aidanvalero/Grim:test/2062-log'}
-      fix: {description: 'the same with the fix', default: 'aidanvalero/Grim:test/2062-fix-log'}
+      jars: {description: 'run id to take the jars from'}
 permissions:
   contents: read
+  actions: read
 env:
-  BASE: ${{ inputs.base || '2.0' }}
   PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
 jobs:
-  jars:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      matrix:
-        include:
-          - {name: pr, ref: '${{ inputs.pr }}'}
-          - {name: fix, ref: '${{ inputs.fix }}'}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: {repository: GrimAnticheat/Grim, ref: '2.0', path: grim, fetch-depth: 0, persist-credentials: false}
-      - uses: actions/cache/restore@v4
-        with: {path: gradle-home, key: 'gradle-${{ github.run_id }}', restore-keys: gradle-}
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
-        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
-      - name: build ${{ matrix.name }}
-        env: {REF: '${{ matrix.ref }}'}
-        run: |
-          set -o pipefail
-          mkdir -p jars gradle-home
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
-            -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
-            bash /build_grim.sh /grim /out "$BASE" "$REF" | tee -a "$GITHUB_STEP_SUMMARY"
-          mkdir up && mv jars/pr.jar up/${{ matrix.name }}.jar && { [ ${{ matrix.name }} = fix ] || mv jars/stock.jar up/; }
-      - uses: actions/upload-artifact@v4
-        with: {name: 'jars-${{ matrix.name }}', path: up/}
-
   sweep:
-    needs: jars
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {server: '26.3', build: stock, option: 'none', cases: all, lag: 0}
-          - {server: '26.3', build: pr, option: 'off', cases: lag, lag: 0}
-          - {server: '26.3', build: pr, option: 'on', cases: all, lag: 0}
-          - {server: '26.3', build: fix, option: 'on', cases: all, lag: 0}
-          - {server: '26.3', build: pr, option: 'on', cases: lag, lag: 100}
-          - {server: '26.3', build: fix, option: 'on', cases: lag, lag: 100}
-          - {server: '1.16.5', build: stock, option: 'none', cases: lag, lag: 0}
-          - {server: '1.16.5', build: pr, option: 'on', cases: all, lag: 0}
-          - {server: '1.16.5', build: fix, option: 'on', cases: all, lag: 0}
-          - {server: '1.18.1', build: stock, option: 'none', cases: lag, lag: 0}
-          - {server: '1.18.1', build: pr, option: 'on', cases: all, lag: 0}
-          - {server: '1.18.1', build: fix, option: 'on', cases: all, lag: 0}
-          - {server: '1.8.8', build: stock, option: 'none', cases: all, lag: 0}
-          - {server: '1.8.8', build: pr, option: 'on', cases: all, lag: 0}
-          - {server: '1.8.8', build: fix, option: 'on', cases: all, lag: 0}
+        server: ['26.3', '1.18.1', '1.8.8']
+        build: [stock, fix]
+        option: ['on']
+        cases: [veh]
+        lag: [0]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rig-setup
       - uses: actions/cache@v4
         with: {path: mc-cache-old, key: mc-old-1.18.1-portablemc-5.0.6-v1}
       - uses: actions/download-artifact@v4
-        with: {pattern: 'jars-*', merge-multiple: true, path: rig/stage/grim-jars}
+        with: {pattern: 'jars-*', merge-multiple: true, path: rig/stage/grim-jars, run-id: '${{ inputs.jars }}', github-token: '${{ github.token }}'}
       - name: Paper ${{ matrix.server }} (hash-pinned)
         if: matrix.server != '26.3'
         run: |

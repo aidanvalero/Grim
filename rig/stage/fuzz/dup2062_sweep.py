@@ -80,9 +80,30 @@ CASES = {
     'snowballs, server teleport mid':     (SNOW + hold(20, 44, 'use') + tp_at(30), ['snowball']),
     'turn, server teleport mid':          (spin(10, 75) + tp_at(40), []),
 }
+# 12-22: in a vehicle every position + rotation packet counts as a duplicate, November didn't run any. The client gets in
+# with its own use key, /ride is 1.19.4+. OLD = the 1.8 entity names
+OLD18 = bool(os.environ.get('RIG_18_CMDS'))
+CART = 'MinecartRideable' if OLD18 else 'minecraft:minecart'
+BOAT = 'Boat' if OLD18 else 'minecraft:oak_boat' if os.environ.get('REPRO_SERVER') == 'repro263' else 'minecraft:boat'
+
+
+def ride(kind, z, pitch):
+    return [(4, 'rcon', f'summon {kind} {ox + 0.5} {Y + 1} {oz + z}'), (14, 'flick', f'0 {pitch}')] + hold(18, 19, 'use')
+
+
+VEH = {
+    'minecart, eat golden apple':         (APPLE + ride(CART, 2.5, 32) + hold(32, 74, 'use'), ['golden_apple']),
+    'minecart, snowballs':                (SNOW + ride(CART, 2.5, 32) + hold(32, 52, 'use'), ['snowball']),
+    'minecart, turn + snowballs':         (SNOW + ride(CART, 2.5, 32) + spin(30, 75) + hold(32, 52, 'use'), ['snowball']),
+    'minecart, sword + shield up':        (SHIELD + ride(CART, 2.5, 32) + hold(32, 67, 'use'), []),
+    'boat, snowballs':                    (SNOW + ride(BOAT, 3.0, 28) + hold(32, 52, 'use'), ['snowball']),
+    'boat, steer + snowballs':            (SNOW + ride(BOAT, 3.0, 28) + hold(28, 70, 'forward') + hold(32, 52, 'use'), ['snowball']),
+    'minecart, get out + eat':            (APPLE + ride(CART, 2.5, 32) + hold(30, 33, 'sneak') + hold(34, 76, 'use'), ['golden_apple']),
+}
+CASES.update(VEH)
 SHORT = ['stand, eat golden apple', 'stand, sword + shield up', 'stand, snowballs', 'turn, no item', 'turn, eat golden apple',
          'walk, snowballs', 'sprint jump, snowballs', 'pillar up (jump + hold use)', 'eat, server teleport mid']
-names = list(CASES) if which in ('all', 'debug') else SHORT if which in ('lag', 'control') else [n.strip() for n in which.split(';')]
+names = list(VEH) if which == 'veh' else [n for n in CASES if n not in VEH] if which in ('all', 'debug') else SHORT if which in ('lag', 'control') else [n.strip() for n in which.split(';')]
 
 tail = fuzz.Tail()
 tail.start()
@@ -137,6 +158,7 @@ for name in names:
         raw = fuzz.play(rc, tail, sc, C)
         time.sleep(0.5)
         still = online()
+        riding = 'n/a' if not still or name not in VEH or OLD18 else 'yes' if 'RootVehicle' in rc(f'data get entity {P}') else 'no'
         left = {i: count(i) for i in items} if still else {}
         pos = rc(f'data get entity {P} Pos') if still else ''
         m = re.search(r'\[(-?[\d.]+)d, (-?[\d.]+)d, (-?[\d.]+)d\]', pos)
@@ -153,13 +175,13 @@ for name in names:
             flags[c] = flags.get(c, 0) + 1
         rec = {'run': k, 'flags': flags, 'first': [list(x) for x in raw[:3]], 'left': left, 'blocks': blocks,
                'y': round(float(m.group(2)) - (Y + 1), 3) if m else None, 'online_after': still,
-               'exceptions': len(re.findall(r'Exception|An error has occurred', text)),
+               'riding': riding, 'exceptions': len(re.findall(r'Exception|An error has occurred', text)),
                'lost': re.findall(rf'{P} lost connection: ([^\n]*)', text)[:1],
                'dupq': {k2: len(re.findall(p2, text)) for k2, p2 in (('queued', r'DUPQ queue'), ('as duplicate', r'DUPQ flush dup=true'), ('as movement', r'DUPQ flush dup=false'), ('stock duplicate', r'DUPQ stock'))},
                'dupq_next': sorted(set(re.findall(r'DUPQ flush dup=false next=(\w+)', text))),
                'arrive': [len(re.findall(r'DUPQ arrive dup=true', text)), len(re.findall(r'DUPQ arrive dup=false', text))]}
         out.setdefault(name, []).append(rec)
-        for cmd in (f'clear {P}', 'kill @e[type=minecraft:arrow]', 'kill @e[type=minecraft:snowball]', 'kill @e[type=minecraft:ender_pearl]',
+        for cmd in (f'clear {P}', f'kill @e[type={CART}]', f'kill @e[type={BOAT}]', 'kill @e[type=minecraft:arrow]', 'kill @e[type=minecraft:snowball]', 'kill @e[type=minecraft:ender_pearl]',
                     f'fill {ox - 10} {Y + 1} {oz - 10} {ox + 10} {Y + 7} {oz + 10} minecraft:air'):
             rc(cmd)
         json.dump(out, open(os.path.join(fuzz.OUT, f'dup2062-{label}.json'), 'w'), indent=1)
