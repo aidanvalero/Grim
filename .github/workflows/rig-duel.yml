@@ -18,10 +18,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        server: ['26.3', '1.18.1', '1.8.8']
+        server: ['26.3']
         build: [stock, fix]
-        option: ['on']
-        cases: [veh]
+        option: ['on', 'none']
+        cases: [probe]
         lag: [0]
     steps:
       - uses: actions/checkout@v4

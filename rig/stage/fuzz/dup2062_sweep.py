@@ -101,9 +101,17 @@ VEH = {
     'minecart, get out + eat':            (APPLE + ride(CART, 2.5, 32) + hold(30, 33, 'sneak') + hold(34, 76, 'use'), ['golden_apple']),
 }
 CASES.update(VEH)
+# 26.3 only: 2.0's boat runs ended with the player on the ground, the option's still in the boat. When does it get out?
+ASK = [(t, 'rcon', f'execute as {P} on vehicle run say RIDING {t}') for t in (24, 31, 40, 50, 60, 70, 79)]
+PROBE = {'boat, sit still': (SNOW + ride(BOAT, 3.0, 28) + ASK, ['snowball']),
+         'boat, snowballs': (SNOW + ride(BOAT, 3.0, 28) + hold(32, 52, 'use') + ASK, ['snowball']),
+         'boat, one snowball': (SNOW + ride(BOAT, 3.0, 28) + hold(32, 33, 'use') + ASK, ['snowball']),
+         'minecart, snowballs': (SNOW + ride(CART, 2.5, 32) + hold(32, 52, 'use') + ASK, ['snowball'])}
+if which == 'probe':
+    CASES.update(PROBE)
 SHORT = ['stand, eat golden apple', 'stand, sword + shield up', 'stand, snowballs', 'turn, no item', 'turn, eat golden apple',
          'walk, snowballs', 'sprint jump, snowballs', 'pillar up (jump + hold use)', 'eat, server teleport mid']
-names = list(VEH) if which == 'veh' else [n for n in CASES if n not in VEH] if which in ('all', 'debug') else SHORT if which in ('lag', 'control') else [n.strip() for n in which.split(';')]
+names = list(PROBE) if which == 'probe' else list(VEH) if which == 'veh' else [n for n in CASES if n not in VEH] if which in ('all', 'debug') else SHORT if which in ('lag', 'control') else [n.strip() for n in which.split(';')]
 
 tail = fuzz.Tail()
 tail.start()
@@ -175,7 +183,7 @@ for name in names:
             flags[c] = flags.get(c, 0) + 1
         rec = {'run': k, 'flags': flags, 'first': [list(x) for x in raw[:3]], 'left': left, 'blocks': blocks,
                'y': round(float(m.group(2)) - (Y + 1), 3) if m else None, 'online_after': still,
-               'riding': riding, 'exceptions': len(re.findall(r'Exception|An error has occurred', text)),
+               'riding': riding, 'ride_at': sorted({int(x) for x in re.findall(r'RIDING (\d+)', text)}), 'exceptions': len(re.findall(r'Exception|An error has occurred', text)),
                'lost': re.findall(rf'{P} lost connection: ([^\n]*)', text)[:1],
                'dupq': {k2: len(re.findall(p2, text)) for k2, p2 in (('queued', r'DUPQ queue'), ('as duplicate', r'DUPQ flush dup=true'), ('as movement', r'DUPQ flush dup=false'), ('stock duplicate', r'DUPQ stock'))},
                'dupq_next': sorted(set(re.findall(r'DUPQ flush dup=false next=(\w+)', text))),
