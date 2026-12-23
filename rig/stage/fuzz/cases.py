@@ -437,6 +437,33 @@ BY_NAME.update({n: {'make': m, 'expect': 'Simulation without the sneaking edge f
 BY_NAME.update({f'{n}-{v}': {'make': m, 'version': v, 'expect': 'the same as on 26.3, 1.18.1 never on wall-*'}
                 for v in ('1.18.1', '1.21.8') for n, m in EDGE.items()})
 
+def thin_flow(k):
+    # 12-23, the review bot on the walls PR: the last bit of a water flow reaches a player who stands still sneaking at an edge.
+    # The current there is under .0045, so a client that isn't moving raises it to that, and up to 1.21.4 anything under .003 on
+    # one axis is dropped. Signs keep the water in while the drop next to the player stays open. k even: straight flow of
+    # .0016, odd: around a corner, .0022 on both axes. k 2, 3, 6, 7 press into the edge, then the client keeps that speed and
+    # doesn't raise the current. k 4-7 stand .02 further out
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        corner, push, s = k % 2 == 1, k // 2 % 2 == 1, 6 if k % 2 else 7
+        build = [('fill', (1, 1, -9, 6, 3, 9), 'stone'), ('fill', (4, 2, -s, 4, 3, 0 if corner else 1), 'air'),
+                 ('fill', (5, 1, -8, 5, 3, 8), 'air'), ('fill', (5, 2, -8, 5, 2, 8), 'oak_wall_sign[facing=west]')]
+        if corner:
+            build.append(('fill', (1, 2, 0, 3, 3, 0), 'air'))
+        ev = [(3, 'rcon', f'tp {p} {ox + 5.26 + 0.02 * (k // 4):.3f} {y + 2} {oz + 0.5} 0 0'), (14, 'down', 'sneak'),
+              (24, 'rcon', f'setblock {ox + 4} {y + 2} {oz - s} minecraft:water'), (100, 'up', 'sneak')]
+        if push:
+            ev += [(20, 'down', 'left'), (90, 'up', 'left')]
+        clean = [f'fill {ox + 1} {y + 1} {oz - 9} {ox + 6} {y + 3} {oz + 9} minecraft:air']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 104, 'events': sorted(ev, key=lambda e: e[0])}, [], clean
+    return make
+
+
+BY_NAME.update({f'thin-flow-{k}': {'make': thin_flow(k), 'expect': 'nothing'} for k in range(8)})
+BY_NAME.update({f'thin-flow-{k}-{v}': {'make': thin_flow(k), 'version': v, 'expect': 'nothing, Simulation on 1.21.4 with 54406c5d7'}
+                for v in ('1.21.4', '1.21.8') for k in range(8)})
+
 # 12-23: the scenario of a fuzz seed on an older client, old-<version>-<seed>. Finds with slow falling, sneaking near an
 # edge (SNEAK) and walking off slime (SLIME)
 SNEAK = [6231000320, 6252000441, 6171000318, 6002000395, 6062000037, 6091000315, 5931000181, 5931000211, 5941000480, 5951000589,

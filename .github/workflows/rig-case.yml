@@ -13,6 +13,7 @@ on:
       mc: {description: 'JSON list of versions', default: '["26.3", "26.4.1"]'}
       shards: {description: 'JSON list, each one flies every seed', default: '[0, 1, 2, 3]'}
       old: {description: 'only old clients: case names for 1.18.1 and 1.21.8, comma-separated', default: ''}
+      old_versions: {description: 'which two old clients', default: '1.18.1 1.21.8'}
 permissions:
   contents: read
 env:
@@ -65,12 +66,13 @@ jobs:
         with: {path: mc-cache-old, key: mc-1.14.4-1.21.8-1.18.1-portablemc-5.0.6-v1}
       - uses: actions/download-artifact@v4
         with: {name: jars, path: rig/stage/grim-jars}
-      - name: 1.18.1 and 1.21.8 through ViaBackwards
+      - name: two old clients through ViaBackwards
         env:
           OLD: ${{ inputs.old }}
+          OLD_VERSIONS: ${{ inputs.old_versions || '1.18.1 1.21.8' }}
         run: |
           mkdir -p mc-cache-old
-          docker run --rm -e FUZZ_RETRY_TIMER=3 -e OLD_VERSIONS="1.18.1 1.21.8" -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+          docker run --rm -e FUZZ_RETRY_TIMER=3 -e OLD_VERSIONS -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run_old.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds $OLD --runs $RUNS"
           cat out/timing.txt >> "$GITHUB_STEP_SUMMARY"
           ls out/suite-*.json | grep -v pace || { echo 'the suite wrote no results'; exit 1; }
