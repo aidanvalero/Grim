@@ -374,6 +374,69 @@ BY_NAME.update({f'door-walk-{k}': {'make': door_torch(k, False), 'expect': 'the 
 BY_NAME.update({f'door-torch-{v}-{k}': {'make': door_torch(k), 'version': v, 'expect': 'the same as on 26.3'}
                 for v in ('1.18.1', '1.21.8') for k in range(6)})
 
+def sink_edge(k, fluid):
+    # 12-23: walk off a pillar in water or lava, sneak, and sink right past the edge of something lower. The client stops at the
+    # edge from the first tick there is ground within .6 of it, and up to 26.3 water clears its fall distance before that check
+    # (lava halves it). grim still used last tick's fall and expected it a tick later. k moves the start .01 at a time so some
+    # land on that tick, the numbers come from a simulation of the vanilla physics (edgesim.py)
+    top, sneak, first, target = (4, 14, 0.0, 'stone') if fluid == 'water' else (3, 29, 0.05, 'oak_fence')
+
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        build = [('fill', (-4, 1, -4, 6, 7, 4), 'glass'), ('fill', (-3, 1, -3, 5, 6, 3), fluid),
+                 ('fill', (0, 1, 2, 0, top, 2), 'stone'), ('set', (1, 1, 2), target)]
+        ev = [(3, 'rcon', f'tp {p} {ox + 0.5 + first + 0.01 * k:.3f} {y + 1 + top} {oz + 2.5} 0 0'), (30, 'down', 'left'),
+              (30 + sneak, 'down', 'sneak'), (100, 'up', 'left'), (110, 'up', 'sneak')]
+        effects = [('fire_resistance', 0)] if fluid == 'lava' else []
+        clean = [f'fill {ox - 4} {y + 1} {oz - 4} {ox + 6} {y + 7} {oz + 4} minecraft:air']
+        return {'build': build, 'effects': effects, 'yaw': 0.0, 'ticks': 112, 'events': ev}, [], clean
+    return make
+
+
+# how far a sneaking player gets on stone in n ticks from standing, .0294 more each tick and .546 of it kept
+LEDGE = [0.0]
+for _n in range(8):
+    LEDGE.append(.546 * LEDGE[-1] + .0294)
+
+
+def wall_ledge(k):
+    # 12-23: sneak along the edge of a ledge into a wall and turn back on the very next tick, like bridging next to a wall. At the
+    # edge grim lets the start be anything down to 0, ends up right at the wall and keeps the speed, the client lost it there
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        into = (.01, .02, .03, .04, .05, .058)[k]                # how far from the wall the sixth tick starts
+        build = [('fill', (-4, 1, 3, 1, 1, 3), 'stone'), ('fill', (2, 1, 3, 2, 4, 5), 'stone')]
+        ev = [(3, 'rcon', f'tp {p} {ox + 1.7 - sum(LEDGE[:6]) - into:.4f} {y + 2} {oz + 3.5} 0 0'), (16, 'down', 'sneak'),
+              (22, 'down', 'forward'), (52, 'up', 'forward'), (66, 'down', 'left'), (72, 'up', 'left'), (72, 'down', 'right'),
+              (84, 'up', 'right'), (92, 'up', 'sneak')]
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 94, 'events': ev}, [], []
+    return make
+
+
+def wall_tap(k):
+    # the same without an edge: stand a few cm from a wall, tap into it for one tick (k 0-5) or two (6-11) and back
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        n = 1 + k // 6
+        far = (.07, .075, .08, .085, .09, .095)[k] if n == 1 else .098 + (.10, .11, .12, .13, .14, .148)[k - 6]
+        build = [('fill', (-4, 0, -2, 2, 0, 2), 'stone'), ('fill', (2, 1, -2, 2, 3, 2), 'stone')]
+        ev = [(3, 'rcon', f'tp {p} {ox + 1.7 - far:.4f} {y + 1} {oz + 0.5} 0 0'), (50, 'down', 'left'), (50 + n, 'up', 'left'),
+              (50 + n, 'down', 'right'), (53 + n, 'up', 'right')]
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 70, 'events': ev}, [], []
+    return make
+
+
+EDGE = {f'sink-water-{k}': sink_edge(k, 'water') for k in range(12)}
+EDGE.update({f'sink-lava-{k}': sink_edge(k, 'lava') for k in range(8)})
+EDGE.update({f'wall-ledge-{k}': wall_ledge(k) for k in range(6)})
+EDGE.update({f'wall-tap-{k}': wall_tap(k) for k in range(12)})
+BY_NAME.update({n: {'make': m, 'expect': 'Simulation without the sneaking edge fixes, on some k'} for n, m in EDGE.items()})
+BY_NAME.update({f'{n}-{v}': {'make': m, 'version': v, 'expect': 'the same as on 26.3, 1.18.1 never on wall-*'}
+                for v in ('1.18.1', '1.21.8') for n, m in EDGE.items()})
+
 # 12-23: the scenario of a fuzz seed on an older client, old-<version>-<seed>. Finds with slow falling, sneaking near an
 # edge (SNEAK) and walking off slime (SLIME)
 SNEAK = [6231000320, 6252000441, 6171000318, 6002000395, 6062000037, 6091000315, 5931000181, 5931000211, 5941000480, 5951000589,
