@@ -378,7 +378,7 @@ LECTERN = ('lectern[facing=north,has_book=true]{Book:{id:"minecraft:written_book
            '{"minecraft:written_book_content":{title:"rig",author:"rig",pages:["one","two"]}}}}')
 
 
-def window_portal(k, what=LECTERN, portal=True):
+def window_portal(k, what=LECTERN, portal=True, then_inventory=False):
     # 12-23, ManInMyVan's inventory checks: right click a lectern while standing in a nether portal. The portal drops the
     # screen on the client's next tick and nothing tells the server, then the player walks out backwards. With a chest the
     # client does send the close, and without the portal the player closes the lectern before walking: the two controls
@@ -392,8 +392,10 @@ def window_portal(k, what=LECTERN, portal=True):
               (12 + k % 2, 'down', 'use'), (13 + k % 2, 'up', 'use')]
         if not portal:
             ev.append((20, 'close', '-'))
-        ev += [(26, 'down', 'back'), (50, 'up', 'back'), (56, 'grab', 'off')]
-        sc = {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 60, 'events': sorted(ev, key=lambda e: e[0])}
+        ev += [(26, 'down', 'back'), (50, 'up', 'back'), (72, 'grab', 'off')]
+        if then_inventory:                                  # 26.3 still has the lectern's id here, 26.4.1 has put it back to 0
+            ev += [(54, 'press', 'inventory'), (64, 'close', '-')]
+        sc = {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 76, 'events': sorted(ev, key=lambda e: e[0])}
         gone = [f'fill {ox - 1} {y + 1} {oz + 4} {ox + 2} {y + 4} {oz + 6} minecraft:air', f'clear {p}',
                 f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=14,dz=30]']
         return sc, [f'clear {p}'], gone
@@ -415,6 +417,7 @@ def inventory_after(k, what):
 
 
 BY_NAME.update({f'lectern-portal-{k}': {'make': window_portal(k), 'expect': 'inventory checks while grim thinks the lectern is open'} for k in range(6)})
+BY_NAME.update({f'lectern-inv-{k}': {'make': window_portal(k, then_inventory=True), 'expect': 'the same as lectern-portal'} for k in range(6)})
 BY_NAME.update({f'chest-portal-{k}': {'make': window_portal(k, 'chest'), 'expect': 'the same on every build'} for k in range(6)})
 BY_NAME.update({f'lectern-walk-{k}': {'make': window_portal(k, portal=False), 'expect': 'the same on every build'} for k in range(6)})
 BY_NAME.update({f'beacon-inv-{k}': {'make': inventory_after(k, 'beacon'), 'version': '1.14.4', 'expect': 'WrongInventoryWindow on the second close'} for k in range(6)})

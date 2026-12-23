@@ -232,6 +232,10 @@ def play_once(rc, tail, sc, client):
         p = subprocess.run([JAVA, '-cp', COBWEB, 'KeyDriver', path] + names, env=env, capture_output=True, text=True,
                            timeout=sc['ticks'] / 20 + 90)
         driver = p.stdout.strip().splitlines()[-1:] if p.stdout else []
+        said = [l for l in p.stdout.splitlines() if l.startswith('button ')]
+        if said:                                            # what a button press found, to know the scenario did what it says
+            with open(os.path.join(OUT, 'driver.log'), 'a') as log:
+                log.write(''.join(f"c{client} s{sc['seed']} {l}\n" for l in said))
         if p.returncode:
             return [('DriverError', (p.stdout + p.stderr).strip()[-160:])]
     except subprocess.TimeoutExpired:
