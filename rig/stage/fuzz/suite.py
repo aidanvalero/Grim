@@ -41,6 +41,7 @@ tail = fuzz.Tail()
 tail.start()
 results, lock = {}, threading.Lock()
 errors = {c: 0 for c in clients}
+said = []                             # what the driver printed when it failed, the first 20
 GIVE_UP = 15                          # driver errors before a client stops taking work (its seeds go to the others)
 
 
@@ -67,6 +68,8 @@ def run(client):
             flags = fuzz.play(rc, tail, fuzz.fresh(fuzz.scenario(seed)), client)
         if any(f[0] in ('DriverError', 'DriverTimeout', 'Unpaced') for f in flags):
             errors[client] += 1
+            if len(said) < 20:
+                said.append([client, str(seed), *flags[0]])
             failing += 1
             work.put((seed, k))          # someone runs it again later
             if failing >= 3:             # crashed or disconnected client: restart just this one
@@ -96,7 +99,7 @@ except OSError:
     pass
 left = sum(q.qsize() for q in queues.values())     # includes cases for a version no client here runs
 out = {'label': a.label, 'grim': grim, 'base': a.base, 'count': len(seed_list), 'seeds': a.seeds, 'cases': case_list,
-       'runs': a.runs, 'clients': clients, 'minutes': round((time.time() - t0) / 60, 1), 'driver_errors': errors,
+       'runs': a.runs, 'clients': clients, 'minutes': round((time.time() - t0) / 60, 1), 'driver_errors': errors, 'driver_said': said,
        'not_run': left, 'results': results}
 json.dump(out, open(os.path.join(fuzz.OUT, f'suite-{a.label}.json'), 'w'), indent=1)
 done = sum(len(v) for v in results.values())

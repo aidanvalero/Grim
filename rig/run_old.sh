@@ -35,10 +35,9 @@ done
 for i in $(seq 1 180); do grep -q 'Done (' /rig/repro263/console.log && break; sleep 1; done
 stamp "server: $(grep -o 'Done ([0-9.]*s)' /rig/repro263/console.log), plugins: $(ls /rig/repro263/plugins/*.jar | xargs -n1 basename | tr '\n' ' ')"
 PAIRS=""
-for i in $(seq 1 $N); do
-  v=${VERSIONS[$((i - 1))]}
+start_client() {
+  local i=$1 v=${VERSIONS[$(($1 - 1))]} PORT=25600
   mkdir -p /rig/mc-fuzz/$i/logs && cp /rig/options.txt /rig/mc-fuzz/$i/options.txt
-  PORT=25600
   # before 1.20 the client joins while it's still loading, and on software GL the join wins and the first block level
   # event kills it; fuzz/hold_join.py keeps it in the login phase until its log says it's done loading
   # 1.8 only connects once it has loaded, so it needs no hold; it joins straight, with no relay and so no ping
@@ -50,6 +49,10 @@ for i in $(seq 1 $N); do
   JAVA_TOOL_OPTIONS="-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:$((5005 + i))" \
     /opt/pmc/bin/portablemc --main-dir /cache/mc start --mc-dir /rig/mc-fuzz/$i $v -u AidanFuzz$i --join-server localhost \
     --join-server-port $PORT --jvm ${JVM[$v]} --resolution 320x240 > /out/client$i.log 2>&1 &
+}
+for i in $(seq 1 $N); do
+  v=${VERSIONS[$((i - 1))]}
+  start_client $i
   export "NAMES_$i=names-$v.properties"
   PAIRS="$PAIRS${PAIRS:+,}$i=$v"
   sleep 2
@@ -61,6 +64,20 @@ for i in $(seq 1 420); do
   sleep 1
 done
 stamp "clients joined: $(grep -c 'joined the game' /rig/repro263/console.log) ($PAIRS); held: $(cat /out/hold*.log 2>/dev/null | grep -o 'released after.*' | tr '\n' ' ')"
+# 12-23: 5 of 12 jobs lost their first client within 15 s of joining (a late keepalive answer, or no reason given) and flew
+# nothing with it. Look again after 15 s and start a client that left once more, up to three times
+online() { grep -E "AidanFuzz$1 (joined the game|lost connection)" /rig/repro263/console.log | tail -1 | grep -q 'joined the game'; }
+for try in 1 2 3; do
+  sleep 15; AGAIN=""
+  for i in $(seq 1 $N); do online $i || AGAIN="$AGAIN $i"; done
+  [ -z "$AGAIN" ] && break
+  for i in $AGAIN; do
+    stamp "client $i left ($(grep "AidanFuzz$i lost connection" /rig/repro263/console.log | tail -1 | sed 's/.*lost connection: //')), starting it again"
+    pkill -f "/rig/mc-fuzz/$i" ; sleep 3; rm -f /rig/mc-fuzz/$i/logs/latest.log; start_client $i
+  done
+  for s in $(seq 1 180); do ALL=1; for i in $AGAIN; do online $i || ALL=0; done; [ $ALL = 1 ] && break; sleep 1; done
+done
+stamp "online: $(for i in $(seq 1 $N); do online $i && printf '%s ' $i; done)of $N"
 [[ "${VERSIONS[0]}" == 1.8* ]] && unset HOLD_LAG_FILE
 export FUZZ_FLOOR_Y=99
 cd /rig && python3 -I fuzz/fuzz.py setup $N > /out/setup.log 2>&1
