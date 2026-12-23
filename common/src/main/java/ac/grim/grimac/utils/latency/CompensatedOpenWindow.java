@@ -15,6 +15,7 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClickWindow;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClientStatus;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCloseWindow;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenHorseWindow;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenWindow;
@@ -38,6 +39,9 @@ public class CompensatedOpenWindow extends GrimProcessor implements PreViaPacket
     public final boolean clientSendsOpenInventoryPacket = player.getClientVersion().isOlderThan(ClientVersion.V_1_12);
     private long openPlayerInventoryTransaction = Long.MIN_VALUE;
     private long closeTransaction = Long.MIN_VALUE;
+    // the client keeps this id when a window closes without a packet, and sends it when it closes its own inventory
+    @Getter
+    private int lastWindowId = -1;
     @Getter
     private int ticksOpen;
 
@@ -59,9 +63,15 @@ public class CompensatedOpenWindow extends GrimProcessor implements PreViaPacket
                 onClientOpenOrCloseWindow(true);
             }
         } else if (event.getPacketType() == PacketType.Play.Client.CLOSE_WINDOW) {
+            int windowId = new WrapperPlayClientCloseWindow(event).getWindowId();
             onClientOpenOrCloseWindow(false);
+
+            for (Window window : possibleOpenWindows) {
+                // they already got the new one, so it's still closed after the transaction split
+                if (window != null && window.id == windowId) closeTransaction = window.transaction + 1;
+            }
         } else if (WrapperPlayClientPlayerFlying.isFlying(event.getPacketType())) {
-            if (player.pointThreeEstimator.isNearPortal && player.getClientVersion().isOlderThan(ClientVersion.V_1_12_2) && !player.inVehicle()) {
+            if (player.pointThreeEstimator.isNearPortal && canPortalCloseSilently() && !player.inVehicle()) {
                 maybeClose();
             }
         }
@@ -145,7 +155,10 @@ public class CompensatedOpenWindow extends GrimProcessor implements PreViaPacket
         int transaction = player.getLastTransactionSent();
         Window window = type == null ? null : new Window(windowId, transaction, type, new Int2IntArrayMap(), new Int2IntArrayMap());
         player.addRealTimeTaskNow(() -> possibleOpenWindows.add(window));
-        player.addRealTimeTaskNext(() -> closeBefore(transaction, window != null));
+        player.addRealTimeTaskNext(() -> {
+            if (window != null) lastWindowId = windowId;
+            closeBefore(transaction, window != null);
+        });
     }
 
     private void onClientOpenOrCloseWindow(boolean open) {
@@ -173,9 +186,20 @@ public class CompensatedOpenWindow extends GrimProcessor implements PreViaPacket
                 : it == null ? shouldCloseEmpty : it.transaction < transaction);
     }
 
+    // 1.12.2+ sends a close packet, but not for lecterns because those aren't an AbstractContainerScreen
+    private boolean canPortalCloseSilently() {
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_12_2)) return true;
+
+        for (Window window : possibleOpenWindows) {
+            if (window != null && window.type == MenuType.LECTERN) return true;
+        }
+
+        return false;
+    }
+
     public void maybeClose() {
         possibleOpenWindows.add(null);
-        closeTransaction = player.getLastTransactionReceived();
+        closeTransaction = player.getLastTransactionReceived() + 1;
         ticksOpen = 0;
     }
 
