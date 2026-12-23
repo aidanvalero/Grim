@@ -354,6 +354,8 @@ public class PointThreeEstimator {
 
         // Determine if the player can make an input below 0.03
         double minimum = Double.MAX_VALUE;
+        // The client also stays where it is when gravity is all that's left and it moves less than sqrt(1.0E-7), no packet for that either
+        double threshold = Math.max(player.getMovementThreshold(), 3.1622776601683795E-4);
 
         // Thankfully vehicles don't have 0.03
         if (player.inVehicle()) {
@@ -406,12 +408,12 @@ public class PointThreeEstimator {
 
                 minimum = Math.min(minimum, length);
 
-                if (minimum < player.getMovementThreshold()) return true;
+                if (minimum < threshold) return true;
             }
         }
 
         // As long as we are mathematically correct here, this should be perfectly accurate
-        return minimum < player.getMovementThreshold();
+        return minimum < threshold;
     }
 
     public double getHorizontalFluidPushingUncertainty(VectorData vector) {

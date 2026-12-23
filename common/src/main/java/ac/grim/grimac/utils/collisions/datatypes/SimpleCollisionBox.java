@@ -20,6 +20,9 @@ import java.util.List;
 public class SimpleCollisionBox implements CollisionBox {
 
     public static final double COLLISION_EPSILON = 1.0E-7;
+    // How much further down we look for the ground. A whole COLLISION_EPSILON can round to more than that, and then a player
+    // at the height of the floor runs into the far side of a hole
+    public static final double GROUND_EPSILON = COLLISION_EPSILON / 2;
 
     public double minX, minY, minZ, maxX, maxY, maxZ;
     private boolean isFullBlock = false;
