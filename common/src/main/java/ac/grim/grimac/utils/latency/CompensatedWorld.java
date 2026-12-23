@@ -153,6 +153,16 @@ public class CompensatedWorld implements PacketWorld {
         });
     }
 
+    // Test only: every time grim's door and the server's door are compared
+    private void logDoor(String what, Vector3i pos, int serverId) {
+        WrappedBlockState had = getBlock(pos);
+        WrappedBlockState srv = WrappedBlockState.getByGlobalId(blockVersion, serverId);
+        if (!BlockTags.DOORS.contains(had.getType()) && !BlockTags.DOORS.contains(srv.getType())) return;
+        ac.grim.grimac.utils.anticheat.LogUtil.info("DOOR " + player.user.getName() + " " + what + " "
+                + (had.getGlobalId() == serverId ? "same" : "DIFF") + " at " + pos.getX() + "," + pos.getY() + "," + pos.getZ()
+                + " had=" + had + " srv=" + srv);
+    }
+
     private void applyBlockChanges(@NotNull List<@NotNull Vector3i> toApplyBlocks) {
         player.sendTransaction();
         player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> revertPredictions(toApplyBlocks));
@@ -166,6 +176,7 @@ public class CompensatedWorld implements PacketWorld {
             // Block changes are allowed to execute out of order, because it actually doesn't matter
             if (predictionData != null && predictionData.getForBlockUpdate() == toApplyBlocks) {
                 originalServerBlocks.remove(blockPos.getSerializedPosition());
+                logDoor("ack", blockPos, predictionData.getOriginalBlockId());
                 handleAck(blockPos, predictionData.getOriginalBlockId(), predictionData.getPlayerX(), predictionData.getPlayerY(), predictionData.getPlayerZ());
             }
         });
@@ -341,6 +352,7 @@ public class CompensatedWorld implements PacketWorld {
             prediction.setOriginalBlockId(combinedID);
             return;
         }
+        if (!isCurrentlyPredicting) logDoor("srv", pos, combinedID);
 
         int x = pos.getX();
         int y = pos.getY();
