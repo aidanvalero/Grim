@@ -538,6 +538,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
             if (player.packetStateData.lastPacketWasOnePointSeventeenDuplicate && player.isStrictDuplicateHandling()) {
                 player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = false;
                 player.packetStateData.queuedDuplicate = new QueuedDuplicate(location, flying.isOnGround());
+                ac.grim.grimac.utils.anticheat.LogUtil.info("ORD " + System.nanoTime() / 1000000L + " queue");
                 event.setCancelled(true);
                 return;
             }
