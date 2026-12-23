@@ -159,6 +159,8 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     }
 
     private void blockMovementsUntilResync(boolean simulateNextTickPosition, boolean isResync) {
+        ac.grim.grimac.utils.anticheat.LogUtil.info("PUT " + player.user.getName() + " resync=" + isResync + " " + StackWalker.getInstance().walk(f -> f.skip(1).limit(5)
+                .map(x -> x.getFileName() + ":" + x.getLineNumber()).collect(java.util.stream.Collectors.joining(" < "))));
         if (requiredSetBack == null) return; // Hasn't spawned
         if (player.platformPlayer != null && player.noSetbackPermission)
             return; // The player has permission to cheat
