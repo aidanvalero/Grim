@@ -243,6 +243,50 @@ BY_NAME.update({f'door-swim-dry-{s}': {'make': door_swim(s, True), 'expect': '0 
                 for s in range(40)})
 
 
+def break_support(kind):
+    # 12-23, the flags in vakore's door clip come when a block breaks and something that needs it goes with it. A 1.13+
+    # client drops that in the same tick, the other half of a door or bed and a door on top of the broken block.
+    # door: walk into a closed door and break it (the top half, at eye level) with forward held
+    # under: stand in the doorway, push against the door and dig up the block it stands on. pond: the same under water
+    # bed: stand over the seam of a bed and break the head half
+    # planks and dig: the same keys with two planks for the door, and with nothing on the block. The controls
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        axe = 'minecraft:netherite_axe[minecraft:enchantments={"minecraft:efficiency":5}]'
+        give = lambda item: [(1, 'grab', 'on')] + [(2, 'rcon', f'item replace entity {p} hotbar.{h} with {item}') for h in range(9)]
+        floor = [('fill', (-2, 0, -2, 2, 0, 9), 'oak_planks'), ('fill', (-2, -1, -2, 2, -1, 9), 'stone')]
+        door = lambda f: [('set', (0, 1, 3), f'oak_door[facing={f},half=lower]'), ('set', (0, 2, 3), f'oak_door[facing={f},half=upper]')]
+        if kind in ('door', 'planks'):
+            build = floor + (door('south') if kind == 'door' else [('fill', (0, 1, 3, 0, 2, 3), 'oak_planks')])
+            ev = give(axe) + [(4, 'flick', '0 0'), (6, 'down', 'forward'), (30, 'down', 'attack')]
+            if kind == 'planks':
+                ev += [(36, 'flick', '0 45')]
+            ev += [(50, 'up', 'attack'), (62, 'up', 'forward'), (64, 'grab', 'off')]
+        elif kind in ('under', 'pond', 'dig'):
+            build = floor + ([('fill', (-2, 1, -2, 2, 4, 9), 'glass'), ('fill', (-1, 1, -1, 1, 4, 8), 'water')] if kind == 'pond' else [])
+            build += door('south') if kind != 'dig' else []
+            # from the far side: the panel is on the door block's north side, so the player ends up over the block under it
+            ev = give(axe) + [(3, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 5.5} 180 60'), (6, 'flick', '180 60'), (8, 'down', 'forward')]
+            stop = 26 if kind != 'pond' else 60
+            ev += [(stop, 'flick', '180 90'), (stop + 6, 'down', 'attack'), (stop + 26, 'up', 'attack'),
+                   (stop + 34, 'up', 'forward'), (stop + 36, 'grab', 'off')]
+            if kind == 'dig':
+                ev += [(17, 'up', 'forward'), (stop + 6, 'down', 'forward')]
+        else:
+            build = floor + [('set', (0, 1, 3), 'white_bed[facing=south,part=foot]'), ('set', (0, 1, 4), 'white_bed[facing=south,part=head]')]
+            ev = give('minecraft:air')[:1] + [(3, 'rcon', f'tp {p} {ox + 0.5} {y + 1.5625} {oz + 4.05} 0 90'), (8, 'flick', '0 90'),
+                                             (24, 'down', 'attack'), (44, 'up', 'attack'), (60, 'grab', 'off')]
+        sc = {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': max(e[0] for e in ev) + 4, 'events': sorted(ev, key=lambda e: e[0])}
+        clean = [f'clear {p}', f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=14,dz=30]']
+        return sc, clean, clean
+    return make
+
+
+BY_NAME.update({f'break-{k}': {'make': break_support(k), 'expect': e} for k, e in {
+    'door': 'Simulation while grim keeps the other half', 'under': 'Simulation while grim keeps the door', 'pond': 'the same, under water',
+    'bed': 'Simulation or GroundSpoof while grim keeps the other half', 'planks': '0 on every build', 'dig': '0 on every build'}.items()})
+
 # 12-23: the scenario of a fuzz seed on an older client, old-<version>-<seed>. Finds with slow falling, sneaking near an
 # edge (SNEAK) and walking off slime (SLIME)
 SNEAK = [6231000320, 6252000441, 6171000318, 6002000395, 6062000037, 6091000315, 5931000181, 5931000211, 5941000480, 5951000589,
