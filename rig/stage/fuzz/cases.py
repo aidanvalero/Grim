@@ -204,9 +204,43 @@ CASES = {
     # 1.18.1's chest case is out with its client (rig/run_old.sh): 1.21.8 guards the same #3001 path
 }
 
+def door_swim(seed, dry=False):
+    # 12-23, vakore's forum thread "Door False Flag" (clip from 12-12): sprint swimming along the floor of a pond with
+    # oak doors in hand and right click held. A click on the floor places a door, a click on a door opens or closes it.
+    # The way there and the clicks come from the seed: the camera turns 12 degrees a tick at most, pitch from a little up
+    # to nearly straight down, so the player is anywhere from on the floor to two blocks over it when a door goes in.
+    # dry is the same run with nothing in hand, the control
+    def make(client):
+        r = random.Random(seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        pond = [('fill', (-7, 0, -7, 7, 0, 7), 'stone'), ('fill', (-7, 1, -7, 7, 5, 7), 'glass'),
+                ('fill', (-6, 1, -6, 6, 5, 6), 'water')]
+        ev = [] if dry else [(2, 'rcon', f'item replace entity {p} hotbar.{h} with minecraft:oak_door 64') for h in range(9)]
+        ev += [(4, 'down', 'forward'), (5, 'down', 'sprint'), (24, 'down', 'use')]
+        yaw, pitch, want_yaw, want_pitch = 0.0, 0.0, 0.0, 40.0
+        for t in range(6, 190):
+            if r.random() < 0.06:
+                want_yaw = yaw + r.uniform(-140, 140)
+            if r.random() < 0.08:
+                want_pitch = r.uniform(-25, 85)
+            yaw += max(-12.0, min(12.0, want_yaw - yaw))
+            pitch += max(-9.0, min(9.0, want_pitch - pitch))
+            ev.append((t, 'flick', f'{yaw:.4f} {pitch:.4f}'))
+        ev += [(190, 'up', 'use'), (190, 'up', 'forward'), (190, 'up', 'sprint')]
+        sc = {'build': pond, 'effects': [], 'yaw': 0.0, 'ticks': 194, 'events': ev}
+        items = f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=14,dz=24]'
+        return sc, [f'clear {p}', items], [f'clear {p}', items]
+    return make
+
+
 # flown by name only (rig-case): never part of 'all' or a shard, so the PR gate's case list stays what it was
 BY_NAME = {f'tpin-{s}': {'make': tp_in_place(s), 'expect': '0 on every build: a legit client teleported in place stays clean'}
            for s in range(7_000_000, 7_000_040)}
+BY_NAME.update({f'door-swim-{s}': {'make': door_swim(s), 'expect': 'Simulation while grim places the two halves on their own'}
+                for s in range(40)})
+BY_NAME.update({f'door-swim-dry-{s}': {'make': door_swim(s, True), 'expect': '0 on every build, nothing in hand'}
+                for s in range(40)})
 
 
 def build(name, client):

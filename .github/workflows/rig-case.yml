@@ -1,4 +1,4 @@
-# rig-case on branch rig-check-1222: one PR next to stock on a list of fuzz seeds, on 26.3 and on 26.4.1 (server and both
+# rig-case on branch rig-door (from rig-check-1222), doors placed while swimming: one PR next to stock on a list of fuzz seeds, on 26.3 and on 26.4.1 (server and both
 # clients). Written for the slime slowdown PR on the 47 slime finds of the 12-22 nightly fuzz (run 51000726262).
 # Every shard flies every seed, so a seed gets shards x runs flights per build and version.
 #   gh workflow run rig-case.yml --repo aidanvalero/Grim --ref rig-check-1222 -f seeds=<a,b,c> [-f pr=3008] [-f base=2.0] [-f runs=2]
@@ -35,6 +35,10 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p jars gradle-home
+          # base fork:<branch> is a branch on this fork, so the "before" build can carry the same logging as the "after" one
+          if [[ "$BASE" == fork:* ]]; then
+            git -C grim fetch -q https://github.com/aidanvalero/Grim.git "+refs/heads/${BASE#fork:}:refs/rig/base"; BASE=refs/rig/base
+          fi
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
             -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
             bash /build_grim.sh /grim /out "$BASE" "$PR" | tee -a "$GITHUB_STEP_SUMMARY"
