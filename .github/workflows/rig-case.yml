@@ -73,6 +73,7 @@ jobs:
           docker run --rm -e FUZZ_RETRY_TIMER=3 -e OLD_VERSIONS="1.18.1 1.21.8" -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run_old.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds $OLD --runs $RUNS"
           cat out/timing.txt >> "$GITHUB_STEP_SUMMARY"
+          ls out/suite-*.json | grep -v pace || { echo 'the suite wrote no results'; exit 1; }
       - run: python3 rig/ci_gate.py out
       - uses: actions/upload-artifact@v4
         if: always()
@@ -109,6 +110,7 @@ jobs:
           docker run --rm -e MC -e FUZZ_RETRY_TIMER=3 -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds $SEEDS --runs $RUNS --clients 1,2"
           cat out/timing.txt >> "$GITHUB_STEP_SUMMARY"
+          ls out/suite-*.json | grep -v pace || { echo 'the suite wrote no results'; exit 1; }
       - name: no kept result may come from a client hitch
         run: python3 rig/ci_gate.py out
       - uses: actions/upload-artifact@v4

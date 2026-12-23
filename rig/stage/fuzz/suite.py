@@ -27,6 +27,7 @@ versions = dict(x.split('=') for x in a.client_versions.split(',') if x)
 
 tokens = [x for x in a.seeds.split(',') if x]
 seed_list = [int(x) for x in tokens if not x.startswith('case:')]
+tokens = [x if x.startswith('case:') or x.lstrip('-').isdigit() else 'case:' + x for x in tokens]      # a bare name is a case
 case_list = list(dict.fromkeys([x[5:] for x in tokens if x.startswith('case:')] + cases.pick(a.cases)))
 cases.pick(','.join(case_list))                     # fails here on a name cases.py doesn't have
 if not tokens and not a.cases:
