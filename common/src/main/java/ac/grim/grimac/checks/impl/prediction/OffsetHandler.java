@@ -42,10 +42,25 @@ public class OffsetHandler extends Check implements PostPredictionListener {
             var am = player.actualMovement;
             var pv = player.predictedVelocity.vector;
             ac.grim.grimac.utils.anticheat.LogUtil.info(String.format(
-                    "TCK %s pos=%.4f,%.4f,%.4f am=%.4f,%.4f,%.4f pv=%.4f,%.4f,%.4f off=%.6f g=%b cg=%b water=%b swim=%b skip=%b type=%s",
+                    "TCK %s pos=%.9f,%.9f,%.9f am=%.9f,%.9f,%.9f pv=%.9f,%.9f,%.9f off=%.6f g=%b cg=%b water=%b swim=%b skip=%b type=%s",
                     player.user.getName(), player.x, player.y, player.z, am.getX(), am.getY(), am.getZ(), pv.getX(), pv.getY(), pv.getZ(),
                     offset, player.onGround, player.clientClaimsLastOnGround, player.wasTouchingWater, player.isSwimming, player.couldSkipTick,
                     player.predictedVelocity.vectorType));
+            var h = player.checkManager.get(ac.grim.grimac.predictionengine.SneakingEstimator.class).getSneakingPotentialHiddenVelocity();
+            StringBuilder near = new StringBuilder();
+            if (offset > 0.001) {
+                var from = ac.grim.grimac.utils.nmsutil.GetBoundingBox.getCollisionBoxForPlayer(player, player.lastX, player.lastY, player.lastZ);
+                var list = new java.util.ArrayList<ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox>();
+                ac.grim.grimac.utils.nmsutil.Collisions.getCollisionBoxes(player, from.expandToCoordinate(am.getX(), am.getY(), am.getZ()).expand(0.01), list, false);
+                for (var x : list) near.append(String.format("[%.4f..%.4f %.4f..%.4f %.4f..%.4f]", x.minX, x.maxX, x.minY, x.maxY, x.minZ, x.maxZ));
+            }
+            ac.grim.grimac.utils.anticheat.LogUtil.info(String.format(
+                    "SPD %s next=%.9f,%.9f,%.9f start=%.9f,%.9f,%.9f sprint=%b lastsprint=%b sneak=%b edge=%b hid=%.4f..%.4f,%.4f..%.4f fall=%.4f push=%.6f,%.6f,%.6f near=%s",
+                    player.user.getName(), player.clientVelocity.getX(), player.clientVelocity.getY(), player.clientVelocity.getZ(),
+                    player.startTickClientVel.getX(), player.startTickClientVel.getY(), player.startTickClientVel.getZ(),
+                    player.isSprinting, player.lastSprinting, player.isSneaking, player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(0),
+                    h.minX, h.maxX, h.minZ, h.maxZ, player.fallDistance,
+                    player.baseTickWaterPushing.getX(), player.baseTickWaterPushing.getY(), player.baseTickWaterPushing.getZ(), near));
         }
 
         if (COMPLETE_CHANNEL.fire(player, this, offset)) return;
