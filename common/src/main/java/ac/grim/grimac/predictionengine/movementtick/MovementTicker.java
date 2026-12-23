@@ -226,10 +226,17 @@ public class MovementTicker {
         if (inputVel.getY() != collide.getY()) {
             float blockRestitution = BlockProperties.getBlockBounceRestitution(onBlock, player);
             boolean suppressesBounce = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_2) && BlockTags.SUPPRESSES_BOUNCE.contains(onBlock);
+            double before = player.clientVelocity.getY();
+            VectorData pre = player.predictedVelocity.preUncertainty;
             if (blockRestitution > 0.0F || !suppressesBounce && BlockProperties.getEntityBounciness(player) > 0.0F) {
                 applyBlockBounce(blockRestitution, collide, riding);
             } else {
                 player.clientVelocity.setY(0);
+            }
+            if (player.compensatedEntities.getSlowFallingAmplifier().isPresent()) {
+                ac.grim.grimac.utils.anticheat.LogUtil.info(String.format("BNC %s on=%s rest=%.2f in=%.6f out=%.6f vel=%.6f pre=%s after=%.6f",
+                        player.user.getName(), onBlock.getName(), blockRestitution, inputVel.getY(), collide.getY(), before,
+                        pre == null ? "none" : String.format("%.6f", pre.vector.getY()), player.clientVelocity.getY()));
             }
         }
 

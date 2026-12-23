@@ -38,6 +38,17 @@ public class OffsetHandler extends Check implements PostPredictionListener {
 
         double offset = predictionComplete.getOffset();
 
+        if (player.compensatedEntities.getSlowFallingAmplifier().isPresent()) {
+            var am = player.actualMovement;
+            var pv = player.predictedVelocity.vector;
+            var cv = player.clientVelocity;
+            ac.grim.grimac.utils.anticheat.LogUtil.info(String.format(
+                    "SLO %s pos=%.5f,%.6f,%.5f am=%.6f,%.6f,%.6f pv=%.6f,%.6f,%.6f next=%.6f,%.6f,%.6f off=%.6f g=%b cg=%b sneak=%b slime=%b type=%s",
+                    player.user.getName(), player.x, player.y, player.z, am.getX(), am.getY(), am.getZ(), pv.getX(), pv.getY(), pv.getZ(),
+                    cv.getX(), cv.getY(), cv.getZ(), offset, player.onGround, player.clientClaimsLastOnGround, player.isSneaking,
+                    player.uncertaintyHandler.influencedBySlime(), player.predictedVelocity.vectorType));
+        }
+
         if (COMPLETE_CHANNEL.fire(player, this, offset)) return;
 
         if ((offset >= threshold || offset >= immediateSetbackThreshold)) {
