@@ -345,6 +345,35 @@ def pond_dig(seed):
 
 BY_NAME.update({f'pond-dig-{k}': {'make': pond_dig(k), 'expect': 'whatever it finds'} for k in range(60)})
 
+def door_torch(k, torch=True):
+    # 12-23, the review bot on the door PR: a door clicked onto the floor next to a torch can't go in, but grim still put its
+    # top half in. Walk through the torch with a door in hand and click every other tick, k moves the start so the clicks
+    # land on other phases. Leaves everywhere else because doors don't go on those. Without the torch a real door goes in and
+    # the clicks after it open and close it, the control
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        build = [('fill', (-2, 0, -2, 2, 0, 9), 'oak_leaves[persistent=true]'), ('set', (0, 0, 3), 'oak_planks')]
+        if torch:
+            build.append(('set', (0, 1, 3), 'torch'))
+        ev = [(1, 'grab', 'on')] + [(2, 'rcon', f'item replace entity {p} hotbar.{h} with minecraft:oak_door 64') for h in range(9)]
+        ev += [(3, 'rcon', f'tp {p} {ox + 0.15} {y + 1} {oz + 0.5 + 0.035 * k:.3f} 0 55'), (8, 'flick', '0 55'), (14, 'down', 'forward')]
+        for t in range(16, 46, 2):
+            ev += [(t, 'down', 'use'), (t + 1, 'up', 'use')]
+        ev += [(48, 'up', 'forward'), (52, 'grab', 'off'),
+               (53, 'rcon', f'execute if block {ox} {y + 2} {oz + 3} minecraft:oak_door run say DOOR c{client} k{k} in'),
+               (53, 'rcon', f'execute unless block {ox} {y + 2} {oz + 3} minecraft:oak_door run say DOOR c{client} k{k} not in')]
+        sc = {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 56, 'events': sorted(ev, key=lambda e: e[0])}
+        clean = [f'clear {p}', f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=14,dz=30]']
+        return sc, clean, clean
+    return make
+
+
+BY_NAME.update({f'door-torch-{k}': {'make': door_torch(k), 'expect': 'Simulation while grim puts in a lone top half'} for k in range(6)})
+BY_NAME.update({f'door-walk-{k}': {'make': door_torch(k, False), 'expect': 'the same on every build'} for k in range(6)})
+BY_NAME.update({f'door-torch-{v}-{k}': {'make': door_torch(k), 'version': v, 'expect': 'the same as on 26.3'}
+                for v in ('1.18.1', '1.21.8') for k in range(6)})
+
 # 12-23: the scenario of a fuzz seed on an older client, old-<version>-<seed>. Finds with slow falling, sneaking near an
 # edge (SNEAK) and walking off slime (SLIME)
 SNEAK = [6231000320, 6252000441, 6171000318, 6002000395, 6062000037, 6091000315, 5931000181, 5931000211, 5941000480, 5951000589,
