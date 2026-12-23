@@ -460,6 +460,26 @@ def thin_flow(k):
     return make
 
 
+def thin_tap(k):
+    # thin-flow never flagged on 1.21.4 (run 51456026054): a player who stood still gets the 0.03 room on that tick. So let one
+    # still slide: one tick of a key gives .0294, .0161, .0088, .0048 and then nothing, and if the water arrives on the tick after
+    # those the last packet had a position in it. k is when the key goes down, the water takes about 36 ticks to arrive
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        build = [('fill', (1, 1, -9, 6, 3, 9), 'stone'), ('fill', (4, 2, -7, 4, 3, 1), 'air'),
+                 ('fill', (5, 1, -8, 5, 3, 8), 'air'), ('fill', (5, 2, -8, 5, 2, 8), 'oak_wall_sign[facing=west]')]
+        ev = [(3, 'rcon', f'tp {p} {ox + 5.21:.3f} {y + 2} {oz + 0.5} 0 0'), (12, 'down', 'sneak'),
+              (20, 'rcon', f'setblock {ox + 4} {y + 2} {oz - 7} minecraft:water'), (42 + k, 'down', 'left'), (43 + k, 'up', 'left'),
+              (92, 'up', 'sneak')]
+        clean = [f'fill {ox + 1} {y + 1} {oz - 9} {ox + 6} {y + 3} {oz + 9} minecraft:air']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 96, 'events': sorted(ev, key=lambda e: e[0])}, [], clean
+    return make
+
+
+BY_NAME.update({f'thin-tap-{k}': {'make': thin_tap(k), 'expect': 'nothing'} for k in range(24)})
+BY_NAME.update({f'thin-tap-{k}-{v}': {'make': thin_tap(k), 'version': v, 'expect': 'nothing, Simulation on 1.21.4 with 54406c5d7 when the tick fits'}
+                for v in ('1.21.4', '1.21.8') for k in range(24)})
 BY_NAME.update({f'thin-flow-{k}': {'make': thin_flow(k), 'expect': 'nothing'} for k in range(8)})
 BY_NAME.update({f'thin-flow-{k}-{v}': {'make': thin_flow(k), 'version': v, 'expect': 'nothing, Simulation on 1.21.4 with 54406c5d7'}
                 for v in ('1.21.4', '1.21.8') for k in range(8)})
