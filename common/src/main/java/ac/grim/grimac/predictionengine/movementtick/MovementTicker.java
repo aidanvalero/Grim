@@ -407,15 +407,17 @@ public class MovementTicker {
         }
 
         double currentY = player.clientVelocity.getY();
-        if (currentY >= 0.0) {
-            return;
-        }
-
         // Bounce off the fall speed that was simulated. Lenience moves it towards the landing, which only says how far
         // the player fell, so it can come out slower (head hit in a 2 high gap over slime, 0.03 of room on the landing tick)
+        // or as 0 (slow falling, the player stands on the slime and keeps bouncing without leaving it)
         VectorData preUncertainty = player.predictedVelocity.preUncertainty;
-        if (preUncertainty != null && preUncertainty.vector.getY() < currentY) {
+        if ((currentY < 0.0 || currentY == 0.0 && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_2))
+                && preUncertainty != null && preUncertainty.vector.getY() < currentY) {
             currentY = preUncertainty.vector.getY();
+        }
+
+        if (currentY >= 0.0) {
+            return;
         }
 
         double restitution = blockRestitution;
