@@ -326,6 +326,9 @@ public class CompensatedWorld implements PacketWorld {
 
     public void updateBlock(@NotNull Vector3i pos, int combinedID) {
         BlockPrediction prediction = originalServerBlocks.get(pos.getSerializedPosition());
+        if (Math.abs(pos.getX() - player.x) < 6 && Math.abs(pos.getZ() - player.z) < 6)
+            ac.grim.grimac.utils.anticheat.LogUtil.info("BLK " + player.user.getName() + (isCurrentlyPredicting ? " guess " : prediction != null ? " held " : " server ")
+                    + pos.getX() + "," + pos.getY() + "," + pos.getZ() + " " + getBlock(pos) + " -> " + WrappedBlockState.getByGlobalId(blockVersion, combinedID));
 
         if (isCurrentlyPredicting) {
             if (prediction == null) {
