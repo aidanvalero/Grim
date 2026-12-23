@@ -13,10 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: fixed-grim-only, grim: grim-modslots.jar, mods: ''}
-          - {name: fixed-trinkets-and-a-slot, grim: grim-modslots.jar, mods: 'trinkets elytra'}
-          - {name: fixed-seven-slots, grim: grim-modslots.jar, mods: 'trinkets many'}
-          - {name: stock-seven-slots, grim: 2.3.75-27507fc, mods: 'trinkets many'}
+          - {name: release-trinkets-and-a-slot, grim: 2.3.75-71a1e59, mods: 'trinkets elytra'}
+          - {name: release-seven-slots, grim: 2.3.75-71a1e59, mods: 'trinkets many'}
+          - {name: before-seven-slots, grim: 2.3.75-1e291a3, mods: 'trinkets many'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
