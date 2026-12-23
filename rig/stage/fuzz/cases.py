@@ -294,6 +294,57 @@ BY_NAME.update({f'break-{k}': {'make': break_support(k), 'expect': e} for k, e i
     'door': 'Simulation while grim keeps the other half', 'under': 'Simulation while grim keeps the door', 'pond': 'the same, under water',
     'bed': 'Simulation or GroundSpoof while grim keeps the other half', 'planks': '0 on every build', 'dig': '0 on every build'}.items()})
 
+def pond_dig(seed):
+    # 12-23, vakore's clip again, this time without a theory: a pond with a gravel floor of two heights and seagrass on it,
+    # oak doors in hand, digging, placing, sneaking and sprint swimming at random. Everything comes from the seed.
+    # The dig speed is an attribute so gravel takes a few ticks with a door in hand, not twelve seconds
+    def make(client):
+        r = random.Random(seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        build = [('fill', (-6, -2, -6, 6, -2, 6), 'stone'), ('fill', (-6, -1, -6, 6, 0, 6), 'gravel'),
+                 ('fill', (-7, 1, -7, 7, 6, 7), 'glass'), ('fill', (-6, 1, -6, 6, 6, 6), 'water')]
+        for x in range(-6, 7):
+            for z in range(-6, 7):
+                if (x, z) == (0, 0):
+                    continue
+                up = r.random() < 0.35
+                if up:
+                    build.append(('set', (x, 1, z), 'gravel'))
+                if r.random() < 0.3:
+                    build.append(('set', (x, 2 if up else 1, z), 'seagrass'))
+        ev = [(1, 'grab', 'on')] + [(2, 'rcon', f'item replace entity {p} hotbar.{h} with minecraft:oak_door 64') for h in range(9)]
+        ev += [(2, 'rcon', f'attribute {p} minecraft:block_break_speed base set 12'),
+               (2, 'rcon', f'attribute {p} minecraft:submerged_mining_speed base set 1')]
+        held, yaw, pitch, wy, wp, busy = set(), 0.0, 0.0, 0.0, 60.0, 8
+        chance = {'forward': .55, 'back': .15, 'left': .2, 'right': .2, 'sprint': .5, 'sneak': .35, 'jump': .15}
+        for t in range(6, 210):
+            if r.random() < 0.07:
+                want = {k for k, c in chance.items() if r.random() < c}
+                ev += [(t, 'up', k) for k in sorted(held - want)] + [(t, 'down', k) for k in sorted(want - held)]
+                held = want
+            if r.random() < 0.06:
+                wy = yaw + r.uniform(-120, 120)
+            if r.random() < 0.08:
+                wp = r.uniform(15, 90)
+            yaw += max(-12.0, min(12.0, wy - yaw))
+            pitch += max(-9.0, min(9.0, wp - pitch))
+            ev.append((t, 'flick', f'{yaw:.4f} {pitch:.4f}'))
+            if t >= busy and t < 190:
+                key, n = ('use', r.randint(1, 3)) if r.random() < 0.4 else ('attack', r.randint(6, 26))
+                ev += [(t, 'down', key), (t + n, 'up', key)]
+                busy = t + n + r.randint(1, 8)
+        ev += [(218, 'up', k) for k in sorted(held)] + [(220, 'grab', 'off')]
+        sc = {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 222, 'events': sorted(ev, key=lambda e: e[0])}
+        clean = [f'clear {p}', f'attribute {p} minecraft:block_break_speed base set 1',
+                 f'attribute {p} minecraft:submerged_mining_speed base set 0.2',
+                 f'kill @e[type=!minecraft:player,x={ox - 12},y={y - 4},z={oz - 12},dx=24,dy=16,dz=24]']
+        return sc, clean, clean
+    return make
+
+
+BY_NAME.update({f'pond-dig-{k}': {'make': pond_dig(k), 'expect': 'whatever it finds'} for k in range(60)})
+
 # 12-23: the scenario of a fuzz seed on an older client, old-<version>-<seed>. Finds with slow falling, sneaking near an
 # edge (SNEAK) and walking off slime (SLIME)
 SNEAK = [6231000320, 6252000441, 6171000318, 6002000395, 6062000037, 6091000315, 5931000181, 5931000211, 5941000480, 5951000589,
