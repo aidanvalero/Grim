@@ -10,6 +10,8 @@ on:
       runs: {description: 'runs per seed and shard', default: '2'}
       pr: {description: 'GrimAnticheat/Grim PR number or owner/repo:branch', default: '3008'}
       base: {description: 'Grim commit or branch', default: '2.0'}
+      mc: {description: 'JSON list of versions', default: '["26.3", "26.4.1"]'}
+      shards: {description: 'JSON list, each one flies every seed', default: '[0, 1, 2, 3]'}
       old: {description: 'only old clients: case names for 1.18.1 and 1.21.8, comma-separated', default: ''}
 permissions:
   contents: read
@@ -85,8 +87,8 @@ jobs:
       fail-fast: false
       matrix:
         build: [stock, pr]
-        mc: ['26.3', '26.4.1']
-        shard: [0, 1, 2, 3]
+        mc: ${{ fromJSON(inputs.mc) }}
+        shard: ${{ fromJSON(inputs.shards) }}
     env:
       MC: ${{ matrix.mc }}
     steps:
