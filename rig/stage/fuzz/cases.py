@@ -267,16 +267,23 @@ def break_support(kind):
             build = floor + ([('fill', (-2, 1, -2, 2, 4, 9), 'glass'), ('fill', (-1, 1, -1, 1, 4, 8), 'water')] if kind == 'pond' else [])
             build += door('south') if kind != 'dig' else []
             # from the far side: the panel is on the door block's north side, so the player ends up over the block under it
-            ev = give(axe) + [(3, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 5.5} 180 60'), (6, 'flick', '180 60'), (8, 'down', 'forward')]
-            stop = 26 if kind != 'pond' else 60
+            ev = give(axe) + [(3, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 5.5} ~ ~'), (14, 'down', 'forward')]
+            ev += [(6 + i, 'flick', f'{30 * (i + 1)} {10 * (i + 1)}') for i in range(6)]
+            stop = 32 if kind != 'pond' else 66
             ev += [(stop, 'flick', '180 90'), (stop + 6, 'down', 'attack'), (stop + 26, 'up', 'attack'),
                    (stop + 34, 'up', 'forward'), (stop + 36, 'grab', 'off')]
             if kind == 'dig':
-                ev += [(17, 'up', 'forward'), (stop + 6, 'down', 'forward')]
+                ev += [(23, 'up', 'forward'), (stop + 6, 'down', 'forward')]
         else:
             build = floor + [('set', (0, 1, 3), 'white_bed[facing=south,part=foot]'), ('set', (0, 1, 4), 'white_bed[facing=south,part=head]')]
             ev = give('minecraft:air')[:1] + [(3, 'rcon', f'tp {p} {ox + 0.5} {y + 1.5625} {oz + 4.05} 0 90'), (8, 'flick', '0 90'),
                                              (24, 'down', 'attack'), (44, 'up', 'attack'), (60, 'grab', 'off')]
+        # the server says what is left, a run where nothing broke proves nothing
+        end = max(e[0] for e in ev) + 1
+        what = {'door': (0, 2, 3), 'planks': (0, 2, 3), 'under': (0, 0, 3), 'pond': (0, 0, 3), 'dig': (0, 0, 3), 'bed': (0, 1, 4)}[kind]
+        at = f'{ox + what[0]} {y + what[1]} {oz + what[2]}'
+        ev += [(end, 'rcon', f'execute if block {at} minecraft:air run say BROKE c{client} {kind}'),
+               (end, 'rcon', f'execute unless block {at} minecraft:air run say KEPT c{client} {kind}')]
         sc = {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': max(e[0] for e in ev) + 4, 'events': sorted(ev, key=lambda e: e[0])}
         clean = [f'clear {p}', f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=14,dz=30]']
         return sc, clean, clean
