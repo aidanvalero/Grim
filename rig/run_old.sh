@@ -64,11 +64,12 @@ for i in $(seq 1 420); do
   sleep 1
 done
 stamp "clients joined: $(grep -c 'joined the game' /rig/repro263/console.log) ($PAIRS); held: $(cat /out/hold*.log 2>/dev/null | grep -o 'released after.*' | tr '\n' ' ')"
-# 12-23: 5 of 12 jobs lost their first client within 15 s of joining (a late keepalive answer, or no reason given) and flew
-# nothing with it. Look again after 15 s and start a client that left once more, up to three times
+# 12-23: 5 of 12 jobs lost their first client soon after joining (a late keepalive answer, or no reason and exactly 30 s after it
+# connected, so up to 18 s after the join) and flew
+# nothing with it. Look again after 25 s and start a client that left once more, up to three times
 online() { grep -E "AidanFuzz$1 (joined the game|lost connection)" /rig/repro263/console.log | tail -1 | grep -q 'joined the game'; }
 for try in 1 2 3; do
-  sleep 15; AGAIN=""
+  sleep 25; AGAIN=""
   for i in $(seq 1 $N); do online $i || AGAIN="$AGAIN $i"; done
   [ -z "$AGAIN" ] && break
   for i in $AGAIN; do
