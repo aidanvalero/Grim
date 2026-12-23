@@ -53,16 +53,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {server: '26.3', build: stock, option: 'none', cases: walkscan, lag: 0, n: 1}
-          - {server: '26.3', build: stock, option: 'none', cases: walkscan, lag: 0, n: 2}
-          - {server: '26.3', build: pr, option: 'on', cases: walkscan, lag: 0, n: 1}
-          - {server: '26.3', build: pr, option: 'on', cases: walkscan, lag: 0, n: 2}
-          - {server: '26.3', build: pr, option: 'on', cases: walkscan, lag: 0, n: 3}
-          - {server: '26.3', build: fix, option: 'on', cases: walkscan, lag: 0, n: 1}
-          - {server: '26.3', build: fix, option: 'on', cases: walkscan, lag: 0, n: 2}
-          - {server: '26.3', build: fix, option: 'on', cases: walkscan, lag: 0, n: 3}
-          - {server: '26.3', build: fix, option: 'on', cases: all, lag: 0, n: 1}
-          - {server: '26.3', build: fix, option: 'on', cases: lag, lag: 100, n: 1}
+          - {server: '26.3', build: pr, option: 'on', cases: lined, lag: 0, n: 1}
+          - {server: '26.3', build: pr, option: 'on', cases: lined, lag: 0, n: 2}
+          - {server: '26.3', build: pr, option: 'on', cases: lined, lag: 0, n: 3}
+          - {server: '26.3', build: pr, option: 'on', cases: lined, lag: 0, n: 4}
+          - {server: '26.3', build: fix, option: 'on', cases: lined, lag: 0, n: 1}
+          - {server: '26.3', build: fix, option: 'on', cases: lined, lag: 0, n: 2}
+          - {server: '26.3', build: fix, option: 'on', cases: lined, lag: 0, n: 3}
+          - {server: '26.3', build: fix, option: 'on', cases: lined, lag: 0, n: 4}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rig-setup
