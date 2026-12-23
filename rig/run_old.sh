@@ -73,7 +73,8 @@ for try in 1 2 3; do
   [ -z "$AGAIN" ] && break
   for i in $AGAIN; do
     stamp "client $i left ($(grep "AidanFuzz$i lost connection" /rig/repro263/console.log | tail -1 | sed 's/.*lost connection: //')), starting it again"
-    pkill -f "/rig/mc-fuzz/$i" ; sleep 3; rm -f /rig/mc-fuzz/$i/logs/latest.log; start_client $i
+    pkill -f "/rig/mc-fuzz/$i"; pkill -f "hold_join.py $((25610 + i)) "; sleep 3     # its hold goes too, it has the port
+    rm -f /rig/mc-fuzz/$i/logs/latest.log; start_client $i
   done
   for s in $(seq 1 180); do ALL=1; for i in $AGAIN; do online $i || ALL=0; done; [ $ALL = 1 ] && break; sleep 1; done
 done
