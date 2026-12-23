@@ -932,7 +932,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         if (action == DiggingAction.FINISHED_DIGGING && isBreakable(blockBreak.block.getType())) {
             player.compensatedWorld.startPredicting();
-            player.compensatedWorld.updateBlock(blockBreak.position, 0);
+            player.compensatedWorld.breakBlock(blockBreak.position, blockBreak.block);
             player.compensatedWorld.stopPredicting(packet);
         }
 
@@ -952,13 +952,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
                                 BlockModification.Cause.START_DIGGING
                         )
                 );
-                if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13) && Materials.isWaterSource(player.getClientVersion(), blockBreak.block)) {
-                    // Vanilla uses a method to grab water flowing, but as you can't break flowing water
-                    // We can simply treat all waterlogged blocks or source blocks as source blocks
-                    player.compensatedWorld.updateBlock(blockBreak.position, StateTypes.WATER.createBlockState(CompensatedWorld.blockVersion));
-                } else {
-                    player.compensatedWorld.updateBlock(blockBreak.position, 0);
-                }
+                player.compensatedWorld.breakBlock(blockBreak.position, blockBreak.block);
                 player.compensatedWorld.stopPredicting(packet);
             }
         }

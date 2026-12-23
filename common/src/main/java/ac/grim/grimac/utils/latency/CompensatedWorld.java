@@ -42,6 +42,7 @@ import com.github.retrooper.packetevents.protocol.world.states.defaulttags.Block
 import com.github.retrooper.packetevents.protocol.world.states.enums.East;
 import com.github.retrooper.packetevents.protocol.world.states.enums.Half;
 import com.github.retrooper.packetevents.protocol.world.states.enums.North;
+import com.github.retrooper.packetevents.protocol.world.states.enums.Part;
 import com.github.retrooper.packetevents.protocol.world.states.enums.South;
 import com.github.retrooper.packetevents.protocol.world.states.enums.West;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
@@ -387,6 +388,40 @@ public class CompensatedWorld implements PacketWorld {
                 player.pointThreeEstimator.handleChangeBlock(x, y, z, newState);
             }
         }
+    }
+
+    // The player broke this block
+    public void breakBlock(@NotNull Vector3i pos, @NotNull WrappedBlockState block) {
+        final boolean modern = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13);
+        if (modern && Materials.isWaterSource(player.getClientVersion(), block)) {
+            // Vanilla uses a method to grab water flowing, but as you can't break flowing water
+            // We can simply treat all waterlogged blocks or source blocks as source blocks
+            updateBlock(pos, StateTypes.WATER.createBlockState(blockVersion));
+        } else {
+            updateBlock(pos, 0);
+        }
+
+        if (!modern) return;
+
+        // 1.13+ clients also drop what can't stay without the block in the same tick, the server only says so a ping later
+        final StateType type = block.getType();
+        if (BlockTags.DOORS.contains(type)) {
+            breakHalf(pos.add(0, block.getHalf() == Half.LOWER ? 1 : -1, 0), type);
+        } else if (BlockTags.BEDS.contains(type)) {
+            final BlockFace toOther = block.getPart() == Part.FOOT ? block.getFacing() : block.getFacing().getOppositeFace();
+            breakHalf(pos.add(toOther.getModX(), 0, toOther.getModZ()), type);
+        }
+
+        final Vector3i above = pos.add(0, 1, 0);
+        final WrappedBlockState onTop = getBlock(above);
+        if (BlockTags.DOORS.contains(onTop.getType()) && onTop.getHalf() == Half.LOWER) {
+            updateBlock(above, 0);
+            breakHalf(above.add(0, 1, 0), onTop.getType());
+        }
+    }
+
+    private void breakHalf(Vector3i pos, StateType type) {
+        if (getBlock(pos).getType() == type) updateBlock(pos, 0);
     }
 
     public void tickOpenable(int blockX, int blockY, int blockZ) {
