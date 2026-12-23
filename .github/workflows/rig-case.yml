@@ -6,10 +6,11 @@ name: rig-case
 on:
   workflow_dispatch:
     inputs:
-      seeds: {description: 'fuzz seeds, comma-separated', required: true}
+      seeds: {description: 'fuzz seeds, comma-separated', default: ''}
       runs: {description: 'runs per seed and shard', default: '2'}
       pr: {description: 'GrimAnticheat/Grim PR number or owner/repo:branch', default: '3008'}
       base: {description: 'Grim commit or branch', default: '2.0'}
+      old: {description: 'only old clients: case names for 1.18.1 and 1.21.8, comma-separated', default: ''}
 permissions:
   contents: read
 env:
@@ -45,8 +46,39 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: jars, path: jars/}
 
+  old:
+    needs: jars
+    if: ${{ inputs.old != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [stock, pr]
+        shard: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rig-setup
+      - uses: actions/cache/restore@v4
+        with: {path: mc-cache-old, key: mc-1.14.4-1.21.8-1.18.1-portablemc-5.0.6-v1}
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: rig/stage/grim-jars}
+      - name: 1.18.1 and 1.21.8 through ViaBackwards
+        env:
+          OLD: ${{ inputs.old }}
+        run: |
+          mkdir -p mc-cache-old
+          docker run --rm -e FUZZ_RETRY_TIMER=3 -e OLD_VERSIONS="1.18.1 1.21.8" -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            bash /run_old.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds $OLD --runs $RUNS"
+          cat out/timing.txt >> "$GITHUB_STEP_SUMMARY"
+      - run: python3 rig/ci_gate.py out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'finds-old-${{ matrix.build }}-${{ matrix.shard }}', path: out/}
+
   fly:
     needs: jars
+    if: ${{ inputs.seeds != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:

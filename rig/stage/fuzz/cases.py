@@ -243,6 +243,18 @@ BY_NAME.update({f'door-swim-dry-{s}': {'make': door_swim(s, True), 'expect': '0 
                 for s in range(40)})
 
 
+# 12-23: the scenario of a fuzz seed on an older client, old-<version>-<seed>. Finds with slow falling, sneaking near an
+# edge (SNEAK) and walking off slime (SLIME)
+SNEAK = [6231000320, 6252000441, 6171000318, 6002000395, 6062000037, 6091000315, 5931000181, 5931000211, 5941000480, 5951000589,
+         5712000524, 5691000034, 5641000375, 5621000514, 5681000006, 5521000249, 5582000446, 5481000294, 5322000035, 5342000389,
+         5271000383, 5232000250, 5242000530, 5232000495]
+SLIME = [6232000346, 6202000124, 6231000378, 6262000028, 6222000487, 6212000082, 6242000138, 6151000257, 6111000331, 6181000376,
+         6161000153, 6161000388, 6141000405, 6192000219, 6102000392, 6111000368, 6031000250, 6082000234, 6041000281, 6062000179,
+         6052000151, 6091000045, 5901000363, 5992000091]
+BY_NAME.update({f'old-{v}-{s}': {'make': lambda client, s=s: (fuzz.scenario(s), [], []), 'version': v, 'expect': 'a find on 26.3'}
+                for v in ('1.18.1', '1.21.8') for s in SNEAK + SLIME})
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
