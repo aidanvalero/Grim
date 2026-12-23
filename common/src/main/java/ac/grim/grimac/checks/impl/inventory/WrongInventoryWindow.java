@@ -45,7 +45,7 @@ public class WrongInventoryWindow extends Check implements PreViaPacketReceiveLi
             WrapperPlayClientCloseWindow packet = new WrapperPlayClientCloseWindow(event);
             int windowId = packet.getWindowId();
 
-            if (windowId == player.openWindow.getLastWindowId() || couldHaveWindowOpen(windowId)) return;
+            if (couldHaveWindowOpen(windowId)) return;
 
             flag(V.write(verbose(), CLOSE).sint(windowId));
         } else if (event.getPacketType() == PacketType.Play.Client.CLICK_WINDOW_BUTTON) {

@@ -18,7 +18,6 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
-import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClientStatus;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCloseWindow;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenWindow;
 import net.kyori.adventure.text.Component;
@@ -125,10 +124,6 @@ class CompensatedOpenWindowTest {
         receive(PacketType.Play.Client.CLOSE_WINDOW, new WrapperPlayClientCloseWindow(id));
     }
 
-    private void openInventory() {
-        receive(PacketType.Play.Client.CLIENT_STATUS, new WrapperPlayClientClientStatus(WrapperPlayClientClientStatus.Action.OPEN_INVENTORY_ACHIEVEMENT));
-    }
-
     private void tickNearPortal() {
         player.pointThreeEstimator.isNearPortal = true;
         receive(PacketType.Play.Client.PLAYER_FLYING, null);
@@ -143,29 +138,6 @@ class CompensatedOpenWindowTest {
         assertTrue(player.openWindow.mustBeOpen());
         tickNearPortal();
         assertFalse(player.openWindow.mustBeOpen());
-    }
-
-    @Test
-    void inventoryAfterTheBeaconButtons() throws ReflectiveOperationException {
-        join(ClientVersion.V_1_16_4);
-        open(1, MenuType.BEACON);
-        pong();
-        pong();
-        close(1); // the button
-        close(1); // their own inventory, the client still has the beacon's id
-        verify(check, never()).flag(any(Verbose.Writer.class));
-    }
-
-    @Test
-    void inventoryAfterAPortalClosesAChest() throws ReflectiveOperationException {
-        join(ClientVersion.V_1_8);
-        open(1, MenuType.GENERIC_9x3);
-        pong();
-        pong();
-        tickNearPortal();
-        openInventory();
-        close(1);
-        verify(check, never()).flag(any(Verbose.Writer.class));
     }
 
     @Test

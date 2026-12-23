@@ -39,9 +39,6 @@ public class CompensatedOpenWindow extends GrimProcessor implements PreViaPacket
     public final boolean clientSendsOpenInventoryPacket = player.getClientVersion().isOlderThan(ClientVersion.V_1_12);
     private long openPlayerInventoryTransaction = Long.MIN_VALUE;
     private long closeTransaction = Long.MIN_VALUE;
-    // the client keeps this id when a window closes without a packet, and sends it when it closes its own inventory
-    @Getter
-    private int lastWindowId = -1;
     @Getter
     private int ticksOpen;
 
@@ -155,10 +152,7 @@ public class CompensatedOpenWindow extends GrimProcessor implements PreViaPacket
         int transaction = player.getLastTransactionSent();
         Window window = type == null ? null : new Window(windowId, transaction, type, new Int2IntArrayMap(), new Int2IntArrayMap());
         player.addRealTimeTaskNow(() -> possibleOpenWindows.add(window));
-        player.addRealTimeTaskNext(() -> {
-            if (window != null) lastWindowId = windowId;
-            closeBefore(transaction, window != null);
-        });
+        player.addRealTimeTaskNext(() -> closeBefore(transaction, window != null));
     }
 
     private void onClientOpenOrCloseWindow(boolean open) {
