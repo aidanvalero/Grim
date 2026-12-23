@@ -1,13 +1,12 @@
-# rig-dup: this branch flies ManInMyVan's PR 2062 again (rig/dup.sh, rig/stage/fuzz/dup2062_sweep.py), 1.18.1 client on Paper
-# 26.3 (ViaVersion + ViaBackwards), 1.16.5 (ViaVersion) and 1.18.1 (no Via): 2.0, his branch, and his branch with one line changed
-#   gh workflow run rig-duel.yml --repo aidanvalero/Grim --ref rig-dup [-f base=2.0] [-f pr=...] [-f fix=...]
+# rig-duel on branch rig-check-1222: ManInMyVan's PR 2062 at its own head next to stock, on whatever 2.0 is now. The full
+# sweep with his old head and the one line fix is on rig-dup (run 51155206960), this is the short version of it.
+#   gh workflow run rig-duel.yml --repo aidanvalero/Grim --ref rig-check-1222 [-f base=2.0] [-f pr=2062]
 name: rig-duel
 on:
   workflow_dispatch:
     inputs:
       base: {description: 'Grim commit or branch', default: '2.0'}
-      pr: {description: 'PR number or owner/repo:branch', default: 'aidanvalero/Grim:test/2062-log'}
-      fix: {description: 'the same with the fix', default: 'aidanvalero/Grim:test/2062-fix-log'}
+      pr: {description: 'PR number or owner/repo:branch', default: '2062'}
 permissions:
   contents: read
 env:
@@ -21,7 +20,6 @@ jobs:
       matrix:
         include:
           - {name: pr, ref: '${{ inputs.pr }}'}
-          - {name: fix, ref: '${{ inputs.fix }}'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -52,20 +50,12 @@ jobs:
       matrix:
         include:
           - {server: '26.3', build: stock, option: 'none', cases: all, lag: 0}
-          - {server: '26.3', build: pr, option: 'off', cases: lag, lag: 0}
           - {server: '26.3', build: pr, option: 'on', cases: all, lag: 0}
-          - {server: '26.3', build: fix, option: 'on', cases: all, lag: 0}
           - {server: '26.3', build: pr, option: 'on', cases: lag, lag: 100}
-          - {server: '26.3', build: fix, option: 'on', cases: lag, lag: 100}
-          - {server: '1.16.5', build: stock, option: 'none', cases: lag, lag: 0}
           - {server: '1.16.5', build: pr, option: 'on', cases: all, lag: 0}
-          - {server: '1.16.5', build: fix, option: 'on', cases: all, lag: 0}
-          - {server: '1.18.1', build: stock, option: 'none', cases: lag, lag: 0}
           - {server: '1.18.1', build: pr, option: 'on', cases: all, lag: 0}
-          - {server: '1.18.1', build: fix, option: 'on', cases: all, lag: 0}
           - {server: '1.8.8', build: stock, option: 'none', cases: all, lag: 0}
           - {server: '1.8.8', build: pr, option: 'on', cases: all, lag: 0}
-          - {server: '1.8.8', build: fix, option: 'on', cases: all, lag: 0}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rig-setup
