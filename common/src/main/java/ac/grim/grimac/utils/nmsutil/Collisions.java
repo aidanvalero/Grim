@@ -432,8 +432,15 @@ public final class Collisions {
 
     public static boolean isAboveGround(GrimPlayer player) {
         // https://bugs.mojang.com/browse/MC-2404
-        return player.lastOnGround || (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16_2) && (player.fallDistance < player.getMaxUpStep() &&
-                !canFallAtLeast(player, 0.0, 0.0, player.getMaxUpStep() - player.fallDistance)));
+        // Up to 26.3 the client resets its fall distance in water right before it moves, and lava halves it.
+        // Here ours still has last tick's fall in it
+        double fallDistance = player.fallDistance;
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_26_4)) {
+            if (player.wasTouchingWater) fallDistance = 0;
+            else if (player.wasTouchingLava) fallDistance *= 0.5;
+        }
+        return player.lastOnGround || (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16_2) && (fallDistance < player.getMaxUpStep() &&
+                !canFallAtLeast(player, 0.0, 0.0, player.getMaxUpStep() - fallDistance)));
     }
 
     // Whether a sneaking player has nothing to stand on within this height, this far from where it is
