@@ -952,6 +952,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
 
         player.queuedBreaks.add(blockBreak);
+        ac.grim.grimac.utils.anticheat.LogUtil.info("DIG " + player.user.getName() + " " + action + " " + blockBreak.position + " " + blockBreak.block);
 
         if (action == DiggingAction.FINISHED_DIGGING && isBreakable(blockBreak.block.getType())) {
             player.compensatedWorld.startPredicting();
