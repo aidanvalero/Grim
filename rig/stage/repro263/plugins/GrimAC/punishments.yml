@@ -82,6 +82,7 @@ Punishments:
       - "NoSlow"
       - "Sprint"
       - "MultiActions"
+      - "Inventory"
       - "Place"
       - "Baritone"
       - "Break"

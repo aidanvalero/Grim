@@ -374,6 +374,52 @@ BY_NAME.update({f'door-walk-{k}': {'make': door_torch(k, False), 'expect': 'the 
 BY_NAME.update({f'door-torch-{v}-{k}': {'make': door_torch(k), 'version': v, 'expect': 'the same as on 26.3'}
                 for v in ('1.18.1', '1.21.8') for k in range(6)})
 
+LECTERN = ('lectern[facing=north,has_book=true]{Book:{id:"minecraft:written_book",count:1,components:'
+           '{"minecraft:written_book_content":{title:"rig",author:"rig",pages:["one","two"]}}}}')
+
+
+def window_portal(k, what=LECTERN, portal=True):
+    # 12-23, ManInMyVan's inventory checks: right click a lectern while standing in a nether portal. The portal drops the
+    # screen on the client's next tick and nothing tells the server, then the player walks out backwards. With a chest the
+    # client does send the close, and without the portal the player closes the lectern before walking: the two controls
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        # the portal is 4 out, the run starts and ends with the player on the origin and 80 ticks in it would teleport them
+        build = [('fill', (-1, 0, 4, 2, 4, 4), 'obsidian'), ('fill', (0, 1, 4, 1, 3, 4), 'nether_portal[axis=x]')] if portal else []
+        build.append(('set', (0, 1, 6), what))
+        ev = [(1, 'grab', 'on'), (3, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 4.70 + 0.03 * k:.3f} 0 35'), (8, 'flick', '0 35'),
+              (12 + k % 2, 'down', 'use'), (13 + k % 2, 'up', 'use')]
+        if not portal:
+            ev.append((20, 'close', '-'))
+        ev += [(26, 'down', 'back'), (50, 'up', 'back'), (56, 'grab', 'off')]
+        sc = {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 60, 'events': sorted(ev, key=lambda e: e[0])}
+        gone = [f'fill {ox - 1} {y + 1} {oz + 4} {ox + 2} {y + 4} {oz + 6} minecraft:air', f'clear {p}',
+                f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=14,dz=30]']
+        return sc, [f'clear {p}'], gone
+    return make
+
+
+def inventory_after(k, what):
+    # Up to 1.16.5 the beacon's buttons send the close and drop the screen, but the client keeps the beacon's window id. The
+    # next close, of their own inventory, carries it again. After a chest closed the normal way it doesn't, the control
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        ev = [(1, 'grab', 'on'), (3, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} 0 35'), (8, 'flick', '0 35'),
+              (12, 'down', 'use'), (13, 'up', 'use'), (24, 'button', 'beaconCancel') if what == 'beacon' else (24, 'close', '-'),
+              (30 + k, 'press', 'inventory'), (40 + k, 'close', '-'), (54, 'grab', 'off')]
+        sc = {'build': [('set', (0, 1, 2), what)], 'effects': [], 'yaw': 0.0, 'ticks': 58, 'events': ev}
+        return sc, [f'clear {p}'], [f'clear {p}']
+    return make
+
+
+BY_NAME.update({f'lectern-portal-{k}': {'make': window_portal(k), 'expect': 'inventory checks while grim thinks the lectern is open'} for k in range(6)})
+BY_NAME.update({f'chest-portal-{k}': {'make': window_portal(k, 'chest'), 'expect': 'the same on every build'} for k in range(6)})
+BY_NAME.update({f'lectern-walk-{k}': {'make': window_portal(k, portal=False), 'expect': 'the same on every build'} for k in range(6)})
+BY_NAME.update({f'beacon-inv-{k}': {'make': inventory_after(k, 'beacon'), 'version': '1.14.4', 'expect': 'WrongInventoryWindow on the second close'} for k in range(6)})
+BY_NAME.update({f'chest-inv-{k}': {'make': inventory_after(k, 'chest'), 'version': '1.14.4', 'expect': 'the same on every build'} for k in range(6)})
+
 # 12-23: the scenario of a fuzz seed on an older client, old-<version>-<seed>. Finds with slow falling, sneaking near an
 # edge (SNEAK) and walking off slime (SLIME)
 SNEAK = [6231000320, 6252000441, 6171000318, 6002000395, 6062000037, 6091000315, 5931000181, 5931000211, 5941000480, 5951000589,

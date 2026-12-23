@@ -360,7 +360,22 @@ public class KeyDriver {
                         case "close" -> {
                             ThreadReference th = ((BreakpointEvent) e).thread();
                             ObjectReference player = (ObjectReference) mc.getValue(mcClass.fieldByName(n.getProperty("player")));
-                            player.invokeMethod(th, player.referenceType().methodsByName("closeContainer", "()V").get(0), List.of(), ObjectReference.INVOKE_SINGLE_THREADED);
+                            player.invokeMethod(th, player.referenceType().methodsByName(n.getProperty("closeContainer", "closeContainer"), "()V").get(0), List.of(), ObjectReference.INVOKE_SINGLE_THREADED);
+                        }
+                        // A button on the open screen, by its class: runs what a click on it runs
+                        case "button" -> {
+                            ThreadReference th = ((BreakpointEvent) e).thread();
+                            ObjectReference screen = (ObjectReference) mc.getValue(mcClass.fieldByName(n.getProperty("screen", "screen")));
+                            ObjectReference list = screen == null ? null : (ObjectReference) screen.getValue(vm.classesByName(n.getProperty("screenClass")).get(0).fieldByName(n.getProperty("buttons")));
+                            int size = list == null ? 0 : ((IntegerValue) list.invokeMethod(th, list.referenceType().methodsByName("size", "()I").get(0), List.of(), ObjectReference.INVOKE_SINGLE_THREADED)).value();
+                            boolean pressed = false;
+                            for (int b = 0; b < size && !pressed; b++) {
+                                ObjectReference button = (ObjectReference) list.invokeMethod(th, list.referenceType().methodsByName("get", "(I)Ljava/lang/Object;").get(0), List.of(vm.mirrorOf(b)), ObjectReference.INVOKE_SINGLE_THREADED);
+                                if (!button.referenceType().name().equals(n.getProperty(s.arg()))) continue;
+                                button.invokeMethod(th, button.referenceType().methodsByName(n.getProperty("onPress"), "()V").get(0), List.of(), ObjectReference.INVOKE_SINGLE_THREADED);
+                                pressed = true;
+                            }
+                            System.out.println("button " + s.arg() + (pressed ? " pressed" : " NOT THERE, screen " + (screen == null ? "none" : screen.referenceType().name())));
                         }
                         case "grab" -> {
                             grab = s.arg().equals("on");
@@ -380,6 +395,7 @@ public class KeyDriver {
                             String field = switch (k[0]) {
                                 case "swap" -> "keySwapHands";
                                 case "drop" -> "keyDrop";
+                                case "inventory" -> "keyInventory";
                                 case "hotbar" -> "keyHotbarSlots";
                                 default -> throw new IllegalArgumentException("press " + s.arg());
                             };

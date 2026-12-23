@@ -24,6 +24,7 @@ case " ${VERSIONS[*]} " in *" 1.8"*) cp /rig/via-rewind/*.jar /rig/repro263/plug
 if [ "${LEGACY_SUPPORT:-0}" = 1 ]; then cp /rig/via-legacy/*.jar /rig/repro263/plugins/; fi
 sed -i 's/^use-native-transport=.*/use-native-transport=false/' /rig/repro263/server.properties
 sed -i 's/^useNativeTransport:.*/useNativeTransport:false/' /rig/options.txt
+if [ "${EXPERIMENTAL:-0}" = 1 ]; then sed -i 's/^experimental-checks: false/experimental-checks: true/' /rig/repro263/plugins/GrimAC/config.yml; fi
 export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null
 Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 &
 stamp "start: $(nproc) cpus"

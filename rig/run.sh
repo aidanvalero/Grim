@@ -14,6 +14,7 @@ cp /rig/grim-jars/$JAR /rig/repro263/plugins/
 # Windows has no epoll, so the rig's server and clients run Netty on NIO; keep this run on NIO too
 sed -i 's/^use-native-transport=.*/use-native-transport=false/' /rig/repro263/server.properties
 sed -i 's/^useNativeTransport:.*/useNativeTransport:false/' /rig/options.txt
+if [ "${EXPERIMENTAL:-0}" = 1 ]; then sed -i 's/^experimental-checks: false/experimental-checks: true/' /rig/repro263/plugins/GrimAC/config.yml; fi
 # 26.3 asks SDL for an sRGB-capable GL framebuffer (GlBackend: SDL_GL_FRAMEBUFFER_SRGB_CAPABLE=1) and Xvfb's GLX has
 # no sRGB visual, so the OpenGL backend fails over GLX; through EGL it comes up on Mesa llvmpipe, OpenGL 4.5 core
 export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null SDL_VIDEO_FORCE_EGL=1
