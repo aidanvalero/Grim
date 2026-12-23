@@ -13,13 +13,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {paper: 1.8.8, grim: grim-latedecomp.jar, clients: '26.4.1 26.4.1 26.4.1 26.3', comp: 256}
-          - {paper: 1.12.2, grim: grim-latedecomp.jar, clients: '26.4.1 26.4.1 26.4.1 26.3', comp: 256}
-          - {paper: 1.16.5, grim: grim-latedecomp.jar, clients: '26.4.1 26.4.1 26.4.1 26.3', comp: 256}
-          - {paper: spigot-1.20.4, grim: none, clients: '26.4.1 26.4.1 26.3', comp: 256}
-          - {paper: spigot-1.20.4, grim: 2.3.75-a3e42e5, clients: '26.4.1 26.4.1 26.4.1 26.3', comp: 256}
-          - {paper: spigot-1.20.4, grim: grim-latedecomp.jar, clients: '26.4.1 26.4.1 26.4.1 26.4.1 26.3', comp: 256}
-          - {paper: 26.4.1, grim: grim-latedecomp.jar, clients: '1.21.11 26.3 26.4.1', comp: 256, vb: 5.13.2}
+          - {paper: 1.12.2, grim: 2.3.75-71a1e59, clients: '26.4.1 26.4.1 26.4.1 26.3', comp: 256}
+          - {paper: 1.12.2, grim: 2.3.75-8b73e00, clients: '26.4.1 26.4.1 26.4.1 26.3', comp: 256}
+          - {paper: 1.8.8, grim: 2.3.75-71a1e59, clients: '26.4.1 26.4.1 26.4.1 26.3', comp: 256}
+          - {paper: 1.16.5, grim: 2.3.75-71a1e59, clients: '26.4.1 26.4.1 26.4.1 26.3', comp: 256}
+          - {paper: spigot-1.20.4, grim: 2.3.75-71a1e59, clients: '26.4.1 26.4.1 26.4.1 26.3', comp: 256}
+          - {paper: 26.4.1, grim: 2.3.75-71a1e59, clients: '26.3 26.3 1.21.11 26.4.1', comp: 256, vb: 5.13.2}
+          - {paper: 26.4.1, grim: 2.3.75-8b73e00, clients: '26.3 26.3 1.21.11 26.4.1', comp: 256, vb: 5.13.2}
+          - {paper: 26.4.1, grim: 2.3.74, clients: '26.4.1 26.4.1', comp: 256}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
