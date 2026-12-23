@@ -1,4 +1,6 @@
-# rig-duel on branch rig-check-1222: ManInMyVan's PR 2062 at its own head next to stock, on whatever 2.0 is now. The full
+# rig-duel on branch rig-check-1222: run 51242562727 kicked one 1.18.1 client on 26.3 with his head. This flies the walk scan
+# (dup2062_sweep.py SCAN) on stock, his head and his head with a tick end after the replay. Before that the file flew
+# ManInMyVan's PR 2062 at its own head next to stock, on whatever 2.0 is now. The full
 # sweep with his old head and the one line fix is on rig-dup (run 51155206960), this is the short version of it.
 #   gh workflow run rig-duel.yml --repo aidanvalero/Grim --ref rig-check-1222 [-f base=2.0] [-f pr=2062]
 name: rig-duel
@@ -7,6 +9,7 @@ on:
     inputs:
       base: {description: 'Grim commit or branch', default: '2.0'}
       pr: {description: 'PR number or owner/repo:branch', default: '2062'}
+      fix: {description: 'the same with the tick end', default: 'aidanvalero/Grim:fix/duplicate-tick-end'}
 permissions:
   contents: read
 env:
@@ -20,6 +23,7 @@ jobs:
       matrix:
         include:
           - {name: pr, ref: '${{ inputs.pr }}'}
+          - {name: fix, ref: '${{ inputs.fix }}'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -49,13 +53,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {server: '26.3', build: stock, option: 'none', cases: all, lag: 0}
-          - {server: '26.3', build: pr, option: 'on', cases: all, lag: 0}
-          - {server: '26.3', build: pr, option: 'on', cases: lag, lag: 100}
-          - {server: '1.16.5', build: pr, option: 'on', cases: all, lag: 0}
-          - {server: '1.18.1', build: pr, option: 'on', cases: all, lag: 0}
-          - {server: '1.8.8', build: stock, option: 'none', cases: all, lag: 0}
-          - {server: '1.8.8', build: pr, option: 'on', cases: all, lag: 0}
+          - {server: '26.3', build: stock, option: 'none', cases: walkscan, lag: 0, n: 1}
+          - {server: '26.3', build: stock, option: 'none', cases: walkscan, lag: 0, n: 2}
+          - {server: '26.3', build: pr, option: 'on', cases: walkscan, lag: 0, n: 1}
+          - {server: '26.3', build: pr, option: 'on', cases: walkscan, lag: 0, n: 2}
+          - {server: '26.3', build: pr, option: 'on', cases: walkscan, lag: 0, n: 3}
+          - {server: '26.3', build: fix, option: 'on', cases: walkscan, lag: 0, n: 1}
+          - {server: '26.3', build: fix, option: 'on', cases: walkscan, lag: 0, n: 2}
+          - {server: '26.3', build: fix, option: 'on', cases: walkscan, lag: 0, n: 3}
+          - {server: '26.3', build: fix, option: 'on', cases: all, lag: 0, n: 1}
+          - {server: '26.3', build: fix, option: 'on', cases: lag, lag: 100, n: 1}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rig-setup
@@ -82,4 +89,4 @@ jobs:
           cat out/timing.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'dup-${{ matrix.server }}-${{ matrix.build }}-${{ matrix.option }}-${{ matrix.lag }}', path: out/}
+        with: {name: 'dup-${{ matrix.server }}-${{ matrix.build }}-${{ matrix.cases }}-${{ matrix.lag }}-${{ matrix.n }}', path: out/}

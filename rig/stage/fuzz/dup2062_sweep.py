@@ -80,9 +80,14 @@ CASES = {
     'snowballs, server teleport mid':     (SNOW + hold(20, 44, 'use') + tp_at(30), ['snowball']),
     'turn, server teleport mid':          (spin(10, 75) + tp_at(40), []),
 }
+# 12-22: a 26.3 server kicks for two positions in one tick. Standing still a client repeats its position every 20 ticks, so
+# one start tick in 20 comes right after a packet the queue is holding. Vanilla inputs, nothing forces the phase
+SCAN = {f'turn, walk from tick {n}': (spin(10, 75) + hold(n, n + 12, 'forward'), []) for n in range(30, 50)}
+if which == 'walkscan':
+    CASES = SCAN
 SHORT = ['stand, eat golden apple', 'stand, sword + shield up', 'stand, snowballs', 'turn, no item', 'turn, eat golden apple',
          'walk, snowballs', 'sprint jump, snowballs', 'pillar up (jump + hold use)', 'eat, server teleport mid']
-names = list(CASES) if which in ('all', 'debug') else SHORT if which in ('lag', 'control') else [n.strip() for n in which.split(';')]
+names = list(CASES) if which in ('all', 'debug', 'walkscan') else SHORT if which in ('lag', 'control') else [n.strip() for n in which.split(';')]
 
 tail = fuzz.Tail()
 tail.start()
