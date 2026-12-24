@@ -248,8 +248,7 @@ public class PredictionEngine {
     private List<VectorData> simulateEdge(GrimPlayer player, List<VectorData> possibleVelocities) {
         List<VectorData> simulated = new ArrayList<>(possibleVelocities.size() * 2);
         for (VectorData data : possibleVelocities) {
-            // Backing off goes in .05 steps, a huge velocity would take forever
-            if (data.isFlipItem() || data.vector.lengthSquared() > 16 * 16) continue;
+            if (data.isFlipItem()) continue;
             Vector3dm movement = data.vector.getY() > 0 ? data.vector : Collisions.maybeBackOffFromEdge(data.vector, player, false);
             simulated.add(data.returnNewModified(movement, VectorData.VectorType.EdgeBackOff));
         }
