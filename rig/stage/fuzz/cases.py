@@ -982,14 +982,17 @@ def click_both(seed, gamemode='survival'):
         ox, oz = fuzz.origin(client)
         p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
         thin = ['leaf_litter[segment_amount=4]', 'pink_petals[flower_amount=4]', 'short_grass', 'fern'][seed % 4]
+        stair = gamemode == 'creative' and seed >= 8            # the block in the report, its low step towards the player
+        if stair:
+            thin = ['oak_stairs[facing=south]', 'stone_brick_stairs[facing=south]'][seed % 2]
         dist = r.choice([2, 2, 3])                              # blocks between the player and the thin block
         build = [('fill', (-1, 1, dist, 1, 1, dist + 1), 'grass_block'), ('fill', (-1, 2, dist + 1, 1, 2, dist + 1), 'stone')]
         put = f'setblock {ox} {y + 2} {oz + dist} minecraft:{thin}'
         ev = [(1, 'grab', 'on'), (1, 'rcon', f'gamemode {gamemode} {p}'), (2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:cobblestone 64'), (2, 'press', 'hotbar 0')]
         t = 20
         while t < 200:
-            side, depth = r.uniform(-.3, .3), r.uniform(.15, .85)
-            dz, dy = dist - .5 + depth, 1.62 - (1.0 + (.0625 if seed % 4 < 2 else r.uniform(.1, .6)))
+            side, depth = r.uniform(-.3, .3), r.uniform(.15, .45 if stair else .85)
+            dz, dy = dist - .5 + depth, 1.62 - (1.0 + (.5 if stair else .0625 if seed % 4 < 2 else r.uniform(.1, .6)))
             yaw, pitch = math.degrees(math.atan2(-side, dz)), math.degrees(math.atan2(dy, math.hypot(side, dz)))
             ev += [(t, 'rcon', f'setblock {ox} {y + 2} {oz + dist} minecraft:air'), (t + 2, 'rcon', put), (t + 4, 'flick', f'{yaw:.3f} {pitch:.3f}'),
                    (t + 9, 'lclick', ''), (t + 9, 'down', 'use'), (t + 10, 'up', 'use')]
