@@ -1009,6 +1009,52 @@ BY_NAME.update({f'click-both-c{k}': {'make': click_both(k, 'creative'), 'expect'
 BY_NAME.update({f'click-both-{k}-{v}': {'make': click_both(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.1', '1.21.8') for k in range(16) if k % 4 > 1})
 
 
+def fall_edge(seed):
+    # 12-24: Entity.move of 1.21.4 only counts a fall when !isControlledByClient, and for players that is always true. So its fall distance stays 0
+    # and a sneaking player who lands is held at an edge, however far they fell. Walk off a ledge, sneak in the air, land close to an edge
+    def make(client):
+        r = random.Random(14_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        drop, gap = r.choice([1, 2, 2, 3]), r.choice([0, 0, 1])
+        top = y + 1 + drop + 1                                  # feet on the upper ledge, the lower strip is drop blocks under it
+        build = [('fill', (-1, 1 + drop, -6, 1, 1 + drop, 0), 'stone')] + [('fill', (-2, 1, 1 + gap + 2 * k, 2, 1, 1 + gap + 2 * k), r.choice(['stone', 'soul_sand', 'oak_planks'])) for k in range(3)]
+        ev = []
+        for t in range(6, 230, 44):
+            z = r.uniform(-1.6, -.4)
+            keys = ['forward'] + (['sprint'] if r.random() < .4 else [])
+            ev += [(t, 'rcon', f'tp {p} {ox + 0.5} {top} {oz + z:.3f} 0 0')] + [(t + 6, 'down', k) for k in keys]
+            ev += [(t + r.randint(9, 16), 'down', 'sneak'), (t + r.randint(30, 38), 'up', 'sneak')] + [(t + 40, 'up', k) for k in keys]
+        fly = [f'fill {ox - 3} {y + 1} {oz - 7} {ox + 3} {y + 6} {oz + 8} minecraft:air']
+        return {'build': build, 'effects': [['speed', r.randint(0, 3)]] if r.random() < .4 else [], 'yaw': 0.0, 'ticks': 232, 'events': sorted(ev, key=lambda e: e[0])}, fly, fly
+    return make
+
+
+def fall_snow(seed):
+    # The same fall distance: powder snow carries a player who fell more than 2.5 blocks. 1.21.4 never thinks it did
+    def make(client):
+        r = random.Random(15_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        boots = 'minecraft:leather_boots' if seed % 3 == 0 else 'minecraft:air'
+        ev = [(2, 'rcon', f'item replace entity {p} armor.feet with {boots}')]
+        for t in range(6, 230, 56):
+            ev += [(t, 'rcon', f'tp {p} {ox + r.uniform(-.5, 1.5):.3f} {y + 3 + r.uniform(2.0, 5.5):.3f} {oz + r.uniform(-.5, 1.5):.3f} 0 0')]
+            if r.random() < .6:
+                ev += [(t + r.randint(2, 20), 'down', 'forward'), (t + r.randint(26, 40), 'up', 'forward')]
+            if r.random() < .4:
+                ev += [(t + 34, 'down', 'jump'), (t + 40, 'up', 'jump')]
+        ev += [(231, 'rcon', f'item replace entity {p} armor.feet with minecraft:air')]
+        fly = [f'fill {ox - 3} {y + 1} {oz - 3} {ox + 3} {y + 9} {oz + 3} minecraft:air']
+        return {'build': [('fill', (-2, 1, -2, 2, 2, 2), 'powder_snow')], 'effects': [], 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, fly, fly
+    return make
+
+
+for _n, _f in (('fall-edge', fall_edge), ('fall-snow', fall_snow)):
+    BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing'} for k in range(24)})
+    BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'nothing, once 1.21.4 stops counting its fall'} for v in ('1.21.1', '1.21.4', '1.21.8') for k in range(24)})
+
+
 def tp_dig(kind, off, walk=False):
     # 12-24: since 26.3 the client stops digging the moment it gets teleported, before it handles any keys, so the cancel is in one tick
     # with whatever they press. Hold attack on the ground, get nudged every 14 ticks and press something `off` ticks later.
