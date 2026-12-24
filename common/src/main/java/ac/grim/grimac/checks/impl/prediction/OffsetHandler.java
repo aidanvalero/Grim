@@ -42,10 +42,10 @@ public class OffsetHandler extends Check implements PostPredictionListener {
             var am = player.actualMovement;
             var pv = player.predictedVelocity.vector;
             ac.grim.grimac.utils.anticheat.LogUtil.info(String.format(
-                    "TCK %s pos=%.9f,%.9f,%.9f am=%.9f,%.9f,%.9f pv=%.9f,%.9f,%.9f off=%.6f g=%b cg=%b water=%b swim=%b skip=%b type=%s",
+                    "TCK %s pos=%.9f,%.9f,%.9f am=%.9f,%.9f,%.9f pv=%.9f,%.9f,%.9f off=%.6f g=%b cg=%b water=%b swim=%b skip=%b type=%s cand=%s",
                     player.user.getName(), player.x, player.y, player.z, am.getX(), am.getY(), am.getZ(), pv.getX(), pv.getY(), pv.getZ(),
                     offset, player.onGround, player.clientClaimsLastOnGround, player.wasTouchingWater, player.isSwimming, player.couldSkipTick,
-                    player.predictedVelocity.vectorType));
+                    player.predictedVelocity.vectorType, player.predictedVelocity.lastVector == null ? "none" : player.predictedVelocity.lastVector.vectorType));
             var h = player.checkManager.get(ac.grim.grimac.predictionengine.SneakingEstimator.class).getSneakingPotentialHiddenVelocity();
             StringBuilder near = new StringBuilder();
             if (offset > 0.001) {
