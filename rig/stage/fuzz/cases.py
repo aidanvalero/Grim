@@ -794,6 +794,33 @@ BY_NAME.update({f'creative-mix-{k}-{v}': {'make': creative_mix(k), 'version': v,
 BY_NAME.update({f'creative-land-{v}': {'make': creative_land, 'version': v, 'expect': 'issue 2830 on an older client'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8')})
 
 
+def lava_deep(seed):
+    # 12-24: lava-ledge put the player back before the higher ledges were done, and whether a landing is exact depends on the height of the
+    # floor (rounding). So: a lava lake with its floor at 5 to 31 like in the nether, the player right at the ledge, and time to land
+    def make(client):
+        r = random.Random(8_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, f, h = f'AidanFuzz{client}', r.randint(5, 31), r.randint(2, 4)
+        dy = f - fuzz.FLOOR_Y                                  # f is where the feet end up, the floor block is one below
+        block = r.choice(['netherrack', 'basalt', 'blackstone', 'obsidian'])
+        build = [('fill', (-4, dy - 1, -6, 4, dy + 6, 5), 'glass'), ('fill', (-3, dy, -5, 3, dy + 5, 4), 'lava'),
+                 ('fill', (-3, dy, -5, 3, dy + h - 1, -2), block)]
+        ev, t = [], 1
+        while t + 40 + 26 * h < 236:
+            ev.append((t, 'rcon', f'tp {p} {ox + 0.5} {f + h} {oz - 1.2:.1f} 0 0'))
+            yaw, go = r.uniform(-25, 25), t + r.randint(12, 18)
+            ev += [(t + 4, 'flick', f'{yaw:.2f} {r.uniform(-20, 40):.1f}'), (go, 'down', 'forward'), (go + r.randint(22, 40), 'up', 'forward')]
+            t = go + 18 + 26 * h + r.randint(10, 16)
+        clean = [f'fill {ox - 4} {f - 1} {oz - 6} {ox + 4} {f + 6} {oz + 5} minecraft:air']
+        ev.append((t, 'up', 'forward'))
+        return {'build': build, 'effects': [['fire_resistance', 0]], 'yaw': 0.0, 'ticks': t + 2, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+BY_NAME.update({f'lava-deep-{k}': {'make': lava_deep(k), 'expect': 'nothing: an exact landing is too close to call'} for k in range(48)})
+BY_NAME.update({f'lava-deep-{k}-{v}': {'make': lava_deep(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(48)})
+
+
 def tp_dig(kind, off, walk=False):
     # 12-24: since 26.3 the client stops digging the moment it gets teleported, before it handles any keys, so the cancel is in one tick
     # with whatever they press. Hold attack on the ground, get nudged every 14 ticks and press something `off` ticks later.
