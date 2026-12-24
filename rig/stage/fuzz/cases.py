@@ -689,6 +689,45 @@ BY_NAME.update({f'ceil-hop-{k}': {'make': ceil_hop(k), 'expect': 'the same as on
 BY_NAME.update({f'ceil-hop-{k}-{v}': {'make': ceil_hop(k), 'version': v, 'expect': 'the same as on 2.0 or better'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(48)})
 
 
+def lava_sink(seed, kind='ledge'):
+    # 12-24: sinking in lava settles at exactly .04 a tick, 25 steps a block, so the last one ends on the floor to the last decimal. The
+    # client wasn't stopped and says it's in the air for one more tick, our collision epsilon says ground. Walk off ledges at the bottom of
+    # a lava lake with fire resistance, or (ceil) swim up to a ceiling in it and let go. Plain key presses
+    def make(client):
+        r = random.Random(6_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        block = r.choice(['netherrack', 'basalt', 'blackstone', 'obsidian'])
+        top = 3 if kind == 'ceil' else 6                       # ceil: feet end 1.2 above the floor, a multiple of .04
+        h = r.randint(2, 4)
+        build = [('fill', (-4, 1, -6, 4, top + 1, 7), 'glass'), ('fill', (-3, 1, -5, 3, top, 6), 'lava')]
+        if kind == 'ledge':
+            build.append(('fill', (-3, 1, -5, 3, h, -2), block))
+        ev, back = [], (f'tp {p} {ox + 0.5} {y + h + 1} {oz - 2.5} 0 0' if kind == 'ledge' else f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} 0 0')
+        t = 1
+        while t < 215:
+            ev.append((t, 'rcon', back))
+            if kind == 'ledge':
+                yaw, go = r.uniform(-25, 25), t + r.randint(12, 18)
+                ev += [(t + 4, 'flick', f'{yaw:.2f} {r.uniform(-20, 40):.1f}'), (go, 'down', 'forward'), (go + r.randint(45, 70), 'up', 'forward')]
+                t = go + 26 * h + r.randint(34, 46)
+            else:
+                go, up = t + r.randint(10, 14), r.randint(70, 85)
+                ev += [(go, 'down', 'jump'), (go + up, 'up', 'jump')]
+                if r.random() < .5:
+                    ev += [(go + 5, 'down', 'forward'), (go + r.randint(30, 60), 'up', 'forward')]
+                t = go + up + 31 + r.randint(10, 20)
+        ev = [e for e in ev if e[0] < 230] + [(231, 'up', k) for k in ('forward', 'jump')]
+        clean = [f'fill {ox - 4} {y + 1} {oz - 6} {ox + 4} {y + 7} {oz + 7} minecraft:air']
+        return {'build': build, 'effects': [['fire_resistance', 0]], 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _k in ('ledge', 'ceil'):
+    BY_NAME.update({f'lava-{_k}-{k}': {'make': lava_sink(k, _k), 'expect': 'nothing: an exact landing is too close to call'} for k in range(24)})
+    BY_NAME.update({f'lava-{_k}-{k}-{v}': {'make': lava_sink(k, _k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(24)})
+
+
 def tp_dig(kind, off, walk=False):
     # 12-24: since 26.3 the client stops digging the moment it gets teleported, before it handles any keys, so the cancel is in one tick
     # with whatever they press. Hold attack on the ground, get nudged every 14 ticks and press something `off` ticks later.
