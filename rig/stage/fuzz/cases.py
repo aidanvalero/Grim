@@ -596,6 +596,32 @@ BY_NAME.update({f'edge-jump-{k}': {'make': edge_jump(k), 'expect': 'nothing'} fo
 BY_NAME.update({f'edge-jump-{k}-{v}': {'make': edge_jump(k), 'version': v, 'expect': 'nothing'} for v in ('1.18.1', '1.21.1', '1.21.8') for k in range(12)})
 
 
+def tap_use(k):
+    # 12-24: edge-mix-9 flags PacketOrderI (place after a cancelled dig in one tick) every time on 2.0. Stand on grass looking down, hold
+    # use and tap attack for a tick, every 5 to 10 ticks so the taps meet the 4 tick place delay in every phase. k 6-11 get
+    # nudged by a teleport on every tap, k 12-23 the same with a stick in hand (nothing to place)
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        item = 'stone' if k < 12 else 'stick'
+        ev = [(1, 'grab', 'on')] + [(2, 'rcon', f'item replace entity {p} hotbar.{h} with minecraft:{item} 64') for h in range(9)]
+        ev += [(3, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} 0 0')] + [(10 + i, 'flick', f'0 {10 * (i + 1)}') for i in range(6)]
+        ev += [(20, 'down', 'forward'), (24, 'down', 'use')]
+        for t in range(30, 150, 5 + k % 6):
+            ev += [(t, 'down', 'attack'), (t + 1, 'up', 'attack')]
+            if k // 6 % 2:
+                ev.append((t, 'rcon', f'execute at {p} run tp {p} ~0.05 ~ ~'))
+        ev += [(152, 'up', 'use'), (152, 'up', 'forward'), (154, 'grab', 'off')]
+        clean = [f'clear {p}', f'fill {ox - 9} {y + 1} {oz - 9} {ox + 9} {y + 6} {oz + 9} minecraft:air',
+                 f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=14,dz=30]']
+        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 156, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+BY_NAME.update({f'tap-use-{k}': {'make': tap_use(k), 'expect': 'nothing: plain key presses'} for k in range(24)})
+BY_NAME.update({f'tap-use-{k}-{v}': {'make': tap_use(k), 'version': v, 'expect': 'nothing: plain key presses'} for v in ('1.21.4', '1.21.8') for k in range(24)})
+
+
 def edge_mix(seed):
     # 12-24, Cyramek expects some issues with simulating the edge: sneak around on small platforms while everything that moves a
     # player happens to them. Hits, wind charges, mobs pushing, teleports, webs, water, honey, soul sand, effects, swift sneak,
