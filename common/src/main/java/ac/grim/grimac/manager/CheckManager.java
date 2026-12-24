@@ -281,9 +281,9 @@ public class CheckManager implements BasicReloadable {
                 .put(WrongBreak.class, new WrongBreak(player))
 
                 // processors intended to run last
+                .put(SneakingEstimator.class, new SneakingEstimator(player))
                 .put(SetbackTeleportUtil.class, new SetbackTeleportUtil(player)) // Avoid teleporting to new position, update safe pos last
                 .put(CompensatedFireworks.class, player.fireworks)
-                .put(SneakingEstimator.class, new SneakingEstimator(player))
                 .put(LastInstanceManager.class, player.lastInstanceManager)
                 .put(SetbackBlocker.class, new SetbackBlocker(player)) // Must be last class otherwise we can't check while blocking packets
                 .build();
