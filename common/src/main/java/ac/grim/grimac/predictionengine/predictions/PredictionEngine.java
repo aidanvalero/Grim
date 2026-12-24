@@ -84,7 +84,6 @@ public class PredictionEngine {
 
         player.checkManager.get(SneakingEstimator.class).storePossibleVelocities(possibleVelocities);
 
-        // Needs the input and the tick end packet (1.21.2+)
         if (player.supportsEndTick() && !player.inVehicle()
                 && (player.isSneaking || player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(1))) {
             possibleVelocities = simulateEdge(player, possibleVelocities);
