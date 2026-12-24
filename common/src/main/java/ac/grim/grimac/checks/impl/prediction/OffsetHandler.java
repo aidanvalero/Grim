@@ -39,6 +39,7 @@ public class OffsetHandler extends Check implements PostPredictionListener {
         double offset = predictionComplete.getOffset();
 
         {
+            ac.grim.grimac.utils.anticheat.RodTest.tick(player);
             var am = player.actualMovement;
             var pv = player.predictedVelocity.vector;
             ac.grim.grimac.utils.anticheat.LogUtil.info(String.format(
