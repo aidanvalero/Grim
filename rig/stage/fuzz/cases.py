@@ -622,9 +622,10 @@ BY_NAME.update({f'tap-use-{k}': {'make': tap_use(k), 'expect': 'nothing: plain k
 BY_NAME.update({f'tap-use-{k}-{v}': {'make': tap_use(k), 'version': v, 'expect': 'nothing: plain key presses'} for v in ('1.21.4', '1.21.8') for k in range(24)})
 
 
-def tp_dig(kind, off):
+def tp_dig(kind, off, walk=False):
     # 12-24: since 26.3 the client stops digging the moment it gets teleported, before it handles any keys, so the cancel is in one tick
-    # with whatever they press. Hold attack on the ground, get nudged every 14 ticks and press something `off` ticks later
+    # with whatever they press. Hold attack on the ground, get nudged every 14 ticks and press something `off` ticks later.
+    # walk: sneak forward and get put back to the start instead, servers without the tick end only get checked while the player moves
     def make(client):
         ox, oz = fuzz.origin(client)
         p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'tpdig{client}'
@@ -636,8 +637,11 @@ def tp_dig(kind, off):
         ev += [(10 + i, 'flick', f'0 {12 * (i + 1)}') for i in range(6)] + [(24, 'down', 'attack')]
         if kind in ('place', 'use', 'mob'):
             ev += [(26, 'down', 'use')]                         # nothing happens as long as they dig
+        if walk:
+            ev += [(20, 'down', 'sneak'), (22, 'down', 'forward'), (222, 'up', 'forward'), (222, 'up', 'sneak')]
         for t in range(36, 220, 14):
-            ev += [(t, 'rcon', f'execute at {p} run tp {p} ~{"" if t // 14 % 2 else "-"}0.05 ~ ~')]
+            nudge = f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} 0 72' if walk else f'execute at {p} run tp {p} ~{"" if t // 14 % 2 else "-"}0.05 ~ ~'
+            ev += [(t, 'rcon', nudge)]
             if kind in ('drop', 'swap'):
                 ev += [(t + off, 'press', kind)]
             if kind in ('mob', 'hit'):                          # a quick look up at the pig and back down
@@ -654,6 +658,7 @@ def tp_dig(kind, off):
 
 
 BY_NAME.update({f'tp-dig-{k}-{o}': {'make': tp_dig(k, o), 'expect': 'nothing: plain key presses'} for k in ('place', 'use', 'drop', 'swap', 'mob', 'hit') for o in range(6)})
+BY_NAME.update({f'tp-walk-{k}-{o}': {'make': tp_dig(k, o, True), 'expect': 'nothing: plain key presses'} for k in ('place', 'use', 'drop', 'swap', 'mob', 'hit') for o in range(6)})
 BY_NAME.update({f'tp-dig-{k}-{o}-{v}': {'make': tp_dig(k, o), 'version': v, 'expect': 'nothing: plain key presses'} for v in ('1.21.4', '1.21.8') for k in ('place', 'use', 'drop', 'swap', 'mob', 'hit') for o in range(6)})
 
 
