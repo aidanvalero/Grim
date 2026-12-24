@@ -625,19 +625,29 @@ public final class Collisions {
         player.touchedWaterWhileMoving = false;
         Collisions.resolveBlockEffects(player, player.finalMovementsThisTick);
 
-        // 26.4 scales the fall distance by the fluids it is in, and clears it if it moved through water
-        if (clientVersion.isNewerThanOrEquals(ClientVersion.V_26_4)) {
-            player.fallDistance *= player.touchedWaterWhileMoving ? 0.0F : player.fluidInteraction.getFallDistanceMultiplier();
-        }
-
         if (player.stuckSpeedMultiplier.getX() < 0.9) {
             // Reset fall distance if stuck in block
             player.fallDistance = 0;
         }
 
+        // 26.4 counts the fall distance here, scales it by the fluids it is in, and clears it if it moved through water
+        if (clientVersion.isNewerThanOrEquals(ClientVersion.V_26_4)) {
+            updateFallDistance(player, player.y - player.lastY);
+            player.fallDistance *= player.touchedWaterWhileMoving ? 0.0F : player.fluidInteraction.getFallDistanceMultiplier();
+        }
+
         // Flying players are not affected by cobwebs/sweet berry bushes
         if (player.isFlying) {
             player.stuckSpeedMultiplier = StuckSpeed.NONE;
+        }
+    }
+
+    public static void updateFallDistance(GrimPlayer player, double y) {
+        if (player.onGround) {
+            player.fallDistance = 0;
+        } else if (y < 0 && player.getClientVersion() != ClientVersion.V_1_21_4) {
+            // 1.21.4 never checks its own player for fall damage, so it doesn't count this either
+            player.fallDistance -= y;
         }
     }
 
