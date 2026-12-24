@@ -1009,6 +1009,37 @@ BY_NAME.update({f'click-both-c{k}': {'make': click_both(k, 'creative'), 'expect'
 BY_NAME.update({f'click-both-{k}-{v}': {'make': click_both(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.1', '1.21.8') for k in range(16) if k % 4 > 1})
 
 
+def click_swap(seed):
+    # 12-24, the review bot on the PositionPlace fix: a creative player breaks a full block, puts something flat in its place with the same click
+    # and clicks that right after. The full block is still in the memory of broken blocks then, but it's the flat one they click
+    import math
+
+    def make(client):
+        r = random.Random(16_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        flat = ['white_carpet', 'moss_carpet', 'leaf_litter'][seed % 3]
+        dist = r.choice([2, 2, 3])
+        build = [('fill', (-1, 1, dist, 1, 1, dist + 1), 'grass_block'), ('fill', (-1, 2, dist + 1, 1, 2, dist + 1), 'stone')]
+        ev = [(1, 'grab', 'on'), (1, 'rcon', f'gamemode creative {p}'), (2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:{flat} 64'), (2, 'press', 'hotbar 0')]
+        t = 20
+        while t < 200:
+            side, depth = r.uniform(-.3, .3), r.uniform(.3, .85)
+            dz, dy = dist - .5 + depth, 1.62 - 1.0625
+            yaw, pitch = math.degrees(math.atan2(-side, dz)), math.degrees(math.atan2(dy, math.hypot(side, dz)))
+            ev += [(t, 'rcon', f'fill {ox - 1} {y + 2} {oz + dist} {ox + 1} {y + 3} {oz + dist} minecraft:air'), (t + 2, 'rcon', f'setblock {ox} {y + 2} {oz + dist} minecraft:stone'),
+                   (t + 4, 'flick', f'{yaw:.3f} {pitch:.3f}'), (t + 9, 'lclick', ''), (t + 9, 'press', 'use'), (t + 10 + r.choice([0, 0, 1]), 'press', 'use')]
+            t += r.randint(18, 24)
+        ev += [(t, 'grab', 'off')]
+        clean = [f'clear {p}', f'gamemode survival {p}', f'fill {ox - 2} {y + 1} {oz - 2} {ox + 2} {y + 4} {oz + 6} minecraft:air',
+                 f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=14,dz=30]']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': t + 2, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+BY_NAME.update({f'click-swap-{k}': {'make': click_swap(k), 'expect': 'nothing'} for k in range(12)})
+
+
 def fall_edge(seed):
     # 12-24: Entity.move of 1.21.4 only counts a fall when !isControlledByClient, and for players that is always true. So its fall distance stays 0
     # and a sneaking player who lands is held at an edge, however far they fell. Walk off a ledge, sneak in the air, land close to an edge

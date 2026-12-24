@@ -380,6 +380,7 @@ public class KeyDriver {
                             String field = switch (k[0]) {
                                 case "swap" -> "keySwapHands";
                                 case "drop" -> "keyDrop";
+                                case "use" -> "keyUse";                    // one right click, "down use" can only click every 4 ticks
                                 case "hotbar" -> "keyHotbarSlots";
                                 default -> throw new IllegalArgumentException("press " + s.arg());
                             };
