@@ -6,6 +6,7 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.VectorData;
+import ac.grim.grimac.utils.math.Vector3dm;
 import lombok.Getter;
 
 import java.util.ArrayList;
@@ -35,6 +36,9 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
     @Getter
     private SimpleCollisionBox sneakingPotentialHiddenVelocity = new SimpleCollisionBox();
     private List<VectorData> possible = new ArrayList<>();
+    // The part of clientVelocity that a simulated edge held back
+    @Getter
+    private Vector3dm heldBackVelocity = new Vector3dm();
 
     public SneakingEstimator(GrimPlayer player) {
         super(player);
@@ -44,9 +48,23 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         this.possible = possible;
     }
 
+    public void forgetHeldBackVelocity() {
+        player.clientVelocity.subtract(heldBackVelocity);
+        heldBackVelocity = new Vector3dm();
+    }
+
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
+        heldBackVelocity = new Vector3dm();
         if (!predictionComplete.isChecked()) return;
+
+        VectorData start = player.predictedVelocity.lastVector;
+        if (start != null && start.vectorType == VectorData.VectorType.EdgeBackOff) {
+            Vector3dm speed = start.lastVector.vector;
+            heldBackVelocity = player.clientVelocity.clone().multiply(
+                    speed.getX() == 0 ? 0 : 1 - start.vector.getX() / speed.getX(), 0,
+                    speed.getZ() == 0 ? 0 : 1 - start.vector.getZ() / speed.getZ());
+        }
 
         // player.friction already includes air drag
         double trueFriction = player.friction;
