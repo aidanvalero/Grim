@@ -575,6 +575,27 @@ BY_NAME.update({f'edge-tap-{k}': {'make': edge_tap(k), 'expect': '0 on every bui
 BY_NAME.update({f'edge-tap-{k}-{v}': {'make': edge_tap(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.4', '1.21.8') for k in range(24)})
 
 
+def edge_jump(k):
+    # 12-24, Cyramek: the part of the edge rule that lets go while moving up is from 1.19. Jump at an edge while sneaking: up to
+    # 1.18.2 the client stays held until it is .6 up, from 1.19 on it is free from the jump tick. Fly it with a build that forces
+    # setbacks at an edge and look at where the ones on the way up put the player
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        ev = [(3, 'rcon', f'tp {p} {ox + 0.5} {y + 4} {oz + 3.5} 0 0'), (14, 'down', 'sneak'), (20, 'down', 'forward')]
+        for i in range(9):
+            t = 40 + 24 * i + (k + i) % 6
+            ev += [(t, 'down', 'jump'), (t + 1 + k // 6, 'up', 'jump'), (42 + 24 * i + 10, 'rcon', f'tp {p} {ox + 0.5} {y + 4} {oz + 4.1} 0 0')]
+        ev += [(258, 'up', 'forward'), (260, 'up', 'sneak')]
+        return {'build': [('fill', (-5, 3, 3, 5, 3, 3), 'stone')], 'effects': [], 'yaw': 0.0, 'ticks': 262,
+                'events': sorted(ev, key=lambda e: e[0])}, [], []
+    return make
+
+
+BY_NAME.update({f'edge-jump-{k}': {'make': edge_jump(k), 'expect': 'nothing'} for k in range(12)})
+BY_NAME.update({f'edge-jump-{k}-{v}': {'make': edge_jump(k), 'version': v, 'expect': 'nothing'} for v in ('1.18.1', '1.21.1', '1.21.8') for k in range(12)})
+
+
 def edge_mix(seed):
     # 12-24, Cyramek expects some issues with simulating the edge: sneak around on small platforms while everything that moves a
     # player happens to them. Hits, wind charges, mobs pushing, teleports, webs, water, honey, soul sand, effects, swift sneak,
