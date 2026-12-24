@@ -14,7 +14,7 @@ on:
       shards: {description: 'JSON list, each one flies every seed', default: '[0, 1, 2, 3]'}
       old: {description: 'only old clients: case names for 1.18.1 and 1.21.8, comma-separated', default: ''}
       old_versions: {description: 'which two old clients', default: '1.18.1 1.21.8'}
-      server: {description: '1.21.1: the new clients fly on Paper 1.21.1 through ViaVersion (mc 26.3 only)', default: ''}
+      server: {description: '1.21.1 or 1.21.11: the new clients fly on that Paper through ViaVersion (mc 26.3 only)', default: ''}
 permissions:
   contents: read
 env:
@@ -108,10 +108,16 @@ jobs:
           curl -fsSL -o paper.jar "https://fill-data.papermc.io/v1/objects/$SHA/$JAR"
           echo "$SHA  paper.jar" | sha256sum -c
           java -Dpaperclip.patchonly=true -jar paper.jar
-      - name: Paper 1.21.1 in place of 26.3, clients through ViaVersion (hash-pinned)
-        if: inputs.server == '1.21.1'
+      - name: an older Paper in place of 26.3, clients through ViaVersion (hash-pinned)
+        if: inputs.server != ''
+        env:
+          SERVER: ${{ inputs.server }}
         run: |
-          SHA=39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9; JAR=paper-1.21.1-133.jar
+          case "$SERVER" in
+            1.21.1) SHA=39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9; JAR=paper-1.21.1-133.jar;;
+            1.21.11) SHA=2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1; JAR=paper-1.21.11-133.jar;;
+            *) echo "no pinned Paper for $SERVER"; exit 1;;
+          esac
           cd rig/stage/repro263
           rm -rf cache libraries versions config bukkit.yml spigot.yml commands.yml
           curl -fsSL -o paper.jar "https://fill-data.papermc.io/v1/objects/$SHA/$JAR"
