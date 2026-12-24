@@ -501,6 +501,14 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         if (isNonVanillaPluginMessage(event)) return; // we don't care about this packet
 
+        // Test only: every packet that belongs to a tick, in order
+        if (!ac.grim.grimac.checks.GrimProcessor.isAsync(event.getPacketType()) && !ac.grim.grimac.checks.GrimProcessor.isTransaction(event.getPacketType())) {
+            String more = "";
+            if (event.getPacketType() == PacketType.Play.Client.PLAYER_DIGGING)
+                more = " " + new com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging(event).getAction();
+            ac.grim.grimac.utils.anticheat.LogUtil.info("PKT " + player.user.getName() + " " + ((Enum<?>) event.getPacketType()).name() + more);
+        }
+
         // Determine if teleport BEFORE we call the pre-prediction vehicle
         if (event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE) {
             WrapperPlayClientVehicleMove move = new WrapperPlayClientVehicleMove(event);
