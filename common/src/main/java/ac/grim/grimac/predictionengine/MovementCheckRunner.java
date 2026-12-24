@@ -169,6 +169,13 @@ public class MovementCheckRunner extends GrimProcessor {
         player.intersectedWithNetherPortal = false;
         player.onGround = update.isOnGround();
 
+        // A tick without a position isn't predicted, so we don't know the speed an edge held back anymore
+        VectorData last = player.predictedVelocity.lastVector;
+        if (last != null && last.vectorType == VectorData.VectorType.EdgeBackOff && !player.packetStateData.didLastMovementIncludePosition) {
+            if (last.vector.getX() != last.lastVector.vector.getX()) player.clientVelocity.setX(0);
+            if (last.vector.getZ() != last.lastVector.vector.getZ()) player.clientVelocity.setZ(0);
+        }
+
         // This is here to prevent abuse of sneaking
         // Without this, players could sneak on a flat plane to avoid velocity
         // That would be bad so this prevents it
