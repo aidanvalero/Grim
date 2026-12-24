@@ -634,14 +634,15 @@ def tp_dig(kind, off, walk=False):
         ev += [(3, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} 0 0')]
         if kind in ('mob', 'hit'):                              # right in front, out of the way of the block they dig
             ev += [(4, 'rcon', f'summon minecraft:pig {ox + 0.5} {y + 1} {oz + 2.6} {{NoAI:1b,Invulnerable:1b,Silent:1b,Tags:["{tag}"]}}')]
-        ev += [(10 + i, 'flick', f'0 {12 * (i + 1)}') for i in range(6)] + [(24, 'down', 'attack')]
+        # a real press is a click and a held button. Only holding it goes on with the last block and never sends a start
+        ev += [(10 + i, 'flick', f'0 {12 * (i + 1)}') for i in range(6)] + [(24, 'down', 'attack'), (24, 'lclick', '')]
         if kind in ('place', 'use', 'mob'):
             ev += [(26, 'down', 'use')]                         # nothing happens as long as they dig
         if walk:
             ev += [(20, 'down', 'sneak'), (22, 'down', 'forward'), (222, 'up', 'forward'), (222, 'up', 'sneak')]
         for t in range(36, 220, 14):
             nudge = f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} 0 72' if walk else f'execute at {p} run tp {p} ~{"" if t // 14 % 2 else "-"}0.05 ~ ~'
-            ev += [(t, 'rcon', nudge)]
+            ev += [(t - 6, 'up', 'attack'), (t - 5, 'down', 'attack'), (t - 5, 'lclick', ''), (t, 'rcon', nudge)]
             if kind in ('drop', 'swap'):
                 ev += [(t + off, 'press', kind)]
             if kind in ('mob', 'hit'):                          # a quick look up at the pig and back down
