@@ -909,6 +909,12 @@ for _n, _f, _w in (('sprint', creative_sprint, 'issue 1286'), ('late', creative_
     BY_NAME.update({f'creative-{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(24)})
 
 
+# 1.8.9 rebuilds the box every tick (updatePlayerSize), 1.14.4 is the first that doesn't: 0 and all of them on 2.0
+for _v in ('1.8.9', '1.14.4'):
+    BY_NAME[f'creative-land-{_v}'] = {'make': creative_land, 'version': _v, 'expect': 'issue 2830 on the oldest clients'}
+    BY_NAME.update({f'creative-{_n}-{k}-{_v}': {'make': _f(k), 'version': _v, 'expect': 'the same'} for _n, _f in (('mix', creative_mix), ('sprint', creative_sprint)) for k in range(8)})
+
+
 def tp_dig(kind, off, walk=False):
     # 12-24: since 26.3 the client stops digging the moment it gets teleported, before it handles any keys, so the cancel is in one tick
     # with whatever they press. Hold attack on the ground, get nudged every 14 ticks and press something `off` ticks later.
