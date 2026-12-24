@@ -3,13 +3,21 @@ package ac.grim.grimac.predictionengine;
 import ac.grim.grimac.checks.GrimProcessor;
 import ac.grim.grimac.checks.type.PostPredictionListener;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.predictions.PredictionEngine;
 import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.VectorData;
+import ac.grim.grimac.utils.enums.Pose;
+import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.math.Vector3dm;
+import ac.grim.grimac.utils.nmsutil.BlockProperties;
+import ac.grim.grimac.utils.nmsutil.Collisions;
+import com.github.retrooper.packetevents.util.Vector3d;
 import lombok.Getter;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 
 /**
@@ -68,6 +76,44 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
     public void forgetHeldBackVelocity() {
         player.clientVelocity.subtract(heldBackVelocity);
         heldBackVelocity = new Vector3dm();
+    }
+
+    // Held completely still by an edge the client sends no position, but its speed keeps changing
+    public void tickWithoutPosition() {
+        Vector3dm speed = getSpeedAfterHeldTick();
+        forgetHeldBackVelocity();
+        if (speed == null) return;
+
+        heldBackVelocity = speed.subtract(player.clientVelocity).setY(0);
+        player.clientVelocity.add(heldBackVelocity);
+    }
+
+    private Vector3dm getSpeedAfterHeldTick() {
+        if (!player.isSneaking || !player.onGround || player.isFlying || player.isGliding || player.wasTouchingWater
+                || player.wasTouchingLava || player.stuckSpeedMultiplier.getX() < 0.99) return null;
+
+        PredictionEngine engine = new PredictionEngine();
+        VectorData start = new VectorData(player.clientVelocity.clone(), VectorData.VectorType.Normal);
+        engine.applyMovementThreshold(player, new HashSet<>(Collections.singleton(start)));
+
+        Vector3d position = new Vector3d(player.x, player.y, player.z);
+        float blockFriction = BlockProperties.getFriction(player, player.mainSupportingBlockData, position);
+        player.isSlowMovement = player.pose == Pose.CROUCHING || player.pose == Pose.SWIMMING;
+        List<VectorData> moves = new ArrayList<>();
+        engine.loopVectors(player, Collections.singleton(start), BlockProperties.getFrictionInfluencedSpeed(blockFriction, player), moves, false);
+
+        Vector3dm speed = moves.get(0).vector;
+        Vector3dm held = Collisions.maybeBackOffFromEdge(speed.clone(), player, false);
+        Vector3dm moved = Collisions.collide(player, held.getX(), held.getY(), held.getZ());
+        // They would have sent a position, so something else is going on
+        if (Collisions.getHorizontalDistanceSqr(moved) > GrimMath.square(player.getMovementThreshold())) return null;
+
+        if (!GrimMath.equal(held.getX(), moved.getX())) speed.setX(BlockProperties.getVelocityAfterHorizontalCollision(player, speed.getX()));
+        if (!GrimMath.equal(held.getZ(), moved.getZ())) speed.setZ(BlockProperties.getVelocityAfterHorizontalCollision(player, speed.getZ()));
+
+        float drag = BlockProperties.getModifiedFriction(blockFriction, player) * BlockProperties.getModifiedAirDrag(0.91F, player)
+                * BlockProperties.getBlockSpeedFactor(player, player.mainSupportingBlockData, position);
+        return speed.multiply(drag);
     }
 
     @Override
