@@ -71,6 +71,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     @Getter
     private SetBackData requiredSetBack = null;
     private long lastWorldResync = 0;
+    private int testEdgeTicks = 0;
 
     public SetbackTeleportUtil(GrimPlayer player) {
         super(player);
@@ -96,6 +97,11 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         }
 
         if (requiredSetBack != null) requiredSetBack.tick();
+        if (predictionComplete.isChecked() && !predictionComplete.getData().isTeleport() && player.isSneaking && !player.inVehicle()
+                && player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(0)
+                && requiredSetBack != null && requiredSetBack.isComplete() && ++testEdgeTicks % 6 == 0) {
+            executeViolationSetback();
+        }
     }
 
     public void executeForceResync() {
@@ -221,6 +227,9 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         }
 
         player.boundingBox = oldBB; // reset back to the new bounding box
+        ac.grim.grimac.utils.anticheat.LogUtil.info(String.format("SETB %s good=%.6f,%.6f,%.6f to=%.6f,%.6f,%.6f vel=%.6f,%.6f,%.6f sim=%b",
+                player.user.getName(), lastKnownGoodPosition.pos.getX(), lastKnownGoodPosition.pos.getY(), lastKnownGoodPosition.pos.getZ(),
+                position.getX(), position.getY(), position.getZ(), clientVel.getX(), clientVel.getY(), clientVel.getZ(), simulateNextTickPosition));
 
         if (!hasAcceptedSpawnTeleport || player.isFlying)
             clientVel = null; // if the player is flying or hasn't spawned... don't force kb
