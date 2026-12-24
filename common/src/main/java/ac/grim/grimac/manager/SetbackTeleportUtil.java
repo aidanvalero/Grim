@@ -8,7 +8,6 @@ import ac.grim.grimac.checks.impl.badpackets.BadPacketsN;
 import ac.grim.grimac.checks.type.PostPredictionListener;
 import ac.grim.grimac.platform.api.entity.GrimEntity;
 import ac.grim.grimac.player.GrimPlayer;
-import ac.grim.grimac.predictionengine.SneakingEstimator;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngine;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineElytra;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineNormal;
@@ -81,9 +80,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         // Grab friction now when we know player on ground and other variables
-        // Without what an edge held back, a setback would move them past it
-        Vector3dm afterTickFriction = player.clientVelocity.clone()
-                .subtract(player.checkManager.get(SneakingEstimator.class).getHeldBackVelocity());
+        Vector3dm afterTickFriction = player.clientVelocity.clone();
 
         // We must first check if the player has accepted their setback
         // If the setback isn't complete, then this position is illegitimate
@@ -204,7 +201,8 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
 
         // Mini prediction engine - simulate collisions
         if (simulateNextTickPosition) {
-            Vector3dm collide = Collisions.collide(player, clientVel.getX(), clientVel.getY(), clientVel.getZ());
+            Vector3dm movement = clientVel.getY() > 0 ? clientVel : Collisions.maybeBackOffFromEdge(clientVel, player, false);
+            Vector3dm collide = Collisions.collide(player, movement.getX(), movement.getY(), movement.getZ());
 
             position = position.withX(position.getX() + collide.getX());
             position = position.withY(position.getY() + collide.getY());
@@ -216,13 +214,13 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             }
             position = position.withZ(position.getZ() + collide.getZ());
 
-            if (clientVel.getX() != collide.getX()) {
+            if (movement.getX() != collide.getX()) {
                 clientVel.setX(BlockProperties.getVelocityAfterHorizontalCollision(player, clientVel.getX()));
             }
             if (clientVel.getY() != collide.getY()) {
                 clientVel.setY(BlockProperties.getVelocityAfterVerticalCollision(player, clientVel.getY(), collide.getY()));
             }
-            if (clientVel.getZ() != collide.getZ()) {
+            if (movement.getZ() != collide.getZ()) {
                 clientVel.setZ(BlockProperties.getVelocityAfterHorizontalCollision(player, clientVel.getZ()));
             }
 

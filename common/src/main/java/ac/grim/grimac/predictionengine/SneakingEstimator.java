@@ -39,6 +39,7 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
     // The part of clientVelocity that a simulated edge held back
     @Getter
     private Vector3dm heldBackVelocity = new Vector3dm();
+    private Vector3dm heldBackShare = new Vector3dm();
 
     public SneakingEstimator(GrimPlayer player) {
         super(player);
@@ -46,6 +47,22 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
 
     public void storePossibleVelocities(List<VectorData> possible) {
         this.possible = possible;
+    }
+
+    // The client keeps the speed an edge holds back. If something else moved them too, like a fishing rod, we can't tell how much
+    public void keepHeldBackVelocity(VectorData start) {
+        heldBackShare = new Vector3dm();
+        if (start.vectorType != VectorData.VectorType.EdgeBackOff) return;
+
+        Vector3dm speed = start.lastVector.vector;
+        if (speed.getX() != 0 && Math.abs(player.clientVelocity.getX() - start.vector.getX()) < 1e-5) {
+            player.clientVelocity.setX(player.clientVelocity.getX() + speed.getX() - start.vector.getX());
+            heldBackShare.setX(1 - start.vector.getX() / speed.getX());
+        }
+        if (speed.getZ() != 0 && Math.abs(player.clientVelocity.getZ() - start.vector.getZ()) < 1e-5) {
+            player.clientVelocity.setZ(player.clientVelocity.getZ() + speed.getZ() - start.vector.getZ());
+            heldBackShare.setZ(1 - start.vector.getZ() / speed.getZ());
+        }
     }
 
     public void forgetHeldBackVelocity() {
@@ -58,13 +75,7 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         heldBackVelocity = new Vector3dm();
         if (!predictionComplete.isChecked()) return;
 
-        VectorData start = player.predictedVelocity.lastVector;
-        if (start != null && start.vectorType == VectorData.VectorType.EdgeBackOff) {
-            Vector3dm speed = start.lastVector.vector;
-            heldBackVelocity = player.clientVelocity.clone().multiply(
-                    speed.getX() == 0 ? 0 : 1 - start.vector.getX() / speed.getX(), 0,
-                    speed.getZ() == 0 ? 0 : 1 - start.vector.getZ() / speed.getZ());
-        }
+        heldBackVelocity = player.clientVelocity.clone().multiply(heldBackShare);
 
         // player.friction already includes air drag
         double trueFriction = player.friction;
