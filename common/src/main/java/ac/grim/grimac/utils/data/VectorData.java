@@ -111,6 +111,7 @@ public class VectorData {
         Normal,
         Swimhop,
         Climbable,
+        EdgeBackOff,
         Knockback,
         FirstBreadKnockback,
         HackyClimbable,
@@ -135,7 +136,6 @@ public class VectorData {
         AttackSlow,
         Flip_Sneaking,
         Flip_Use_Item,
-        EntityPushing,
-        EdgeBackOff
+        EntityPushing
     }
 }

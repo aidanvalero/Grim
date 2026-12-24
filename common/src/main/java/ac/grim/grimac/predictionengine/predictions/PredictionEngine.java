@@ -212,19 +212,6 @@ public class PredictionEngine {
         return beforeCollisionMovement;
     }
 
-    // Sneaking only holds back the movement, the client keeps its speed. Try exactly that before guessing the speed
-    private List<VectorData> simulateEdge(GrimPlayer player, List<VectorData> possibleVelocities) {
-        List<VectorData> simulated = new ArrayList<>(possibleVelocities.size() * 2);
-        for (VectorData data : possibleVelocities) {
-            if (data.isFlipItem()) continue;
-            Vector3dm movement = data.vector.getY() > 0 ? data.vector : Collisions.maybeBackOffFromEdge(data.vector, player, false);
-            simulated.add(data.returnNewModified(movement, VectorData.VectorType.EdgeBackOff));
-        }
-
-        simulated.addAll(possibleVelocities);
-        return simulated;
-    }
-
     private Triple<Vector3dm, Vector3dm, Vector3dm> doSeekingWallCollisions(GrimPlayer player, Vector3dm primaryPushMovement, Vector3dm originalClientVel, VectorData clientVelAfterInput) {
         boolean vehicleKB = player.inVehicle() && clientVelAfterInput.isKnockback() && clientVelAfterInput.vector.getY() == 0;
         // Extra collision epsilon required for vehicles to be accurate
@@ -259,6 +246,19 @@ public class PredictionEngine {
         }
 
         return new Triple<>(testPrimaryPushMovement, outputVel, primaryPushMovement);
+    }
+
+    // Sneaking only holds back the movement, the client keeps its speed. Try exactly that before guessing the speed
+    private List<VectorData> simulateEdge(GrimPlayer player, List<VectorData> possibleVelocities) {
+        List<VectorData> simulated = new ArrayList<>(possibleVelocities.size() * 2);
+        for (VectorData data : possibleVelocities) {
+            if (data.isFlipItem()) continue;
+            Vector3dm movement = data.vector.getY() > 0 ? data.vector : Collisions.maybeBackOffFromEdge(data.vector, player, false);
+            simulated.add(data.returnNewModified(movement, VectorData.VectorType.EdgeBackOff));
+        }
+
+        simulated.addAll(possibleVelocities);
+        return simulated;
     }
 
     // 0.03 has some quite bad interactions with velocity + explosions (one extremely stupid line of code... thanks mojang)
