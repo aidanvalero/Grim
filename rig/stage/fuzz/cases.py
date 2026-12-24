@@ -728,6 +728,72 @@ for _k in ('ledge', 'ceil'):
     BY_NAME.update({f'lava-{_k}-{k}-{v}': {'make': lava_sink(k, _k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(24)})
 
 
+def creative_mix(seed):
+    # 12-24: issues 2830 and 3089, holding sneak to land from creative flight flags. The random seeds only fly survival. Double tap jump to
+    # take off, fly around, then land with sneak (let go before, at or after the touchdown) or switch flight off and drop. The landing tick
+    # is worked out here from the vertical movement alone, blocks on the plot make some of them land earlier
+    def make(client):
+        r = random.Random(7_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        build = []
+        for _ in range(r.randint(0, 5)):
+            b = r.choice(['stone', 'oak_slab[type=bottom]', 'oak_slab[type=top]', 'oak_stairs[facing=north]', 'snow[layers=3]', 'white_carpet', 'oak_fence', 'slime_block'])
+            x, z = r.randint(-5, 5), r.randint(-5, 5)
+            if abs(x) + abs(z) > 1:
+                build.append(('fill', (x, 1, z, min(5, x + r.randint(0, 3)), 1, min(5, z + r.randint(0, 3))), b))
+        if r.random() < .2:
+            build.append(('fill', (-5, 6, -5, 5, 6, 5), 'glass'))
+        ev, t, yaw = [(1, 'rcon', f'gamemode creative {p}')], 8, 0.0
+        while t < 190:
+            tap, gap, up = r.randint(1, 2), r.randint(3, 5), r.randint(3, 16)
+            on = t + gap                                       # flight starts, the second press is held to climb
+            ev += [(t, 'down', 'jump'), (t + tap, 'up', 'jump'), (on, 'down', 'jump'), (on + up, 'up', 'jump')]
+            coast = r.randint(0, 10)
+            sink = on + up + coast
+            h, v = 0.0, .42                                    # up to the landing tick on an empty plot
+            for _ in range(gap):
+                h, v = h + v, (v - .08) * .98
+            k = on
+            while k < on + 200:
+                v += .15 * ((1 if k < on + up else 0) - (1 if k >= sink else 0))
+                if h + v < 0:
+                    break
+                h, v, k = h + v, v * .6, k + 1
+            how = r.random()
+            if how < .8:
+                end = max(sink + 2, k + r.choice([-8, -3, -1, 0, 1, 2, 4, 12, 25]))
+                ev += [(sink, 'down', 'sneak'), (end, 'up', 'sneak')]
+                if end < k:                                    # let go above the floor: hover, then go down for good
+                    ev += [(end + 5, 'down', 'sneak'), (end + 35, 'up', 'sneak')]
+                    end += 35
+            else:                                              # switch flight off up there and drop
+                ev += [(sink, 'down', 'jump'), (sink + 1, 'up', 'jump'), (sink + 3, 'down', 'jump'), (sink + 4, 'up', 'jump')]
+                end = sink + 40
+            if r.random() < .7:                                # there and back, the way back often lasts into the landing
+                a, b = r.choice([('forward', 'back'), ('back', 'forward'), ('left', 'right'), ('right', 'left')])
+                go, n = r.randint(t, sink), r.randint(4, 12)
+                back = r.choice([go + n + r.randint(1, 6), max(go + n + 1, k - r.randint(1, 6))])
+                ev += [(go, 'down', a), (go + n, 'up', a), (back, 'down', b), (back + n, 'up', b)]
+                if a == 'forward' and r.random() < .5:
+                    ev += [(go, 'down', 'sprint'), (go + n, 'up', 'sprint')]
+                end = max(end, back + n)
+            t = max(end, k) + r.randint(6, 16)
+            if r.random() < .5:
+                yaw = r.uniform(-90, 90)
+                ev.append((t - 4, 'look', f'{yaw:.3f} 0'))
+            ev.append((t - 5, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5}'))
+        last = max(e[0] for e in ev) + 2
+        ev += [(last, 'up', k) for k in ('forward', 'back', 'left', 'right', 'sprint', 'sneak', 'jump')]
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': last + 2, 'events': sorted(ev, key=lambda e: e[0])}, [f'gamemode survival {p}'], [f'gamemode survival {p}']
+    return make
+
+
+BY_NAME.update({f'creative-mix-{k}': {'make': creative_mix(k), 'expect': 'nothing, once 2830 is fixed'} for k in range(96)})
+BY_NAME.update({f'creative-mix-{k}-{v}': {'make': creative_mix(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(96)})
+BY_NAME.update({f'creative-land-{v}': {'make': creative_land, 'version': v, 'expect': 'issue 2830 on an older client'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8')})
+
+
 def tp_dig(kind, off, walk=False):
     # 12-24: since 26.3 the client stops digging the moment it gets teleported, before it handles any keys, so the cancel is in one tick
     # with whatever they press. Hold attack on the ground, get nudged every 14 ticks and press something `off` ticks later.
