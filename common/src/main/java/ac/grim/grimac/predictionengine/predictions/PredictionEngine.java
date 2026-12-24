@@ -69,7 +69,12 @@ public class PredictionEngine {
         }
 
         // Finally, this was not 0.03 or small movements, so we can attempt to predict it.
+        int starts = possibleVelocities.size();
+        long before = System.nanoTime();
         Vector3dm beforeCollisionMovement = doPredictions(player, possibleVelocities, speed);
+        long took = System.nanoTime() - before;
+        ac.grim.grimac.utils.anticheat.LogUtil.info(String.format("COST %s sneak=%b edge=%b starts=%d us=%.1f", player.user.getName(), player.isSneaking,
+                player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(0), starts, took / 1000.0));
 
         // Client velocity - before collision and carried into the next tick
         // Predicted velocity - after collision and not carried into the next tick
