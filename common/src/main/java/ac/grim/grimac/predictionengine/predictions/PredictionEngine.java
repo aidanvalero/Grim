@@ -106,7 +106,7 @@ public class PredictionEngine {
         player.skippedTickInActualMovement = false;
 
         float stepUpHeight = player.getMaxUpStep();
-        boolean logStarts = player.wasTouchingWater && player.compensatedEntities.getSlowFallingAmplifier().isPresent() && Math.abs(player.actualMovement.getY()) < 1.0E-9 && !player.onGround;
+        boolean logStarts = player.compensatedEntities.getSlowFallingAmplifier().isPresent() && Math.abs(player.actualMovement.getY() - 0.0625) < 1.0E-6;
         StringBuilder starts = new StringBuilder();
         for (VectorData clientVelAfterInput : possibleVelocities) {
             Vector3dm primaryPushMovement = handleStartingVelocityUncertainty(player, clientVelAfterInput, player.actualMovement);
@@ -195,7 +195,7 @@ public class PredictionEngine {
         }
 
         if (logStarts) {
-            ac.grim.grimac.utils.anticheat.LogUtil.info("CND " + player.getName() + " picked=" + beforeCollisionMovement.getY() + " input jump=" + player.packetStateData.knownInput.jump() + starts);
+            ac.grim.grimac.utils.anticheat.LogUtil.info("CND " + player.getName() + " picked=" + beforeCollisionMovement.getY() +  input jump=" + player.packetStateData.knownInput.jump() + " pose=" + player.pose + " sneaking=" + player.isSneaking + " was=" + player.wasSneaking + " box=" + player.boundingBox.minY + ".." + player.boundingBox.maxY + " canSkip=" + player.couldSkipTick + starts);
         }
         Objects.requireNonNull(bestCollisionVel, "bestCollisionVel");
         Objects.requireNonNull(beforeCollisionMovement, "beforeCollisionMovement");
