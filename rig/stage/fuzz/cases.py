@@ -484,6 +484,71 @@ BY_NAME.update({f'thin-flow-{k}': {'make': thin_flow(k), 'expect': 'nothing'} fo
 BY_NAME.update({f'thin-flow-{k}-{v}': {'make': thin_flow(k), 'version': v, 'expect': 'nothing, Simulation on 1.21.4 with 54406c5d7'}
                 for v in ('1.21.4', '1.21.8') for k in range(8)})
 
+def bridge(seed):
+    # 12-24: sneak-bridging like people do it, the check for simulating the edge. Backwards off a platform with use held or
+    # clicked, and at random strafing, turning a bit, letting go of the key, letting go of sneak for a tick or two. Some have a
+    # wall along one side. Everything comes from the seed, nothing here should ever flag
+    def make(client):
+        r = random.Random(1_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        block = ('stone', 'stone', 'stone', 'packed_ice', 'soul_sand', 'oak_slab')[seed % 6]
+        build = [('fill', (-1, 3, 4, 1, 3, 8), 'stone')]
+        wall = seed % 4
+        if wall:
+            build.append(('fill', (1, 3, -8, 1, 6, 8), 'glass') if wall == 1 else ('fill', (-1, 3, -8, -1, 6, 8), 'glass') if wall == 2
+                         else ('fill', (1, 3, -2, 1, 6, 1), 'glass'))
+        ev = [(1, 'grab', 'on')] + [(2, 'rcon', f'item replace entity {p} hotbar.{h} with minecraft:{block} 64') for h in range(9)]
+        ev += [(3, 'rcon', f'tp {p} {ox + 0.5} {y + 4} {oz + 5.5} 0 0')]
+        yaw, pitch = 0.0, 0.0
+        for t in range(8, 17):
+            pitch = min(80.0, pitch + 9.0)
+            ev.append((t, 'flick', f'{yaw:.4f} {pitch:.4f}'))
+        ev += [(18, 'down', 'sneak'), (24, 'down', 'back')]
+        held = {'sneak', 'back'}
+        clicks = r.random() < 0.4
+        if not clicks:
+            ev.append((30, 'down', 'use'))
+            held.add('use')
+        until = {}                                              # key -> tick it goes back to what it was
+        click = 30
+        for t in range(30, 230):
+            for k, (at, back) in list(until.items()):
+                if t >= at:
+                    ev.append((t, back, k))
+                    (held.add if back == 'down' else held.discard)(k)
+                    del until[k]
+            if clicks and t >= click:
+                ev += [(t, 'down', 'use'), (t + 1, 'up', 'use')]
+                click = t + r.randint(2, 9)
+            for k, chance, most in (('left', .03, 6), ('right', .03, 6), ('forward', .008, 5)):
+                if k not in until and k not in held and r.random() < chance:
+                    ev.append((t, 'down', k))
+                    held.add(k)
+                    until[k] = (t + r.randint(1, most), 'up')
+            for k, chance, most in (('back', .04, 12), ('sneak', .015, 2)):
+                if k not in until and k in held and r.random() < chance:
+                    ev.append((t, 'up', k))
+                    held.discard(k)
+                    until[k] = (t + r.randint(1, most), 'down')
+            if r.random() < .25:
+                yaw = max(-20.0, min(20.0, yaw + r.uniform(-4, 4)))
+                pitch = max(76.0, min(84.0, pitch + r.uniform(-1.5, 1.5)))
+                ev.append((t, 'flick', f'{yaw:.4f} {pitch:.4f}'))
+        ev += [(232, 'up', k) for k in ('use', 'back', 'left', 'right', 'forward', 'sneak')] + [(234, 'grab', 'off')]
+        ev += [(236, 'rcon', f'execute if block {ox} {y + 3} {oz + z} minecraft:{block} run say BRIDGE c{client} s{seed} z{z}') for z in (3, 1, -1, -3)]
+        sc = {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 240, 'events': sorted(ev, key=lambda e: e[0])}
+        clean = [f'clear {p}', f'fill {ox - 6} {y + 1} {oz - 10} {ox + 6} {y + 8} {oz + 10} minecraft:air',
+                 f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=14,dz=30]']
+        return sc, clean, clean
+    return make
+
+
+BY_NAME.update({f'bridge-{k}': {'make': bridge(k), 'expect': '0 on every build: honest sneak-bridging'} for k in range(48)})
+BY_NAME.update({f'bridge-{k}-{v}': {'make': bridge(k), 'version': v, 'expect': '0 on every build: honest sneak-bridging'}
+                for v in ('1.18.1', '1.21.4', '1.21.8') for k in range(48)})
+BY_NAME.update({f'{n}-1.21.4': {'make': m, 'version': '1.21.4', 'expect': 'the same as on 26.3'} for n, m in EDGE.items()})
+
 # 12-23: the scenario of a fuzz seed on an older client, old-<version>-<seed>. Finds with slow falling, sneaking near an
 # edge (SNEAK) and walking off slime (SLIME)
 SNEAK = [6231000320, 6252000441, 6171000318, 6002000395, 6062000037, 6091000315, 5931000181, 5931000211, 5941000480, 5951000589,
@@ -493,7 +558,7 @@ SLIME = [6232000346, 6202000124, 6231000378, 6262000028, 6222000487, 6212000082,
          6161000153, 6161000388, 6141000405, 6192000219, 6102000392, 6111000368, 6031000250, 6082000234, 6041000281, 6062000179,
          6052000151, 6091000045, 5901000363, 5992000091]
 BY_NAME.update({f'old-{v}-{s}': {'make': lambda client, s=s: (fuzz.scenario(s), [], []), 'version': v, 'expect': 'a find on 26.3'}
-                for v in ('1.18.1', '1.21.8') for s in SNEAK + SLIME})
+                for v in ('1.18.1', '1.21.4', '1.21.8') for s in SNEAK + SLIME})
 
 
 def build(name, client):
