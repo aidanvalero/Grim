@@ -915,6 +915,63 @@ for _v in ('1.8.9', '1.14.4'):
     BY_NAME.update({f'creative-{_n}-{k}-{_v}': {'make': _f(k), 'version': _v, 'expect': 'the same'} for _n, _f in (('mix', creative_mix), ('sprint', creative_sprint)) for k in range(8)})
 
 
+def fence_walk(seed):
+    # issue 1670 (2024, vanilla 1.21 and 1.19.4, not 1.12.2): fences and walls in turn, sneak along the top. Between a fence post and a wall
+    # post there are 0.625 blocks, the player is 0.6 wide, so there is a spot of 0.025 where the edge check finds a hole
+    def make(client):
+        r = random.Random(11_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        kinds = [r.choice(['oak_fence', 'nether_brick_fence']), r.choice(['cobblestone_wall', 'stone_brick_wall'])]
+        if seed % 2:
+            kinds.reverse()
+        build = [('set', (0, 1, z), kinds[z % 2]) for z in range(-7, 8)]
+        ev = [(2, 'rcon', f'tp {p} {ox + 0.5} {y + 2.5} {oz - 6.5} 0 0'), (8, 'down', 'sneak')]
+        effects, t, yaw = [], 14, 0.0
+        if seed % 3 == 1:
+            effects = [['speed', r.randint(0, 2)]]
+        way = 'forward'
+        while t < 226:
+            n = r.randint(20, 80)
+            ev += [(t, 'down', way), (min(t + n, 228), 'up', way)]
+            if r.random() < .3:
+                yaw = r.uniform(-4, 4)
+                ev.append((t, 'flick', f'{yaw:.3f} {r.uniform(0, 60):.2f}'))
+            t += n + r.randint(1, 8)
+            if r.random() < .35:
+                way = 'back' if way == 'forward' else 'forward'
+        ev.append((232, 'up', 'sneak'))
+        clean = [f'fill {ox - 2} {y + 1} {oz - 8} {ox + 2} {y + 3} {oz + 8} minecraft:air']
+        return {'build': build, 'effects': effects, 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+def swift_bridge(seed):
+    # issue 2497 (2026, 1.21.11 client on 1.21.4): swift sneak 3 leggings and speed 3 or more, bridging while sneaking, "flags continuously"
+    def make(client):
+        r = random.Random(12_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        sc, before, after = bridge(seed)(client)
+        ev = [e for e in sc['events'] if e[0] < 126]
+        down = set()
+        for t, act, arg in ev:
+            if act == 'down':
+                down.add(arg)
+            elif act == 'up':
+                down.discard(arg)
+        legs = 'minecraft:netherite_leggings[minecraft:enchantments={"minecraft:swift_sneak":3}]'
+        ev += [(2, 'rcon', f'item replace entity {p} armor.legs with {legs}')] + [(127, 'up', k) for k in sorted(down)] + [(130, 'grab', 'off')]
+        far = [f'fill {ox - 6} {y + 1} {oz - 42} {ox + 6} {y + 8} {oz + 10} minecraft:air']
+        return dict(sc, effects=[['speed', r.choice([2, 2, 3, 4])]], ticks=134, events=sorted(ev, key=lambda e: e[0])), before + far, after + far
+    return make
+
+
+for _n, _f, _w, _vs in (('fence-walk', fence_walk, 'issue 1670', ('1.18.1', '1.21.1', '1.21.4', '1.21.8')), ('swift-bridge', swift_bridge, 'issue 2497', ('1.21.1', '1.21.4', '1.21.8'))):
+    BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': f'nothing, once {_w} is fixed'} for k in range(24)})
+    BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in _vs for k in range(24)})
+
+
 def tp_dig(kind, off, walk=False):
     # 12-24: since 26.3 the client stops digging the moment it gets teleported, before it handles any keys, so the cancel is in one tick
     # with whatever they press. Hold attack on the ground, get nudged every 14 ticks and press something `off` ticks later.
