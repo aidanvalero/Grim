@@ -195,7 +195,7 @@ public class PredictionEngine {
         }
 
         if (logStarts) {
-            ac.grim.grimac.utils.anticheat.LogUtil.info("CND " + player.getName() + " picked=" + beforeCollisionMovement.getY() +  input jump=" + player.packetStateData.knownInput.jump() + " pose=" + player.pose + " sneaking=" + player.isSneaking + " was=" + player.wasSneaking + " box=" + player.boundingBox.minY + ".." + player.boundingBox.maxY + " canSkip=" + player.couldSkipTick + starts);
+            ac.grim.grimac.utils.anticheat.LogUtil.info("CND " + player.getName() + " picked=" + beforeCollisionMovement.getY() + " input jump=" + player.packetStateData.knownInput.jump() + " pose=" + player.pose + " sneaking=" + player.isSneaking + " was=" + player.wasSneaking + " box=" + player.boundingBox.minY + ".." + player.boundingBox.maxY + " canSkip=" + player.couldSkipTick + starts);
         }
         Objects.requireNonNull(bestCollisionVel, "bestCollisionVel");
         Objects.requireNonNull(beforeCollisionMovement, "beforeCollisionMovement");
