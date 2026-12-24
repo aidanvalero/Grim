@@ -4,6 +4,8 @@ import ac.grim.grimac.checks.GrimProcessor;
 import ac.grim.grimac.checks.type.PostPredictionListener;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
+import ac.grim.grimac.utils.nmsutil.BlockProperties;
+import com.github.retrooper.packetevents.util.Vector3d;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.VectorData;
 import lombok.Getter;
@@ -86,10 +88,11 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         sneakingPotentialHiddenVelocity.maxX *= trueFriction;
         sneakingPotentialHiddenVelocity.maxZ *= trueFriction;
 
-        sneakingPotentialHiddenVelocity.minX = Math.min(-0.15, sneakingPotentialHiddenVelocity.minX);
-        sneakingPotentialHiddenVelocity.minZ = Math.min(-0.15, sneakingPotentialHiddenVelocity.minZ);
-        sneakingPotentialHiddenVelocity.maxX = Math.max(0.15, sneakingPotentialHiddenVelocity.maxX);
-        sneakingPotentialHiddenVelocity.maxZ = Math.max(0.15, sneakingPotentialHiddenVelocity.maxZ);
+        double heldSpeed = Math.max(0.15, getMaxHeldSpeed());
+        sneakingPotentialHiddenVelocity.minX = Math.min(-heldSpeed, sneakingPotentialHiddenVelocity.minX);
+        sneakingPotentialHiddenVelocity.minZ = Math.min(-heldSpeed, sneakingPotentialHiddenVelocity.minZ);
+        sneakingPotentialHiddenVelocity.maxX = Math.max(heldSpeed, sneakingPotentialHiddenVelocity.maxX);
+        sneakingPotentialHiddenVelocity.maxZ = Math.max(heldSpeed, sneakingPotentialHiddenVelocity.maxZ);
 
         // Now we just have to handle reducing this velocity over ticks so we know when it's being abused
         if (!player.uncertaintyHandler.lastStuckEast.hasOccurredSince(0)) {
@@ -104,5 +107,16 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         if (!player.uncertaintyHandler.lastStuckSouth.hasOccurredSince(0)) {
             sneakingPotentialHiddenVelocity.maxZ = 0;
         }
+    }
+
+    // Pressing into an edge builds up speed until friction takes as much as the keys add.
+    // Only swift sneak with speed or ice gets that above 0.15
+    private double getMaxHeldSpeed() {
+        if (!player.lastOnGround || player.wasTouchingWater || player.wasTouchingLava || player.isGliding) return 0;
+
+        float blockFriction = BlockProperties.getFriction(player, player.mainSupportingBlockData, new Vector3d(player.lastX, player.lastY, player.lastZ));
+        // Both keys of a diagonal count in full, up to a length of 1
+        double input = Math.min(1, 0.98 * Math.sqrt(2) * player.sneakingSpeedMultiplier);
+        return BlockProperties.getFrictionInfluencedSpeed(blockFriction, player) * input * player.friction / (1 - player.friction);
     }
 }
