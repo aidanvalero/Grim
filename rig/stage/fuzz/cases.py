@@ -972,6 +972,40 @@ for _n, _f, _w, _vs in (('fence-walk', fence_walk, 'issue 1670', ('1.18.1', '1.2
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in _vs for k in range(24)})
 
 
+def click_both(seed, gamemode='survival'):
+    # issue 2989 (2026-10-30, vanilla 26.2): left and right click in the same tick on a thin block with a full block behind it. The client
+    # breaks it at once and then uses the block it was still looking at, the server hears "break", then "place against it"
+    import math
+
+    def make(client):
+        r = random.Random(13_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        thin = ['leaf_litter[segment_amount=4]', 'pink_petals[flower_amount=4]', 'short_grass', 'fern'][seed % 4]
+        dist = r.choice([2, 2, 3])                              # blocks between the player and the thin block
+        build = [('fill', (-1, 1, dist, 1, 1, dist + 1), 'grass_block'), ('fill', (-1, 2, dist + 1, 1, 2, dist + 1), 'stone')]
+        put = f'setblock {ox} {y + 2} {oz + dist} minecraft:{thin}'
+        ev = [(1, 'grab', 'on'), (1, 'rcon', f'gamemode {gamemode} {p}'), (2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:cobblestone 64'), (2, 'press', 'hotbar 0')]
+        t = 20
+        while t < 200:
+            side, depth = r.uniform(-.3, .3), r.uniform(.15, .85)
+            dz, dy = dist - .5 + depth, 1.62 - (1.0 + (.0625 if seed % 4 < 2 else r.uniform(.1, .6)))
+            yaw, pitch = math.degrees(math.atan2(-side, dz)), math.degrees(math.atan2(dy, math.hypot(side, dz)))
+            ev += [(t, 'rcon', f'setblock {ox} {y + 2} {oz + dist} minecraft:air'), (t + 2, 'rcon', put), (t + 4, 'flick', f'{yaw:.3f} {pitch:.3f}'),
+                   (t + 9, 'lclick', ''), (t + 9, 'down', 'use'), (t + 10, 'up', 'use')]
+            t += r.randint(16, 22)
+        ev += [(t, 'grab', 'off')]
+        clean = [f'clear {p}', f'gamemode survival {p}', f'fill {ox - 2} {y + 1} {oz - 2} {ox + 2} {y + 4} {oz + 6} minecraft:air',
+                 f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=14,dz=30]']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': t + 2, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+BY_NAME.update({f'click-both-{k}': {'make': click_both(k), 'expect': 'nothing, once issue 2989 is fixed'} for k in range(16)})
+BY_NAME.update({f'click-both-c{k}': {'make': click_both(k, 'creative'), 'expect': 'the same in creative'} for k in range(16)})
+BY_NAME.update({f'click-both-{k}-{v}': {'make': click_both(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.1', '1.21.8') for k in range(16) if k % 4 > 1})
+
+
 def tp_dig(kind, off, walk=False):
     # 12-24: since 26.3 the client stops digging the moment it gets teleported, before it handles any keys, so the cancel is in one tick
     # with whatever they press. Hold attack on the ground, get nudged every 14 ticks and press something `off` ticks later.
