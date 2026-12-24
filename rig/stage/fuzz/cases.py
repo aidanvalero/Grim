@@ -1086,6 +1086,34 @@ for _n, _f in (('fall-edge', fall_edge), ('fall-snow', fall_snow)):
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'nothing, once 1.21.4 stops counting its fall'} for v in ('1.21.1', '1.21.4', '1.21.8') for k in range(24)})
 
 
+def snow_climb(seed):
+    # 12-24: leather boots in a heap of powder snow. Climb it with jump, walk off, sink in with sneak, climb out again. While the client counts as
+    # "was in powder snow" a held jump pushes it up by 0.2, and since 1.21.9 that goes by the path of the last tick
+    def make(client):
+        r = random.Random(17_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        h = [r.randint(1, 3) for _ in range(5)]
+        build = [('fill', (-1, 1, z - 2, 1, h[z], z - 2), 'powder_snow') for z in range(5)]
+        ev = [(1, 'rcon', f'item replace entity {p} armor.feet with minecraft:leather_boots'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.5} 0 0')]
+        t = 10
+        while t < 210:
+            n = r.randint(12, 34)
+            ks = r.choice([['forward', 'jump'], ['forward', 'jump'], ['back', 'jump'], ['jump'], ['sneak'], ['forward', 'sneak'], ['forward'], ['back']])
+            for k in ks:
+                a = t + r.randint(0, 3); ev += [(a, 'down', k), (max(a + 1, min(t + n - r.randint(0, 4), 222)), 'up', k)]
+            t += n
+        ev += [(231, 'rcon', f'item replace entity {p} armor.feet with minecraft:air')]
+        fly = [f'fill {ox - 3} {y + 1} {oz - 5} {ox + 3} {y + 6} {oz + 5} minecraft:air']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, fly, fly
+    return make
+
+
+BY_NAME.update({f'snow-climb-{k}': {'make': snow_climb(k), 'expect': 'nothing'} for k in range(24)})
+BY_NAME.update({f'snow-climb-{k}-{v}': {'make': snow_climb(k), 'version': v, 'expect': 'nothing'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(24)})
+BY_NAME.update({f'fall-snow-{k}-1.18.1': {'make': fall_snow(k), 'version': '1.18.1', 'expect': 'nothing'} for k in range(24)})
+
+
 # Random play on an older client: play-<seed>-<version>, the seeds the standard set does not use
 BY_NAME.update({f'play-{s}-{v}': {'make': lambda client, s=s: (fuzz.scenario(s), [], []), 'version': v, 'expect': 'nothing'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for s in range(8_000_000, 8_000_096)})
 
