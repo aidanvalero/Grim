@@ -622,6 +622,53 @@ BY_NAME.update({f'tap-use-{k}': {'make': tap_use(k), 'expect': 'nothing: plain k
 BY_NAME.update({f'tap-use-{k}-{v}': {'make': tap_use(k), 'version': v, 'expect': 'nothing: plain key presses'} for v in ('1.21.4', '1.21.8') for k in range(24)})
 
 
+def crowd_wall(seed):
+    # 12-24: a start with room in it gets stretched to where the player ended, so a wall they hit right there is missed and the speed
+    # kept. Mobs that push give that room. Walk around in a narrow corridor with pigs in it, some of them gone again at random
+    # so the room ends too. Plain key presses, no sneaking at edges
+    def make(client):
+        r = random.Random(3_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'crowd{client}'
+        w = 1 + seed % 3                                        # how wide the corridor is, 1 leaves .2 on both sides
+        wall = r.choice(['glass', 'stone', 'oak_fence', 'glass_pane'])
+        build = [('fill', (-1, 1, -5, -1, 2, 5), wall), ('fill', (w, 1, -5, w, 2, 5), wall),
+                 ('fill', (-1, 1, -6, w, 2, -6), 'stone'), ('fill', (-1, 1, 6, w, 2, 6), 'stone')]
+        ev = [(3, 'rcon', f'tp {p} {ox + w / 2:.2f} {y + 1} {oz + 0.5} 0 0')]
+        mobs = lambda t, n: [(t, 'rcon', f'summon minecraft:pig {ox + w / 2:.2f} {y + 1} {oz + r.uniform(-1.5, 2.5):.2f} {{Tags:["{tag}"],Silent:1b}}') for _ in range(n)]
+        ev += mobs(10, r.randint(2, 6))
+        held, until, yaw, wy, move, fuss = set(), {}, 0.0, r.uniform(-180, 180), 14, r.randint(40, 70)
+        for t in range(14, 230):
+            for k, at in list(until.items()):
+                if t >= at:
+                    ev.append((t, 'up', k))
+                    del until[k]
+            if t >= move:
+                want = {k for k, c in (('forward', .6), ('back', .15), ('left', .3), ('right', .3), ('sprint', .3)) if r.random() < c}
+                ev += [(t, 'up', k) for k in sorted(held - want)] + [(t, 'down', k) for k in sorted(want - held)]
+                held, move = want, t + r.randint(3, 20)
+            if 'jump' not in until and r.random() < .02:
+                ev.append((t, 'down', 'jump'))
+                until['jump'] = t + r.randint(1, 3)
+            if r.random() < .06:
+                wy = yaw + r.uniform(-150, 150)
+            yaw += max(-14.0, min(14.0, wy - yaw))
+            ev.append((t, 'flick', f'{yaw:.4f} 20'))
+            if t >= fuss:                                       # one or all of them gone, some come back
+                ev.append((t, 'rcon', f'kill @e[tag={tag}' + (',limit=1]' if r.random() < .5 else ']')))
+                if r.random() < .7:
+                    ev += mobs(min(228, t + r.randint(3, 15)), r.randint(1, 5))
+                fuss = t + r.randint(15, 45)
+        ev += [(232, 'up', k) for k in ('forward', 'back', 'left', 'right', 'sprint', 'jump')]
+        clean = [f'kill @e[tag={tag}]', f'kill @e[type=!minecraft:player,x={ox - 14},y={y - 4},z={oz - 14},dx=28,dy=20,dz=28]']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+BY_NAME.update({f'crowd-wall-{k}': {'make': crowd_wall(k), 'expect': 'nothing once a wall takes the speed of a start with room'} for k in range(96)})
+BY_NAME.update({f'crowd-wall-{k}-{v}': {'make': crowd_wall(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(96)})
+
+
 def edge_mix(seed):
     # 12-24, Cyramek expects some issues with simulating the edge: sneak around on small platforms while everything that moves a
     # player happens to them. Hits, wind charges, mobs pushing, teleports, webs, water, honey, soul sand, effects, swift sneak,
