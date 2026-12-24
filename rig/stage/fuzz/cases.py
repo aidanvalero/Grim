@@ -622,6 +622,41 @@ BY_NAME.update({f'tap-use-{k}': {'make': tap_use(k), 'expect': 'nothing: plain k
 BY_NAME.update({f'tap-use-{k}-{v}': {'make': tap_use(k), 'version': v, 'expect': 'nothing: plain key presses'} for v in ('1.21.4', '1.21.8') for k in range(24)})
 
 
+def tp_dig(kind, off):
+    # 12-24: since 26.3 the client stops digging the moment it gets teleported, before it handles any keys, so the cancel is in one tick
+    # with whatever they press. Hold attack on the ground, get nudged every 14 ticks and press something `off` ticks later
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'tpdig{client}'
+        held = {'place': 'stone', 'use': 'stick'}.get(kind, 'stick')
+        ev = [(1, 'grab', 'on')] + [(2, 'rcon', f'item replace entity {p} hotbar.{h} with minecraft:{held} 64') for h in range(9)]
+        ev += [(3, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} 0 0')]
+        if kind in ('mob', 'hit'):                              # right in front, out of the way of the block they dig
+            ev += [(4, 'rcon', f'summon minecraft:pig {ox + 0.5} {y + 1} {oz + 2.6} {{NoAI:1b,Invulnerable:1b,Silent:1b,Tags:["{tag}"]}}')]
+        ev += [(10 + i, 'flick', f'0 {12 * (i + 1)}') for i in range(6)] + [(24, 'down', 'attack')]
+        if kind in ('place', 'use', 'mob'):
+            ev += [(26, 'down', 'use')]                         # nothing happens as long as they dig
+        for t in range(36, 220, 14):
+            ev += [(t, 'rcon', f'execute at {p} run tp {p} ~{"" if t // 14 % 2 else "-"}0.05 ~ ~')]
+            if kind in ('drop', 'swap'):
+                ev += [(t + off, 'press', kind)]
+            if kind in ('mob', 'hit'):                          # a quick look up at the pig and back down
+                ev += [(t + off, 'flick', '0 25'), (t + off + 1, 'flick', '0 72')]
+            if kind == 'hit':
+                ev += [(t + off, 'lclick', '')]
+        ev += [(222, 'up', 'use'), (222, 'up', 'attack'), (224, 'grab', 'off')]
+        clean = [f'clear {p}', f'kill @e[tag={tag}]', f'fill {ox - 9} {y + 1} {oz - 9} {ox + 9} {y + 6} {oz + 9} minecraft:air',
+                 f'fill {ox - 9} {y} {oz - 9} {ox + 9} {y} {oz + 9} minecraft:grass_block',
+                 f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=14,dz=30]']
+        floor = [('fill', (-3, 0, -3, 3, 0, 4), 'obsidian')]    # takes minutes to dig, so they're always digging
+        return {'build': floor, 'effects': [], 'yaw': 0.0, 'ticks': 226, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+BY_NAME.update({f'tp-dig-{k}-{o}': {'make': tp_dig(k, o), 'expect': 'nothing: plain key presses'} for k in ('place', 'use', 'drop', 'swap', 'mob', 'hit') for o in range(6)})
+BY_NAME.update({f'tp-dig-{k}-{o}-{v}': {'make': tp_dig(k, o), 'version': v, 'expect': 'nothing: plain key presses'} for v in ('1.21.4', '1.21.8') for k in ('place', 'use', 'drop', 'swap', 'mob', 'hit') for o in range(6)})
+
+
 def crowd_wall(seed):
     # 12-24: a start with room in it gets stretched to where the player ended, so a wall they hit right there is missed and the speed
     # kept. Mobs that push give that room. Walk around in a narrow corridor with pigs in it, some of them gone again at random
