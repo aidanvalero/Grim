@@ -546,8 +546,8 @@ def bridge(seed):
 
 BY_NAME.update({f'bridge-{k}': {'make': bridge(k), 'expect': '0 on every build: honest sneak-bridging'} for k in range(48)})
 BY_NAME.update({f'bridge-{k}-{v}': {'make': bridge(k), 'version': v, 'expect': '0 on every build: honest sneak-bridging'}
-                for v in ('1.18.1', '1.21.4', '1.21.8') for k in range(48)})
-BY_NAME.update({f'{n}-1.21.4': {'make': m, 'version': '1.21.4', 'expect': 'the same as on 26.3'} for n, m in EDGE.items()})
+                for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(48)})
+BY_NAME.update({f'{n}-{v}': {'make': m, 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.1', '1.21.4') for n, m in EDGE.items()})
 
 # 12-23: the scenario of a fuzz seed on an older client, old-<version>-<seed>. Finds with slow falling, sneaking near an
 # edge (SNEAK) and walking off slime (SLIME)
@@ -558,7 +558,7 @@ SLIME = [6232000346, 6202000124, 6231000378, 6262000028, 6222000487, 6212000082,
          6161000153, 6161000388, 6141000405, 6192000219, 6102000392, 6111000368, 6031000250, 6082000234, 6041000281, 6062000179,
          6052000151, 6091000045, 5901000363, 5992000091]
 BY_NAME.update({f'old-{v}-{s}': {'make': lambda client, s=s: (fuzz.scenario(s), [], []), 'version': v, 'expect': 'a find on 26.3'}
-                for v in ('1.18.1', '1.21.4', '1.21.8') for s in SNEAK + SLIME})
+                for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for s in SNEAK + SLIME})
 
 
 def build(name, client):
