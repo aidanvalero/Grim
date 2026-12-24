@@ -194,10 +194,7 @@ public class PredictionEngine {
         Objects.requireNonNull(realBeforeCollisionMovement, "realBeforeCollisionMovement");
 
         player.clientVelocity = realBeforeCollisionMovement.clone();
-        VectorData start = bestCollisionVel.preUncertainty;
-        if (start.vectorType == VectorData.VectorType.EdgeBackOff) {
-            player.clientVelocity.add(start.lastVector.vector.clone().subtract(start.vector));
-        }
+        player.checkManager.get(SneakingEstimator.class).keepHeldBackVelocity(bestCollisionVel.preUncertainty);
 
         player.predictedVelocity = bestCollisionVel; // Set predicted vel to get the vector types later in the move method
         player.stuckSpeedMultiplier = bestCollisionVel.stuckSpeedMultiplier;
@@ -251,7 +248,8 @@ public class PredictionEngine {
     private List<VectorData> simulateEdge(GrimPlayer player, List<VectorData> possibleVelocities) {
         List<VectorData> simulated = new ArrayList<>(possibleVelocities.size() * 2);
         for (VectorData data : possibleVelocities) {
-            if (data.isFlipItem()) continue;
+            // Backing off goes in .05 steps, a huge velocity would take forever
+            if (data.isFlipItem() || data.vector.lengthSquared() > 16 * 16) continue;
             Vector3dm movement = data.vector.getY() > 0 ? data.vector : Collisions.maybeBackOffFromEdge(data.vector, player, false);
             simulated.add(data.returnNewModified(movement, VectorData.VectorType.EdgeBackOff));
         }
