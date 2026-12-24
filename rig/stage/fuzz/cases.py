@@ -1103,7 +1103,8 @@ def snow_climb(seed):
             for k in ks:
                 a = t + r.randint(0, 3); ev += [(a, 'down', k), (max(a + 1, min(t + n - r.randint(0, 4), 222)), 'up', k)]
             t += n
-        ev += [(231, 'rcon', f'item replace entity {p} armor.feet with minecraft:air')]
+        # off the snow first, without the boots they would fall in the moment the server takes them
+        ev += [(225, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 4.5} 0 0'), (231, 'rcon', f'item replace entity {p} armor.feet with minecraft:air')]
         fly = [f'fill {ox - 3} {y + 1} {oz - 5} {ox + 3} {y + 6} {oz + 5} minecraft:air']
         return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, fly, fly
     return make
