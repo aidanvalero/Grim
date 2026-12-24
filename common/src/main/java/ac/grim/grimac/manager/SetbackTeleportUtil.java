@@ -8,6 +8,7 @@ import ac.grim.grimac.checks.impl.badpackets.BadPacketsN;
 import ac.grim.grimac.checks.type.PostPredictionListener;
 import ac.grim.grimac.platform.api.entity.GrimEntity;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.SneakingEstimator;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngine;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineElytra;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineNormal;
@@ -80,7 +81,9 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         // Grab friction now when we know player on ground and other variables
-        Vector3dm afterTickFriction = player.clientVelocity.clone();
+        // Without what an edge held back, a setback would move them past it
+        Vector3dm afterTickFriction = player.clientVelocity.clone()
+                .subtract(player.checkManager.get(SneakingEstimator.class).getHeldBackVelocity());
 
         // We must first check if the player has accepted their setback
         // If the setback isn't complete, then this position is illegitimate
