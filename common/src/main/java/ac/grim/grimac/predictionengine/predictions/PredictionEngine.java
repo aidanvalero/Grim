@@ -708,6 +708,7 @@ public class PredictionEngine {
             box.minZ += sneaking.getSneakingPotentialHiddenVelocity().minZ;
             box.maxX += sneaking.getSneakingPotentialHiddenVelocity().maxX;
             box.maxZ += sneaking.getSneakingPotentialHiddenVelocity().maxZ;
+            box.offset(-sneaking.getHeldBackVelocity().getX(), 0, -sneaking.getHeldBackVelocity().getZ());
         }
 
         SimpleCollisionBox rod = player.uncertaintyHandler.fishingRodPullBox;
