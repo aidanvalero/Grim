@@ -383,7 +383,8 @@ public final class Collisions {
     }
 
     public static Vector3dm maybeBackOffFromEdge(Vector3dm vec3, GrimPlayer player, boolean overrideVersion) {
-        if (!player.isFlying && player.isSneaking && isAboveGround(player)) {
+        // Goes in .05 steps, a huge velocity would take forever
+        if (!player.isFlying && player.isSneaking && vec3.lengthSquared() < 32 * 32 && isAboveGround(player)) {
             double x = vec3.getX();
             double z = vec3.getZ();
 
