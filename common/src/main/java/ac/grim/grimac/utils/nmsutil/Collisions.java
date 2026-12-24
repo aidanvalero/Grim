@@ -508,9 +508,13 @@ public final class Collisions {
             player.stuckSpeedMultiplier = StuckSpeed.SWEET_BERRY_BUSH;
         }
 
-        if (!onlyApplyVelocity && blockType == StateTypes.POWDER_SNOW && blockX == Math.floor(player.x) && blockY == Math.floor(player.y) && blockZ == Math.floor(player.z)
-                && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17)) {
-            player.stuckSpeedMultiplier = StuckSpeed.POWDER_SNOW;
+        if (!onlyApplyVelocity && blockType == StateTypes.POWDER_SNOW && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17)
+                // 1.21.5+ goes by its collision shape here too, that's only 0.9 high after a long fall
+                && (player.getClientVersion().isOlderThan(ClientVersion.V_1_21_5) || player.fallDistance <= 2.5 || player.y < blockY + 0.9)) {
+            player.isInPowderSnow = true;
+            if (blockX == Math.floor(player.x) && blockY == Math.floor(player.y) && blockZ == Math.floor(player.z)) {
+                player.stuckSpeedMultiplier = StuckSpeed.POWDER_SNOW;
+            }
         }
 
         if (blockType == StateTypes.SOUL_SAND && player.getClientVersion().isOlderThan(ClientVersion.V_1_15)) {
