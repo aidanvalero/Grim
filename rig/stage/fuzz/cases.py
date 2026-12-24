@@ -657,6 +657,38 @@ BY_NAME.update({f'ceil-swim-{k}': {'make': ceil_swim(k), 'expect': 'nothing once
 BY_NAME.update({f'ceil-swim-{k}-{v}': {'make': ceil_swim(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(48)})
 
 
+def ceil_hop(seed):
+    # 12-24: jump from standing still under a low ceiling with slow falling. Grim can miss the ceiling on that tick and carry on with the
+    # cut jump, the tick after it only matches because a ceiling lowers the start. Then the start points up while the player falls
+    def make(client):
+        r = random.Random(5_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        floor = r.choice([None, None, 'white_carpet', 'snow[layers=2]', 'oak_slab[type=bottom]', 'lantern'])
+        roof = r.choice(['stone', 'glass', 'oak_slab[type=top]', 'oak_trapdoor[half=bottom,open=false]'])
+        build = [('fill', (-3, 3, -5, 3, 3, r.randint(0, 5)), roof)] + ([('fill', (-3, 1, -5, 3, 1, 5), floor)] if floor else [])
+        ev, held, yaw, t = [(1, 'rcon', f'tp {p} {ox + 0.5} {y + 1.6} {oz - 1.5} 0 0')], set(), 0.0, 20
+        while t < 215:
+            want = {k for k, c in (('forward', .45), ('left', .2), ('right', .2), ('sprint', .2), ('sneak', .25)) if r.random() < c}
+            ev += [(t, 'up', k) for k in sorted(held - want)] + [(t, 'down', k) for k in sorted(want - held)]
+            held = want
+            if r.random() < .8:                                 # half the time from standing still, then the tick before sends nothing
+                j = t + r.randint(2, 6)
+                ev += [(j, 'down', 'jump'), (j + r.randint(1, 6), 'up', 'jump')]
+            if r.random() < .5:
+                yaw = r.uniform(-180, 180)
+                ev.append((t, 'flick', f'{yaw:.2f} {r.uniform(-20, 20):.1f}'))
+            t += r.randint(9, 22)
+        ev += [(232, 'up', k) for k in ('forward', 'left', 'right', 'sprint', 'sneak', 'jump')]
+        clean = [f'fill {ox - 5} {y + 1} {oz - 7} {ox + 5} {y + 6} {oz + 7} minecraft:air']
+        return {'build': build, 'effects': [['slow_falling', 0]], 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+BY_NAME.update({f'ceil-hop-{k}': {'make': ceil_hop(k), 'expect': 'the same as on 2.0 or better'} for k in range(48)})
+BY_NAME.update({f'ceil-hop-{k}-{v}': {'make': ceil_hop(k), 'version': v, 'expect': 'the same as on 2.0 or better'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(48)})
+
+
 def tp_dig(kind, off, walk=False):
     # 12-24: since 26.3 the client stops digging the moment it gets teleported, before it handles any keys, so the cancel is in one tick
     # with whatever they press. Hold attack on the ground, get nudged every 14 ticks and press something `off` ticks later.
