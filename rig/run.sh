@@ -19,7 +19,7 @@ sed -i 's/^useNativeTransport:.*/useNativeTransport:false/' /rig/options.txt
 export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null SDL_VIDEO_FORCE_EGL=1
 Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 &
 stamp "start: $(nproc) cpus, $(/opt/jdk/bin/java -version 2>&1 | sed -n 2p)"
-cd /rig/repro263 && /opt/jdk/bin/java -Xms1G -Xmx3G -jar paper.jar --nogui > console.log 2>&1 &
+cd /rig/repro263 && ${SERVER_JAVA:-/opt/jdk/bin/java} -Xms1G -Xmx3G -jar paper.jar --nogui > console.log 2>&1 &
 /opt/pmc/bin/portablemc --main-dir /cache/mc start "$MC" --dry > /out/pmc-install.log 2>&1
 stamp "client $MC installed (exit $?)"
 for i in $(seq 1 180); do grep -q 'Done (' /rig/repro263/console.log && break; sleep 1; done

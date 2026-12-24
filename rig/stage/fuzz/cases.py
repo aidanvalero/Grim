@@ -549,6 +549,135 @@ BY_NAME.update({f'bridge-{k}-{v}': {'make': bridge(k), 'version': v, 'expect': '
                 for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(48)})
 BY_NAME.update({f'{n}-{v}': {'make': m, 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.1', '1.21.4') for n, m in EDGE.items()})
 
+def edge_tap(k):
+    # 12-24, Cyramek asks if the copy without the .003 drop in applyMovementThreshold is still needed: press into an edge, tap
+    # along it for 1-3 ticks and let go of the key into the edge from 3 ticks before to 4 after. 1.21.5+ drops both axes together
+    # under .003, so what the edge holds back decides if the speed along it stays. Four times, pressing 30, 12, 6 and 3 ticks first
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        tap, gap = 1 + k % 3, k // 3 % 8 - 3
+        ev = [(3, 'rcon', f'tp {p} {ox + 0.5} {y + 2} {oz + 3.5} 0 0'), (14, 'down', 'sneak')]
+        t = 20
+        for i, press in enumerate((30, 12, 6, 3)):
+            side = 'left' if i % 2 == 0 else 'right'
+            ev += [(t, 'down', 'forward'), (t + press, 'down', side), (t + press + tap, 'up', side),
+                   (max(t + 1, t + press + tap + gap), 'up', 'forward')]
+            t += press + tap + 24
+            ev += [(t - 8, 'down', 'back'), (t - 5, 'up', 'back')]          # off the edge again so the next press moves
+        ev += [(t, 'up', 'sneak')]
+        return {'build': [('fill', (-5, 1, 3, 5, 1, 3), 'stone')], 'effects': [], 'yaw': 0.0, 'ticks': t + 2,
+                'events': sorted(ev, key=lambda e: e[0])}, [], []
+    return make
+
+
+BY_NAME.update({f'edge-tap-{k}': {'make': edge_tap(k), 'expect': '0 on every build that knows or allows for the held speed'} for k in range(24)})
+BY_NAME.update({f'edge-tap-{k}-{v}': {'make': edge_tap(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.4', '1.21.8') for k in range(24)})
+
+
+def edge_mix(seed):
+    # 12-24, Cyramek expects some issues with simulating the edge: sneak around on small platforms while everything that moves a
+    # player happens to them. Hits, wind charges, mobs pushing, teleports, webs, water, honey, soul sand, effects, swift sneak,
+    # a shield or food in use, hitting a golem with a knockback stick, floor that changes. All from the seed, nothing should flag
+    def make(client):
+        r = random.Random(2_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'emix{client}'
+        floors = ['stone', 'stone', 'stone', 'packed_ice', 'soul_sand', 'honey_block', 'slime_block', 'oak_slab[type=bottom]', 'mud']
+        w, d = r.randint(1, 3), r.randint(1, 3)
+        x0, z0 = -r.randint(0, w - 1), -r.randint(0, d - 1)
+        build = [('fill', (x0, 3, z0, x0 + w - 1, 3, z0 + d - 1), r.choice(floors))]
+        for _ in range(r.randint(1, 3)):                        # more platforms, some a step up or down
+            ax, az, h = r.randint(-4, 3), r.randint(-4, 3), r.choice([2, 3, 3, 3, 4])
+            if ax <= 0 <= ax + 1 and az <= 0 <= az + 1:
+                continue
+            build.append(('fill', (ax, h, az, ax + r.randint(0, 1), h, az + r.randint(0, 1)), r.choice(floors)))
+        for _ in range(r.randint(0, 3)):                        # walls at the edge
+            ax, az = r.choice([(x0 - 1, r.randint(z0, z0 + d - 1)), (x0 + w, r.randint(z0, z0 + d - 1)),
+                               (r.randint(x0, x0 + w - 1), z0 - 1), (r.randint(x0, x0 + w - 1), z0 + d)])
+            build.append(('fill', (ax, 3, az, ax, 6, az), r.choice(['glass', 'stone', 'oak_fence', 'iron_bars'])))
+        item = r.choice(['stone', 'stone', 'shield', 'golden_apple', 'stick[minecraft:enchantments={"minecraft:knockback":2}]'])
+        home = f'tp {p} {ox + 0.5} {y + 4} {oz + 0.5}'
+        ev = [(1, 'grab', 'on')] + [(2, 'rcon', f'item replace entity {p} hotbar.{h} with minecraft:{item}' + (' 64' if item in ('stone', 'golden_apple') else ''))
+                                    for h in range(9)]
+        ev += [(3, 'rcon', f'{home} 0 0'), (14, 'down', 'sneak')]
+        if seed % 2:                                            # test builds send knockback at the edge to whoever holds a feather
+            ev.append((2, 'rcon', f'item replace entity {p} weapon.offhand with minecraft:feather'))
+        low, high = (66.0, 82.0) if item == 'stone' else (0.0, 40.0)
+        yaw, pitch, wy, wp = 0.0, 0.0, r.uniform(-180, 180), r.uniform(low, high)
+        held, until, back, move, fuss, golem = set(), {}, 60, 20, 30, 0
+        walk = ('forward', 'back', 'left', 'right')
+        for t in range(14, 240):
+            for k, at in list(until.items()):                   # taps that end, sneak goes back down
+                if t >= at:
+                    ev.append((t, 'down' if k == 'sneak' else 'up', k))
+                    del until[k]
+            if t >= move:
+                want = {k for k in walk if r.random() < .38}
+                ev += [(t, 'up', k) for k in sorted(held - want)] + [(t, 'down', k) for k in sorted(want - held)]
+                held, move = want, t + r.randint(2, 16)
+            for k, chance, most in (('sneak', .012, 3), ('jump', .015, 3), ('sprint', .008, 8), ('use', .03, 30)):
+                if k not in until and r.random() < chance and t < 225:
+                    ev.append((t, 'up' if k == 'sneak' else 'down', k))
+                    until[k] = t + r.randint(1, most)
+            if t < golem and r.random() < .25 and 'attack' not in until:
+                ev.append((t, 'down', 'attack'))
+                until['attack'] = t + 1
+            if r.random() < .05:
+                wy = yaw + r.uniform(-120, 120)
+            if r.random() < .05:
+                wp = r.uniform(low, high)
+            yaw += max(-14.0, min(14.0, wy - yaw))
+            pitch += max(-9.0, min(9.0, wp - pitch))
+            ev.append((t, 'flick', f'{yaw:.4f} {pitch:.4f}'))
+            if t >= back:                                       # whoever got knocked off is up there again
+                ev.append((t, 'rcon', home))
+                back = t + r.randint(40, 70)
+            if t >= fuss and t < 225:
+                fuss = t + r.randint(7, 24)
+                dx, dz = r.uniform(-1.5, 1.5), r.uniform(-1.5, 1.5)
+                what = r.choice(['hit', 'hit', 'wind', 'push', 'tp', 'nudge', 'block', 'block', 'floor', 'floor', 'effect', 'attribute', 'golem'])
+                at = f'execute at {p} run '
+                if what == 'hit':
+                    ev.append((t, 'rcon', f'{at}damage {p} 0.5 minecraft:player_attack at ~{dx:.2f} ~ ~{dz:.2f}'))
+                elif what == 'wind':
+                    ev.append((t, 'rcon', f'{at}summon minecraft:wind_charge ~{dx / 2:.2f} ~2.5 ~{dz / 2:.2f} {{Motion:[0.0d,-0.8d,0.0d]}}'))
+                elif what == 'push':
+                    ev += [(t, 'rcon', f'{at}summon minecraft:pig ~{dx / 3 + i * .1:.2f} ~ ~{dz / 3:.2f} {{Tags:["{tag}"],Silent:1b}}') for i in range(r.randint(1, 3))]
+                    ev.append((t + r.randint(8, 25), 'rcon', f'kill @e[tag={tag}]'))
+                elif what == 'tp':
+                    ev.append((t, 'rcon', f'tp {p} {ox + 0.5 + r.uniform(-.7, .7):.4f} {y + 4} {oz + 0.5 + r.uniform(-.7, .7):.4f}'))
+                elif what == 'nudge':
+                    ev.append((t, 'rcon', f'{at}tp {p} ~{r.choice([0, 0.05, -0.05])} ~ ~{r.choice([0, 0.05, -0.05])}'))
+                elif what == 'block':
+                    b = r.choice(['cobweb', 'powder_snow', 'water', 'white_carpet', 'ladder[facing=north]'])
+                    ev += [(t, 'rcon', f'{at}setblock ~ ~ ~ minecraft:{b}'),
+                           (t + r.randint(5, 20), 'rcon', f'fill {ox - 7} {y + 2} {oz - 7} {ox + 7} {y + 7} {oz + 7} minecraft:air replace minecraft:{b.split("[")[0]}')]
+                elif what == 'floor':
+                    ev.append((t, 'rcon', f'{at}setblock ~ ~-0.5 ~ minecraft:{r.choice(floors + ["air", "air"])}'))
+                elif what == 'effect':
+                    e, amp = r.choice([('speed', 2), ('slowness', 2), ('jump_boost', 2), ('slow_falling', 0), ('levitation', 0)])
+                    ev.append((t, 'rcon', f'effect give {p} minecraft:{e} {r.randint(1, 4)} {r.randint(0, amp)} true'))
+                elif what == 'attribute':
+                    a, v = r.choice([('sneaking_speed', r.choice([.3, .45, .6, .75, 1.0])), ('movement_speed', r.choice([.1, .13, .2])), ('step_height', r.choice([.6, 1.0]))])
+                    ev.append((t, 'rcon', f'attribute {p} minecraft:{a} base set {v}'))
+                elif what == 'golem':
+                    ev += [(t, 'rcon', f'execute at {p} rotated as {p} rotated ~ 0 run summon minecraft:iron_golem ^ ^ ^1.7 {{NoAI:1b,Invulnerable:1b,Silent:1b,Tags:["{tag}"]}}'),
+                           (t + 24, 'rcon', f'kill @e[tag={tag}]')]
+                    golem = t + 24
+        ev = [(min(t, 242), action, arg) for t, action, arg in ev]
+        ev += [(242, 'up', k) for k in walk + ('jump', 'sprint', 'use', 'attack', 'sneak')] + [(244, 'grab', 'off')]
+        sc = {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 246, 'events': sorted(ev, key=lambda e: e[0])}
+        clean = [f'clear {p}', f'effect clear {p}', f'kill @e[tag={tag}]', f'attribute {p} minecraft:sneaking_speed base set 0.3',
+                 f'attribute {p} minecraft:movement_speed base set 0.1', f'attribute {p} minecraft:step_height base set 0.6',
+                 f'kill @e[type=!minecraft:player,x={ox - 14},y={y - 4},z={oz - 14},dx=28,dy=20,dz=28]']
+        return sc, clean, clean
+    return make
+
+
+BY_NAME.update({f'edge-mix-{k}': {'make': edge_mix(k), 'expect': '0 with the edge simulated'} for k in range(200)})
+BY_NAME.update({f'edge-mix-{k}-{v}': {'make': edge_mix(k), 'version': v, 'expect': '0 with the edge simulated'} for v in ('1.21.4', '1.21.8') for k in range(200)})
+
 # 12-23: the scenario of a fuzz seed on an older client, old-<version>-<seed>. Finds with slow falling, sneaking near an
 # edge (SNEAK) and walking off slime (SLIME)
 SNEAK = [6231000320, 6252000441, 6171000318, 6002000395, 6062000037, 6091000315, 5931000181, 5931000211, 5941000480, 5951000589,
