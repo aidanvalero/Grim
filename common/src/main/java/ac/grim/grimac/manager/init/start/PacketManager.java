@@ -13,7 +13,8 @@ public class PacketManager implements StartableInitable {
     public void start() {
         LogUtil.info("Registering packets...");
 
-        PacketEvents.getAPI().getEventManager().registerListener(new FlightRecorder());
+        PacketEvents.getAPI().getEventManager().registerListener(new FlightRecorder(true));
+        PacketEvents.getAPI().getEventManager().registerListener(new FlightRecorder(false));
         PacketEvents.getAPI().getEventManager().registerListener(new PacketPlayerJoinQuit());
         PacketEvents.getAPI().getEventManager().registerListener(new PacketPingListener());
         PacketEvents.getAPI().getEventManager().registerListener(new PacketPlayerDigging());

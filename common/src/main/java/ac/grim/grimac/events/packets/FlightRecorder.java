@@ -18,14 +18,23 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Test only: writes every packet of a test player to /out, so the flight can be played back without a server.
- * S from the server (or queued by Grim), G written by Grim while it handles another packet, C from the client, T server tick
+ * S from the server (or queued by Grim), G written by Grim while it handles another packet, C from the client, T server tick.
+ * Lower case is the client's side of ViaVersion, that's what the isPreVia listeners get
  */
 public class FlightRecorder extends PacketListenerAbstract {
     private static final File DIR = new File("/out");
     private static final Map<String, PrintWriter> OUT = new ConcurrentHashMap<>();
 
-    public FlightRecorder() {
+    private final boolean preVia;
+
+    public FlightRecorder(boolean preVia) {
         super(PacketListenerPriority.LOWEST);
+        this.preVia = preVia;
+    }
+
+    @Override
+    public boolean isPreVia() {
+        return preVia;
     }
 
     public static void line(User user, String line, boolean flush) {
@@ -57,11 +66,14 @@ public class FlightRecorder extends PacketListenerAbstract {
 
     @Override
     public void onPacketSend(PacketSendEvent event) {
-        line(event.getUser(), (isNested() ? "G " : "S ") + event.getPacketType() + " " + body(event.getByteBuf()), false);
+        final String type = String.valueOf(event.getPacketType());
+        if (preVia && (type.equals("CHUNK_DATA") || type.equals("UPDATE_LIGHT"))) return; // Nothing in front of ViaVersion reads these
+        final String from = isNested() ? "G " : "S ";
+        line(event.getUser(), (preVia ? from.toLowerCase() : from) + type + " " + body(event.getByteBuf()), false);
     }
 
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
-        line(event.getUser(), "C " + event.getPacketType() + " " + body(event.getByteBuf()), false);
+        line(event.getUser(), (preVia ? "c " : "C ") + event.getPacketType() + " " + body(event.getByteBuf()), false);
     }
 }
