@@ -814,7 +814,8 @@ public class GrimPlayer implements GrimUser {
             final ItemType item = vehicle.getType() == EntityTypes.PIG ? ItemTypes.CARROT_ON_A_STICK : ItemTypes.WARPED_FUNGUS_ON_A_STICK;
             return inventory.getHeldItem().getType() == item || inventory.getOffHand().getType() == item;
         }
-        return vehicle.isBoat || vehicle.isHappyGhast || vehicle instanceof JumpableEntity jumpable && jumpable.hasSaddle();
+        if (vehicle instanceof PacketEntityHappyGhast ghast) return ghast.isControllingPassenger();
+        return vehicle.isBoat || vehicle instanceof JumpableEntity jumpable && jumpable.hasSaddle();
     }
 
     public void handleMountVehicle(int vehicleID) {
@@ -842,7 +843,10 @@ public class GrimPlayer implements GrimUser {
         // Help prevent transaction split
         sendTransaction();
 
-        latencyUtils.addRealTimeTask(lastTransactionSent.get(), () -> this.vehicleData.wasVehicleSwitch = true);
+        latencyUtils.addRealTimeTask(lastTransactionSent.get(), () -> {
+            this.vehicleData.wasVehicleSwitch = true;
+            this.vehicleData.lerp = null;
+        });
     }
 
     public int getRidingVehicleId() {
