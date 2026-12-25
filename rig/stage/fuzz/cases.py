@@ -997,6 +997,68 @@ def boat_keys(seed, floor='grass'):
     return make
 
 
+def steer(rng, ev, t0, t1):
+    # the movement keys at random, like boat_keys
+    down = {}
+    for t in range(t0, t1):
+        for k in [k for k, until in down.items() if until <= t]:
+            ev.append((t, 'up', k)); del down[k]
+        for k, chance, lo, hi in (('forward', .08, 2, 14), ('back', .05, 1, 8), ('left', .09, 1, 9), ('right', .09, 1, 9)):
+            if k not in down and rng.random() < chance:
+                ev.append((t, 'down', k)); down[k] = t + rng.randint(lo, hi)
+    ev += [(t1, 'up', k) for k in down]
+
+
+def boat_land(seed):
+    # 12-25: walk up to a boat on land until they touch, right click it and drive around for a while. On 2.0 since b61985c4a the riptide counter is a byte that
+    # wraps to 127, so half of the time a boat (it touched the player before they got in) has a second possible velocity, and that one got half the friction
+    def make(client):
+        rng = random.Random(25_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'bl{client}'
+        floor = ('grass_block', 'stone', 'packed_ice', 'sand')[seed % 4]
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 2.5} 0 0'), (4, 'rcon', f'summon minecraft:oak_boat {ox + 0.5} {y + 1} {oz + 0.5} {{Tags:["{tag}"]}}')]
+        pitch = 0.0
+        for t in range(6, 13):
+            pitch = min(38.0, pitch + 6.0); ev.append((t, 'flick', f'0.0 {pitch:.1f}'))
+        ev += [(16, 'down', 'forward')]                            # 4.3 blocks per second, it is there after about 7 ticks and keeps pushing
+        click = 28 + rng.randint(0, 6)
+        ev += [(click, 'down', 'use'), (click + 1, 'up', 'use'), (click + 3, 'up', 'forward')]
+        steer(rng, ev, click + 12, 330)
+        ev += [(336, 'down', 'sneak'), (340, 'up', 'sneak'), (346, 'grab', 'off')]
+        clean = [f'kill @e[tag={tag}]']
+        return {'build': [('fill', (-10, 0, -10, 10, 0, 10), floor)], 'effects': [], 'yaw': 0.0, 'ticks': 350, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+def boat_place(seed):
+    # 12-25, issues 2863 and 2891: put a boat on water and get in a moment later, while it still sinks to its height. Since 1.21.2 the client keeps gliding it to where the
+    # server had it after it took over, and until that is done it sends that spot. The wait goes through 4 to 27 ticks, after about 20 the boat lies still
+    def make(client):
+        rng = random.Random(26_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 2} {oz - 2.5} 0 0'), ] + [(2, 'rcon', f'item replace entity {p} hotbar.{h} with minecraft:oak_boat') for h in range(9)]
+        pitch = 0.0                                                # 33 degrees: the click lands on the water 2.7 blocks ahead, clear of the rim, and later on the boat, 2.8 from the eye
+        for t in range(6, 13):
+            pitch = min(33.0, pitch + 6.0); ev.append((t, 'flick', f'0.0 {pitch:.1f}'))
+        put = 18 + rng.randint(0, 5)
+        wait = 4 + seed % 24
+        for t in (put, put + wait, put + wait + 6):                # the last click only matters when the one before came too early
+            ev += [(t, 'down', 'use'), (t + 1, 'up', 'use')]
+        steer(rng, ev, put + wait + 14, 150)
+        ev += [(156, 'down', 'sneak'), (160, 'up', 'sneak'), (166, 'grab', 'off')]
+        clean = [f'kill @e[type=minecraft:oak_boat,distance=..60,x={ox},y={y},z={oz}]', f'clear {p}']
+        build = [('fill', (-10, 0, -10, 10, 0, 10), 'stone'), ('fill', (-10, 1, -10, 10, 1, 10), 'stone'), ('fill', (-9, 1, -1, 9, 1, 9), 'water')]
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 170, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _n, _f in (('boat-land', boat_land), ('boat-place', boat_place)):
+    BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest boat'} for k in range(48)})
+    BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
+
+
 for _f in ('grass', 'water', 'ice', 'river'):
     BY_NAME.update({f'boat-{_f}-{k}': {'make': boat_keys(k, _f), 'expect': 'nothing: an honest boat'} for k in range(24)})
     BY_NAME.update({f'boat-{_f}-{k}-{v}': {'make': boat_keys(k, _f), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
