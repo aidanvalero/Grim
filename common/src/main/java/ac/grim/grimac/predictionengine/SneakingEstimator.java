@@ -3,12 +3,21 @@ package ac.grim.grimac.predictionengine;
 import ac.grim.grimac.checks.GrimProcessor;
 import ac.grim.grimac.checks.type.PostPredictionListener;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.predictions.PredictionEngine;
 import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.VectorData;
+import ac.grim.grimac.utils.enums.Pose;
+import ac.grim.grimac.utils.math.GrimMath;
+import ac.grim.grimac.utils.math.Vector3dm;
+import ac.grim.grimac.utils.nmsutil.BlockProperties;
+import ac.grim.grimac.utils.nmsutil.Collisions;
+import com.github.retrooper.packetevents.util.Vector3d;
 import lombok.Getter;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 
 /**
@@ -34,19 +43,87 @@ import java.util.List;
 public class SneakingEstimator extends GrimProcessor implements PostPredictionListener {
     @Getter
     private SimpleCollisionBox sneakingPotentialHiddenVelocity = new SimpleCollisionBox();
+    private float speed;
     private List<VectorData> possible = new ArrayList<>();
+    // The part of clientVelocity that a simulated edge held back
+    @Getter
+    private Vector3dm heldBackVelocity = new Vector3dm();
+    private Vector3dm heldBackShare = new Vector3dm();
 
     public SneakingEstimator(GrimPlayer player) {
         super(player);
     }
 
-    public void storePossibleVelocities(List<VectorData> possible) {
+    public void storePossibleVelocities(List<VectorData> possible, float speed) {
         this.possible = possible;
+        this.speed = speed;
+    }
+
+    // The client keeps the speed an edge holds back. If something else moved them too, like a fishing rod, we can't tell how much
+    public void keepHeldBackVelocity(VectorData start) {
+        heldBackShare = new Vector3dm();
+        if (start.vectorType != VectorData.VectorType.EdgeBackOff) return;
+
+        Vector3dm speed = start.lastVector.vector;
+        if (speed.getX() != 0 && Math.abs(player.clientVelocity.getX() - start.vector.getX()) < 1e-5) {
+            player.clientVelocity.setX(player.clientVelocity.getX() + speed.getX() - start.vector.getX());
+            heldBackShare.setX(1 - start.vector.getX() / speed.getX());
+        }
+        if (speed.getZ() != 0 && Math.abs(player.clientVelocity.getZ() - start.vector.getZ()) < 1e-5) {
+            player.clientVelocity.setZ(player.clientVelocity.getZ() + speed.getZ() - start.vector.getZ());
+            heldBackShare.setZ(1 - start.vector.getZ() / speed.getZ());
+        }
+    }
+
+    public void forgetHeldBackVelocity() {
+        player.clientVelocity.subtract(heldBackVelocity);
+        heldBackVelocity = new Vector3dm();
+    }
+
+    // Held completely still by an edge the client sends no position, but its speed keeps changing
+    public void tickWithoutPosition() {
+        Vector3dm speed = getSpeedAfterHeldTick();
+        forgetHeldBackVelocity();
+        if (speed == null) return;
+
+        heldBackVelocity = speed.subtract(player.clientVelocity).setY(0);
+        player.clientVelocity.add(heldBackVelocity);
+    }
+
+    private Vector3dm getSpeedAfterHeldTick() {
+        if (!player.isSneaking || !player.onGround || player.isFlying || player.isGliding || player.wasTouchingWater
+                || player.wasTouchingLava || player.stuckSpeedMultiplier.getX() < 0.99) return null;
+
+        PredictionEngine engine = new PredictionEngine();
+        VectorData start = new VectorData(player.clientVelocity.clone(), VectorData.VectorType.Normal);
+        engine.applyMovementThreshold(player, new HashSet<>(Collections.singleton(start)));
+
+        Vector3d position = new Vector3d(player.x, player.y, player.z);
+        float blockFriction = BlockProperties.getFriction(player, player.mainSupportingBlockData, position);
+        player.isSlowMovement = player.pose == Pose.CROUCHING || player.pose == Pose.SWIMMING;
+        List<VectorData> moves = new ArrayList<>();
+        engine.loopVectors(player, Collections.singleton(start), BlockProperties.getFrictionInfluencedSpeed(blockFriction, player), moves, false);
+
+        Vector3dm speed = moves.get(0).vector;
+        Vector3dm held = Collisions.maybeBackOffFromEdge(speed.clone(), player, false);
+        Vector3dm moved = Collisions.collide(player, held.getX(), held.getY(), held.getZ());
+        // They would have sent a position, so something else is going on
+        if (Collisions.getHorizontalDistanceSqr(moved) > GrimMath.square(player.getMovementThreshold())) return null;
+
+        if (!GrimMath.equal(held.getX(), moved.getX())) speed.setX(BlockProperties.getVelocityAfterHorizontalCollision(player, speed.getX()));
+        if (!GrimMath.equal(held.getZ(), moved.getZ())) speed.setZ(BlockProperties.getVelocityAfterHorizontalCollision(player, speed.getZ()));
+
+        float drag = BlockProperties.getModifiedFriction(blockFriction, player) * BlockProperties.getModifiedAirDrag(0.91F, player)
+                * BlockProperties.getBlockSpeedFactor(player, player.mainSupportingBlockData, position);
+        return speed.multiply(drag);
     }
 
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
+        heldBackVelocity = new Vector3dm();
         if (!predictionComplete.isChecked()) return;
+
+        heldBackVelocity = player.clientVelocity.clone().multiply(heldBackShare);
 
         // player.friction already includes air drag
         double trueFriction = player.friction;
@@ -86,10 +163,11 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         sneakingPotentialHiddenVelocity.maxX *= trueFriction;
         sneakingPotentialHiddenVelocity.maxZ *= trueFriction;
 
-        sneakingPotentialHiddenVelocity.minX = Math.min(-0.15, sneakingPotentialHiddenVelocity.minX);
-        sneakingPotentialHiddenVelocity.minZ = Math.min(-0.15, sneakingPotentialHiddenVelocity.minZ);
-        sneakingPotentialHiddenVelocity.maxX = Math.max(0.15, sneakingPotentialHiddenVelocity.maxX);
-        sneakingPotentialHiddenVelocity.maxZ = Math.max(0.15, sneakingPotentialHiddenVelocity.maxZ);
+        double heldSpeed = Math.max(0.15, getMaxHeldSpeed());
+        sneakingPotentialHiddenVelocity.minX = Math.min(-heldSpeed, sneakingPotentialHiddenVelocity.minX);
+        sneakingPotentialHiddenVelocity.minZ = Math.min(-heldSpeed, sneakingPotentialHiddenVelocity.minZ);
+        sneakingPotentialHiddenVelocity.maxX = Math.max(heldSpeed, sneakingPotentialHiddenVelocity.maxX);
+        sneakingPotentialHiddenVelocity.maxZ = Math.max(heldSpeed, sneakingPotentialHiddenVelocity.maxZ);
 
         // Now we just have to handle reducing this velocity over ticks so we know when it's being abused
         if (!player.uncertaintyHandler.lastStuckEast.hasOccurredSince(0)) {
@@ -104,5 +182,17 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         if (!player.uncertaintyHandler.lastStuckSouth.hasOccurredSince(0)) {
             sneakingPotentialHiddenVelocity.maxZ = 0;
         }
+    }
+
+    // Pressing into an edge builds up speed until friction takes as much as the keys add.
+    // It takes swift sneak, speed or ice to get that above 0.15
+    private double getMaxHeldSpeed() {
+        if (!player.lastOnGround || player.wasTouchingWater || player.wasTouchingLava || player.isGliding) return 0;
+
+        // Both keys of a diagonal count in full, up to a length of 1
+        double input = Math.min(1, 0.98 * Math.sqrt(2) * player.sneakingSpeedMultiplier);
+        // Blue ice is at 0.9, attributes could take friction away completely
+        double friction = Math.min(0.91, player.friction);
+        return speed * input * friction / (1 - friction);
     }
 }
