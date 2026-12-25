@@ -133,11 +133,7 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
                 break; // All knockback after this will have not been applied
             } else if (data.transaction < transactionID) { // This kb has 100% arrived to the player
                 VelocityData velocityData = new VelocityData(data.entityID, data.transaction, data.isSetback, data.vector);
-
-                if (firstBreadOnlyKnockback != null) { // Don't require kb twice
-                    velocityData.offset = data.offset;
-                }
-
+                velocityData.offset = data.offset; // Don't require kb twice
                 lastKnockbackKnownTaken.add(velocityData);
 
                 // Knockback has been applied and is now required, remove it from first bread
@@ -224,8 +220,16 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
                         reward();
                     }
                 }
-            } else if (threshold > 0.05) {
-                threshold *= multiplier;
+            } else {
+                // The server sends the velocity of a hurt entity twice, they could have taken the second one with the first
+                final VelocityData next = firstBreadMap.peek();
+                if (next != null && player.firstBreadKB != null && next.transaction == player.firstBreadKB.transaction && next.vector.equals(player.likelyKB.vector)) {
+                    next.offset = 0;
+                }
+
+                if (threshold > 0.05) {
+                    threshold *= multiplier;
+                }
             }
         }
     }
