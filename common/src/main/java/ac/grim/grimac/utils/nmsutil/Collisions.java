@@ -382,6 +382,13 @@ public final class Collisions {
         return vector.getX() * vector.getX() + vector.getZ() * vector.getZ();
     }
 
+    // The game disregards movements smaller than 1e-7 (such as in boats), they still count as a collision
+    public static boolean isTooSmallToMove(GrimPlayer player, Vector3dm inputVel, Vector3dm collide) {
+        return collide.lengthSquared() <= 1e-7
+                // New condition added in 1.21.2
+                && (player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2) || inputVel.lengthSquared() - collide.lengthSquared() >= 1e-7);
+    }
+
     public static Vector3dm maybeBackOffFromEdge(Vector3dm vec3, GrimPlayer player, boolean overrideVersion) {
         if (!player.isFlying && player.isSneaking && isAboveGround(player)) {
             double x = vec3.getX();

@@ -123,7 +123,9 @@ public class PredictionEngine {
             Vector3dm realPrimaryPushMovement = output.third();
             Vector3dm outputVel = clampMovementToHardBorder(player, output.second());
 
-            double resultAccuracy = outputVel.distanceSquared(player.actualMovement);
+            // Landing with less than that left, the client stays a bit above the ground but is on it
+            boolean tooSmallToMove = Collisions.isTooSmallToMove(player, primaryPushMovement, outputVel);
+            double resultAccuracy = (tooSmallToMove ? new Vector3dm() : outputVel).distanceSquared(player.actualMovement);
 
             // Check if this possiblity is zero point zero three and is "close enough" to the player's actual movement
             if (clientVelAfterInput.isZeroPointZeroThree() && resultAccuracy < 0.001 * 0.001) {
