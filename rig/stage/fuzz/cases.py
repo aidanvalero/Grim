@@ -1215,6 +1215,35 @@ BY_NAME.update({f'snow-frost-{k}': {'make': snow_frost(k), 'expect': 'nothing'} 
 BY_NAME.update({f'snow-frost-{k}-{v}': {'make': snow_frost(k), 'version': v, 'expect': 'nothing'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(12)})
 
 
+def camel_sit(seed):
+    # 12-24, issue 2427: get on a sitting camel and press forward, it gets up by itself on the client (52 ticks). Until it stands it neither moves nor dashes.
+    # Then walk, dash (hold jump and let go) and sprint. seed % 4: 0 as reported, 1 tries to dash while it gets up, 2 walks sideways first, 3 a camel that stands
+    def make(client):
+        r = random.Random(23_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag, kind = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'camel{client}', seed % 4
+        pose = '' if kind == 3 else 'LastPoseTick:-1L,'
+        ev = [(1, 'rcon', f'kill @e[tag={tag}]'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.5} 0 0'),
+              (4, 'rcon', f'summon minecraft:camel {ox + 0.5} {y + 1} {oz + 0.5} {{{pose}Tame:1b,Invulnerable:1b,Silent:1b,equipment:{{saddle:{{id:"minecraft:saddle",count:1}}}},Tags:["{tag}"]}}'),
+              (12, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+        go = 24 + r.randint(0, 8)
+        if kind == 2: ev += [(go, 'down', 'left'), (go + 14, 'up', 'left')]; go += 18
+        ev += [(go, 'down', 'forward')]
+        if kind == 1: ev += [(go + 10, 'down', 'jump'), (go + 10 + r.randint(8, 24), 'up', 'jump')]
+        dash = go + (10 if kind == 3 else 62) + r.randint(0, 12)
+        ev += [(dash, 'down', 'jump'), (dash + r.randint(6, 22), 'up', 'jump')]
+        run = dash + 28 + r.randint(0, 20)
+        ev += [(run, 'down', 'sprint'), (min(run + 70, 222), 'up', 'sprint'), (222, 'up', 'forward')]
+        ev += [(226, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.5} 0 0'), (228, 'rcon', f'kill @e[tag={tag}]')]
+        fly = [f'kill @e[tag={tag}]']
+        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, fly, fly
+    return make
+
+
+BY_NAME.update({f'camel-sit-{k}': {'make': camel_sit(k), 'expect': 'nothing once Grim knows that camels sit (2427)'} for k in range(12)})
+BY_NAME.update({f'camel-sit-{k}-{v}': {'make': camel_sit(k), 'version': v, 'expect': 'nothing once Grim knows that camels sit (2427)'} for v in ('1.21.1', '1.21.4', '1.21.8') for k in range(12)})
+
+
 def boat_snow(seed):
     # 12-24: a boat on a slab or a block, the floor under it goes away and it falls into powder snow. Its block effects run twice per tick, so whoever
     # counts the fall in there counts it double: under 2.5 blocks it has to sink in, over that it lands on the snow
