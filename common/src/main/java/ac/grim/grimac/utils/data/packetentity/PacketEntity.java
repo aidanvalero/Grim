@@ -251,6 +251,7 @@ public class PacketEntity extends TypedPacketEntity {
 
     // The client has control of this now, but it still finishes the interpolation
     public VehicleLerp takeControl(boolean tickedAlready) {
+        final Vector3dm earliest = interpolation.earliestPosition();
         final List<SimpleCollisionBox> locations = new ArrayList<>();
         locations.add(getPossibleLocationBoxes());
         interpolation.confirm(Integer.MAX_VALUE); // It most likely got the last packet too
@@ -261,7 +262,7 @@ public class PacketEntity extends TypedPacketEntity {
         final Vector3dm target = VectorUtils.cutBoxToVector(serverPosition.getX(), serverPosition.getY(), serverPosition.getZ(), locations.get(steps));
         // It most likely started as early as it could, so go by the first tick it could be there
         while (steps > 0 && VectorUtils.cutBoxToVector(target, locations.get(steps - 1)).distance(target) < 1e-6) steps--;
-        Vector3dm start = VectorUtils.cutBoxToVector(target, locations.get(0));
+        Vector3dm start = earliest != null ? earliest : VectorUtils.cutBoxToVector(target, locations.get(0));
         if (tickedAlready && steps > 0) {
             start = start.clone().subtract(target.clone().subtract(start).multiply(1D / steps));
             steps++;

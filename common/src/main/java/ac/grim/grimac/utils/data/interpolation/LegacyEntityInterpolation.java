@@ -7,6 +7,7 @@ import ac.grim.grimac.utils.data.ReachInterpolationData;
 import ac.grim.grimac.utils.data.interpolation.stepped.SteppedInterpolationUtils;
 import com.github.retrooper.packetevents.util.Vector3d;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
+import ac.grim.grimac.utils.math.Vector3dm;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import org.jetbrains.annotations.Nullable;
 
@@ -99,6 +100,8 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
             this.newPacketLocation = new ReachInterpolationData(player, oldPacketLocation.getPossibleLocationCombined(), entity.trackedServerPosition, entity);
         }
 
+        newPacketLocation.earliestStart = oldPacketLocation.getEarliestLocation();
+
         // 1.21.2+ snaps a teleport or position sync of more than 64 blocks instead of interpolating it, a sync
         // measured from where the entity is and a teleport from where it is interpolating to
         if (hasPos && !relative && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
@@ -160,6 +163,11 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
     public void reset(SimpleCollisionBox box) {
         // This disables interpolation
         this.newPacketLocation = new ReachInterpolationData(player, box, entity);
+    }
+
+    @Override
+    public Vector3dm earliestPosition() {
+        return newPacketLocation.getEarliestLocation();
     }
 
     @Override
