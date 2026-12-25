@@ -133,11 +133,7 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
                 break; // All knockback after this will have not been applied
             } else if (data.transaction < transactionID) { // This kb has 100% arrived to the player
                 VelocityData velocityData = new VelocityData(data.entityID, data.transaction, data.isSetback, data.vector);
-
-                if (firstBreadOnlyKnockback != null) { // Don't require kb twice
-                    velocityData.offset = data.offset;
-                }
-
+                velocityData.offset = data.offset; // Don't require kb twice
                 lastKnockbackKnownTaken.add(velocityData);
 
                 // Knockback has been applied and is now required, remove it from first bread
@@ -178,8 +174,15 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         double offset = predictionComplete.getOffset();
+        // The first tick in a vehicle counts as a teleport, but that one can take knockback too
+        if (predictionComplete.isChecked() && player.firstBreadKB != null && player.predictedVelocity.isFirstBreadKb()) {
+            firstBreadOnlyKnockback = null;
+            firstBreadMap.poll(); // Remove from map so we don't pull it again
+        }
+
         if (!predictionComplete.isChecked() || predictionComplete.getData().isTeleport()) {
             forceExempt();
+            if (predictionComplete.isChecked()) dontRequireTwice();
             return;
         }
 
@@ -188,11 +191,6 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
 
         if (player.likelyKB == null && player.firstBreadKB == null) {
             return;
-        }
-
-        if (player.predictedVelocity.isFirstBreadKb()) {
-            firstBreadOnlyKnockback = null;
-            firstBreadMap.poll(); // Remove from map so we don't pull it again
         }
 
         if (wasZero || player.predictedVelocity.isKnockback()) {
@@ -224,9 +222,21 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
                         reward();
                     }
                 }
-            } else if (threshold > 0.05) {
-                threshold *= multiplier;
+            } else {
+                dontRequireTwice();
+                if (threshold > 0.05) {
+                    threshold *= multiplier;
+                }
             }
+        }
+    }
+
+    // The server sends the velocity of a hurt entity twice, they could have taken the second one with the first
+    private void dontRequireTwice() {
+        final VelocityData next = firstBreadMap.peek();
+        if (next != null && player.firstBreadKB != null && player.likelyKB != null
+                && next.transaction == player.firstBreadKB.transaction && next.vector.equals(player.likelyKB.vector)) {
+            next.offset = 0;
         }
     }
 

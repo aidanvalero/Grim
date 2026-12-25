@@ -80,11 +80,18 @@ public class ReachInterpolationData {
 
     // While riding entities, there is no interpolation.
     public ReachInterpolationData(GrimPlayer player, SimpleCollisionBox finishedLoc, PacketEntity entity) {
-        this.startingLocation = finishedLoc;
-        this.targetLocation = finishedLoc;
+        this(player, finishedLoc, entity, 1);
+        this.interpolationStepsLowBound = this.interpolationStepsHighBound = 1;
+    }
+
+    // It interpolates, but doesn't go anywhere
+    public ReachInterpolationData(GrimPlayer player, SimpleCollisionBox location, PacketEntity entity, int steps) {
+        this.startingLocation = location;
+        this.targetLocation = location;
         this.targetPosition = null;
         this.entity = entity;
         this.player = player;
+        this.interpolationSteps = steps;
     }
 
     public SimpleCollisionBox getTargetLocation() {
