@@ -7,6 +7,7 @@
 #   build(name, client) -> (scenario, rcon commands to run before it, rcon commands to run after it)
 #   pick('all' | 'old' | 'a,b' | 'shard:K/N') -> case names. shard:K/N is every Nth 26.3 case starting at K, old is
 #   every case that needs an older client
+import math
 import random
 
 import fuzz
@@ -1121,6 +1122,7 @@ def run_mount(seed):
 def ride_hurt(seed):
     # 12-25: a mob hits the animal you ride. The server sends its velocity twice in that tick, once from the tracker and once because it got hurt, and when the client
     # ticks before it answers the last ping Grim wants the same knockback again a tick later. seed % 4 as in run_mount
+    # The one who hits is an armor stand: the server is on peaceful, a zombie is gone before its first hit (so the flights of 12-25 morning had none)
     def make(client):
         rng = random.Random(29_224_000 + seed)
         ox, oz = fuzz.origin(client)
@@ -1130,7 +1132,7 @@ def ride_hurt(seed):
         ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.5} 0 0'), (3, 'press', 'hotbar 0')]
         if stick: ev.append((2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:{stick}'))
         ev.append((4, 'rcon', _runner(what, tag, ox + 0.5, y + 1, oz + 0.5)))
-        ev.append((4, 'rcon', f'summon minecraft:zombie {ox + 12.5} {y + 1} {oz + 12.5} {{NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:["{mob}"]}}'))
+        ev.append((4, 'rcon', f'summon minecraft:armor_stand {ox + 12.5} {y + 1} {oz + 12.5} {{Silent:1b,Invulnerable:1b,NoGravity:1b,Tags:["{mob}"]}}'))
         ev.append((14, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]'))
         t = 26 + rng.randint(0, 8)
         while t < 224:
@@ -1143,6 +1145,32 @@ def ride_hurt(seed):
         if held: ev.append((228, 'up', 'forward'))
         ev += [(232, 'down', 'sneak'), (236, 'up', 'sneak'), (240, 'grab', 'off')]
         clean = [f'kill @e[tag={tag}]', f'kill @e[tag={mob}]', f'clear {p}']
+        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': 244, 'events': short_way(ev)}, clean, clean
+    return make
+
+
+def ghast_hurt(seed):
+    # 12-25, issue 2258 (2025-08-30, 1.21.8): get shot while you fly a happy ghast, AntiKB flags. Arrows from the side about every second
+    def make(client):
+        rng = random.Random(32_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'gh{client}'
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 2} {oz - 11.5} 0 0'), (3, 'press', 'hotbar 0'),
+              (4, 'rcon', f'summon minecraft:happy_ghast {ox + 0.5} {y + 3} {oz + 0.5} {{Silent:1b,PersistenceRequired:1b,Health:900f,attributes:[{{id:"minecraft:max_health",base:900}}],equipment:{{body:{{id:"minecraft:white_harness",count:1}}}},Tags:["{tag}"]}}'),
+              (14, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+        t = 30 + rng.randint(0, 8)
+        while t < 224:
+            a = rng.uniform(0, 2 * math.pi); dx, dz = math.cos(a), math.sin(a)              # 6 blocks away, flies 3 blocks per tick, so it hits two ticks later
+            ev.append((t, 'rcon', f'execute at @e[tag={tag},limit=1] run summon minecraft:arrow ~{6 * dx:.3f} ~2 ~{6 * dz:.3f} {{Motion:[{-3 * dx:.4f}d,0.0d,{-3 * dz:.4f}d],damage:0.4d,Tags:["{tag}a"]}}'))
+            t += rng.randint(11, 22)
+        t, held, look = 26 + rng.randint(0, 10), False, 0.0
+        while t < 224:
+            held = not held; ev.append((t, 'down' if held else 'up', 'forward'))
+            if held: look += rng.uniform(-70, 70); ev.append((t - 1, 'flick', f'{look:.1f} {rng.uniform(-20, 20):.1f}'))
+            t += rng.randint(12, 30)
+        if held: ev.append((228, 'up', 'forward'))
+        ev += [(232, 'rcon', f'ride {p} dismount'), (232, 'rcon', f'tp {p} {ox + 0.5} {y + 2} {oz - 11.5} 0 0'), (240, 'grab', 'off')]
+        clean = [f'kill @e[tag={tag}]', f'kill @e[tag={tag}a]', f'clear {p}']
         return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': 244, 'events': short_way(ev)}, clean, clean
     return make
 
@@ -1180,7 +1208,7 @@ ghast_ride = _slow_turner('happy_ghast', 30_224_000, _PEN, 3, 'equipment:{body:{
 nautilus_ride = _slow_turner('nautilus', 31_224_000, _POOL, 3, 'equipment:{saddle:{id:"minecraft:saddle",count:1}}')
 
 
-for _n, _f in (('boat-land', boat_land), ('boat-place', boat_place), ('stick-swap', stick_swap), ('run-mount', run_mount), ('ride-hurt', ride_hurt), ('ghast-ride', ghast_ride), ('nautilus-ride', nautilus_ride)):
+for _n, _f in (('boat-land', boat_land), ('boat-place', boat_place), ('stick-swap', stick_swap), ('run-mount', run_mount), ('ride-hurt', ride_hurt), ('ghast-hurt', ghast_hurt), ('ghast-ride', ghast_ride), ('nautilus-ride', nautilus_ride)):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest boat'} for k in range(48)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
