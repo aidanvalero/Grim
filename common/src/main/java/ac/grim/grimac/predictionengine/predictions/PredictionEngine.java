@@ -20,6 +20,8 @@ import ac.grim.grimac.utils.nmsutil.JumpPower;
 import ac.grim.grimac.utils.nmsutil.ReachUtils;
 import ac.grim.grimac.utils.nmsutil.Riptide;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 
@@ -177,7 +179,8 @@ public class PredictionEngine {
                 realBeforeCollisionMovement = realPrimaryPushMovement;
 
                 // We basically want to avoid falsing ground spoof, try to find a vector that works
-                if (player.wouldCollisionResultFlagGroundSpoof(primaryPushMovement.getY(), bestCollisionVel.vector.getY()))
+                if (player.wouldCollisionResultFlagGroundSpoof(primaryPushMovement.getY(), bestCollisionVel.vector.getY())
+                        || isWrongVehicleGround(player, primaryPushMovement.getY(), bestCollisionVel.vector.getY()))
                     resultAccuracy += 0.0001 * 0.0001;
 
                 bestInput = resultAccuracy;
@@ -206,6 +209,13 @@ public class PredictionEngine {
         }
 
         return beforeCollisionMovement;
+    }
+
+    // 1.21.4+ sends it for vehicles too, that tells apart two knockbacks that end up in the same spot
+    private boolean isWrongVehicleGround(GrimPlayer player, double inputY, double collisionY) {
+        return player.inVehicle() && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_4)
+                && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_21_4)
+                && (inputY != collisionY && inputY < 0) != player.vehicleData.onGround;
     }
 
     private Triple<Vector3dm, Vector3dm, Vector3dm> doSeekingWallCollisions(GrimPlayer player, Vector3dm primaryPushMovement, Vector3dm originalClientVel, VectorData clientVelAfterInput) {
