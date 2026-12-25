@@ -14,7 +14,7 @@ on:
       shards: {description: 'JSON list, each one flies every seed', default: '[0, 1, 2, 3]'}
       old: {description: 'only old clients: case names for 1.18.1 and 1.21.8, comma-separated', default: ''}
       old_versions: {description: 'which two old clients', default: '1.18.1 1.21.8'}
-      server: {description: '1.21.1 or 1.21.11: the new clients fly on that Paper through ViaVersion (mc 26.3 only)', default: ''}
+      server: {description: '1.21.1 or 1.21.11: every client flies on that Paper through ViaVersion (mc 26.3 only)', default: ''}
 permissions:
   contents: read
 env:
@@ -67,13 +67,28 @@ jobs:
         with: {path: mc-cache-old, key: mc-1.14.4-1.21.8-1.18.1-portablemc-5.0.6-v1}
       - uses: actions/download-artifact@v4
         with: {name: jars, path: rig/stage/grim-jars}
+      - name: the same older Paper for the old clients (hash-pinned)
+        if: inputs.server != ''
+        env:
+          SERVER: ${{ inputs.server }}
+        run: |
+          case "$SERVER" in
+            1.21.1) SHA=39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9; JAR=paper-1.21.1-133.jar;;
+            1.21.11) SHA=2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1; JAR=paper-1.21.11-133.jar;;
+            *) echo "no pinned Paper for $SERVER"; exit 1;;
+          esac
+          cd rig/stage/repro263
+          rm -rf cache libraries versions config bukkit.yml spigot.yml commands.yml
+          curl -fsSL -o paper.jar "https://fill-data.papermc.io/v1/objects/$SHA/$JAR"
+          echo "$SHA  paper.jar" | sha256sum -c
+          echo "SERVER_JAVA=/opt/jdk21/bin/java" >> "$GITHUB_ENV"
       - name: two old clients through ViaBackwards
         env:
           OLD: ${{ inputs.old }}
           OLD_VERSIONS: ${{ inputs.old_versions || '1.18.1 1.21.8' }}
         run: |
           mkdir -p mc-cache-old
-          docker run --rm -e FUZZ_RETRY_TIMER=3 -e OLD_VERSIONS -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+          docker run --rm -e FUZZ_RETRY_TIMER=3 -e OLD_VERSIONS -e SERVER_JAVA -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run_old.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds $OLD --runs $RUNS"
           cat out/timing.txt >> "$GITHUB_STEP_SUMMARY"
           ls out/suite-*.json | grep -v pace || { echo 'the suite wrote no results'; exit 1; }

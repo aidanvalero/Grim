@@ -1243,7 +1243,7 @@ def camel_sit(seed):
 
 
 BY_NAME.update({f'camel-sit-{k}': {'make': camel_sit(k), 'expect': 'nothing once Grim knows that camels sit (2427)'} for k in range(12)})
-BY_NAME.update({f'camel-sit-{k}-{v}': {'make': camel_sit(k), 'version': v, 'expect': 'nothing once Grim knows that camels sit (2427)'} for v in ('1.21.1', '1.21.4', '1.21.8') for k in range(12)})
+BY_NAME.update({f'camel-sit-{k}-{v}': {'make': camel_sit(k), 'version': v, 'expect': 'nothing once Grim knows that camels sit (2427)'} for v in ('1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(12)})
 
 
 def boat_snow(seed):

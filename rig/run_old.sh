@@ -11,7 +11,7 @@ JAR=$1; LABEL=$2; SUITE=$3; EXTRA=${4:-}
 # OLD_VERSIONS picks other clients, the actor first. 1.8.9 (11-30) is LWJGL 2 on Java 8 and needs ViaRewind on the server
 VERSIONS=(${OLD_VERSIONS:-1.14.4 1.21.8})
 N=${#VERSIONS[@]}
-declare -A JVM=([1.8.9]=/opt/jre8/bin/java [1.14.4]=/opt/jre8/bin/java [1.18.1]=/opt/jre17/bin/java [1.21.1]=/opt/jdk/bin/java [1.21.4]=/opt/jdk/bin/java [1.21.8]=/opt/jdk/bin/java)
+declare -A JVM=([1.8.9]=/opt/jre8/bin/java [1.14.4]=/opt/jre8/bin/java [1.18.1]=/opt/jre17/bin/java [1.21.1]=/opt/jdk/bin/java [1.21.4]=/opt/jdk/bin/java [1.21.8]=/opt/jdk/bin/java [1.21.11]=/opt/jdk/bin/java)
 T0=$(date +%s)
 stamp() { echo "$(( $(date +%s) - T0 ))s $*" | tee -a /out/timing.txt; }
 rm -rf /rig && cp -r /stage/rig /rig
@@ -27,7 +27,7 @@ sed -i 's/^useNativeTransport:.*/useNativeTransport:false/' /rig/options.txt
 export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null
 Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 &
 stamp "start: $(nproc) cpus"
-cd /rig/repro263 && /opt/jdk/bin/java -Xms1G -Xmx3G -jar paper.jar --nogui > console.log 2>&1 &
+cd /rig/repro263 && ${SERVER_JAVA:-/opt/jdk/bin/java} -Xms1G -Xmx3G -jar paper.jar --nogui > console.log 2>&1 &     # an older Paper (rig-case server=) runs on 21
 for v in "${VERSIONS[@]}"; do
   /opt/pmc/bin/portablemc --main-dir /cache/mc start $v --dry >> /out/pmc-install.log 2>&1
   stamp "client $v installed (exit $?), java: $(${JVM[$v]} -version 2>&1 | sed -n 2p)"
