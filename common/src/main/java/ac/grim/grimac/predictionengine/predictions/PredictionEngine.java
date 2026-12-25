@@ -82,7 +82,7 @@ public class PredictionEngine {
         // Computers are actually really fast at sorting, I don't see sorting as a problem
         possibleVelocities.sort((a, b) -> sortVectorData(a, b, player));
 
-        player.checkManager.get(SneakingEstimator.class).storePossibleVelocities(possibleVelocities);
+        player.checkManager.get(SneakingEstimator.class).storePossibleVelocities(possibleVelocities, speed);
 
         if (player.supportsEndTick() && !player.inVehicle()
                 && (player.isSneaking || player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(1))) {
@@ -716,8 +716,9 @@ public class PredictionEngine {
         // With the tick end packet and on foot it gets simulated instead (Collisions.stepOnSlime)
         //
         // Stuck on edge also reduces the player's movement.  It's wrong by 0.05 so hard to implement.
+        // They could have been stuck in ticks without a position too, so the edge from the last one still counts
         boolean slimeSimulated = Collisions.simulatesSlime(player);
-        if ((!edgeSimulated && player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(0)) || (player.uncertaintyHandler.influencedBySlime() && !slimeSimulated)) {
+        if ((!edgeSimulated && player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(1)) || (player.uncertaintyHandler.influencedBySlime() && !slimeSimulated)) {
             // Avoid changing Y axis
             box.expandToAbsoluteCoordinates(0, box.maxY, 0);
         }
