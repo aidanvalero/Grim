@@ -149,6 +149,8 @@ public class MovementCheckRunner extends GrimProcessor {
         player.checkManager.getExplosionHandler().forceExempt();
         player.checkManager.getKnockbackHandler().forceExempt();
 
+        if (player.inVehicle()) player.checkManager.getKnockbackHandler().onVehicleTeleport();
+
         player.boundingBox = GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z);
 
         // Manually call prediction complete to handle teleport

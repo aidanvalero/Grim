@@ -18,6 +18,7 @@ import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Deque;
 import java.util.LinkedList;
@@ -182,7 +183,8 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
 
         if (!predictionComplete.isChecked() || predictionComplete.getData().isTeleport()) {
             forceExempt();
-            if (predictionComplete.isChecked()) dontRequireTwice();
+            // There's room for everything in that tick, so we can't tell which one they took
+            if (predictionComplete.isChecked()) dontRequireNext(null);
             return;
         }
 
@@ -223,7 +225,8 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
                     }
                 }
             } else {
-                dontRequireTwice();
+                // The server sends the velocity of a hurt entity twice, they could have taken the second one with the first
+                dontRequireNext(player.likelyKB.vector);
                 if (threshold > 0.05) {
                     threshold *= multiplier;
                 }
@@ -231,11 +234,18 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
         }
     }
 
-    // The server sends the velocity of a hurt entity twice, they could have taken the second one with the first
-    private void dontRequireTwice() {
+    // A vehicle keeps its velocity when it gets teleported, and the client answers that before the vehicle's next tick
+    public void onVehicleTeleport() {
+        if (player.likelyKB == null) return;
+        player.clientVelocity = player.likelyKB.vector.clone();
+        dontRequireNext(player.likelyKB.vector);
+        player.likelyKB = null;
+    }
+
+    // They could have taken this one already
+    private void dontRequireNext(@Nullable Vector3dm vector) {
         final VelocityData next = firstBreadMap.peek();
-        if (next != null && player.firstBreadKB != null && player.likelyKB != null
-                && next.transaction == player.firstBreadKB.transaction && next.vector.equals(player.likelyKB.vector)) {
+        if (next != null && player.firstBreadKB != null && next.transaction == player.firstBreadKB.transaction && (vector == null || next.vector.equals(vector))) {
             next.offset = 0;
         }
     }
