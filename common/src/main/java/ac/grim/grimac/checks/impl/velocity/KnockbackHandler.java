@@ -174,8 +174,15 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         double offset = predictionComplete.getOffset();
+        // The first tick in a vehicle counts as a teleport, but that one can take knockback too
+        if (predictionComplete.isChecked() && player.firstBreadKB != null && player.predictedVelocity.isFirstBreadKb()) {
+            firstBreadOnlyKnockback = null;
+            firstBreadMap.poll(); // Remove from map so we don't pull it again
+        }
+
         if (!predictionComplete.isChecked() || predictionComplete.getData().isTeleport()) {
             forceExempt();
+            if (predictionComplete.isChecked()) dontRequireTwice();
             return;
         }
 
@@ -184,11 +191,6 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
 
         if (player.likelyKB == null && player.firstBreadKB == null) {
             return;
-        }
-
-        if (player.predictedVelocity.isFirstBreadKb()) {
-            firstBreadOnlyKnockback = null;
-            firstBreadMap.poll(); // Remove from map so we don't pull it again
         }
 
         if (wasZero || player.predictedVelocity.isKnockback()) {
@@ -221,16 +223,20 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
                     }
                 }
             } else {
-                // The server sends the velocity of a hurt entity twice, they could have taken the second one with the first
-                final VelocityData next = firstBreadMap.peek();
-                if (next != null && player.firstBreadKB != null && next.transaction == player.firstBreadKB.transaction && next.vector.equals(player.likelyKB.vector)) {
-                    next.offset = 0;
-                }
-
+                dontRequireTwice();
                 if (threshold > 0.05) {
                     threshold *= multiplier;
                 }
             }
+        }
+    }
+
+    // The server sends the velocity of a hurt entity twice, they could have taken the second one with the first
+    private void dontRequireTwice() {
+        final VelocityData next = firstBreadMap.peek();
+        if (next != null && player.firstBreadKB != null && player.likelyKB != null
+                && next.transaction == player.firstBreadKB.transaction && next.vector.equals(player.likelyKB.vector)) {
+            next.offset = 0;
         }
     }
 
