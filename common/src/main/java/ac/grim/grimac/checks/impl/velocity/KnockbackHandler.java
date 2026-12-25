@@ -175,15 +175,9 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         double offset = predictionComplete.getOffset();
-        // The first tick in a vehicle counts as a teleport, but that one can take knockback too
-        if (predictionComplete.isChecked() && player.firstBreadKB != null && player.predictedVelocity.isFirstBreadKb()) {
-            firstBreadOnlyKnockback = null;
-            firstBreadMap.poll(); // Remove from map so we don't pull it again
-        }
-
         if (!predictionComplete.isChecked() || predictionComplete.getData().isTeleport()) {
             forceExempt();
-            // There's room for everything in that tick, so we can't tell which one they took
+            // The first tick in a vehicle has room for everything, so we can't tell whether they took it there
             if (predictionComplete.isChecked()) dontRequireNext(null);
             return;
         }
@@ -193,6 +187,11 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
 
         if (player.likelyKB == null && player.firstBreadKB == null) {
             return;
+        }
+
+        if (player.predictedVelocity.isFirstBreadKb()) {
+            firstBreadOnlyKnockback = null;
+            firstBreadMap.poll(); // Remove from map so we don't pull it again
         }
 
         if (wasZero || player.predictedVelocity.isKnockback()) {
@@ -236,10 +235,16 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
 
     // A vehicle keeps its velocity when it gets teleported, and the client answers that before the vehicle's next tick
     public void onVehicleTeleport() {
-        if (player.likelyKB == null) return;
-        player.clientVelocity = player.likelyKB.vector.clone();
-        dontRequireNext(player.likelyKB.vector);
+        final VelocityData knockback = player.likelyKB;
+        if (knockback == null) return;
+
         player.likelyKB = null;
+        if (knockback.offset == 0) {
+            lastKnockbackKnownTaken.add(knockback); // They could have taken it in the tick before
+        } else {
+            player.clientVelocity = knockback.vector.clone();
+            dontRequireNext(knockback.vector);
+        }
     }
 
     // They could have taken this one already
