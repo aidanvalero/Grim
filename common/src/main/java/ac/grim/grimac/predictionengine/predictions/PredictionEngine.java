@@ -187,6 +187,9 @@ public class PredictionEngine {
                 bestInput = resultAccuracy;
             }
 
+            // There's nothing to compare it with, so take the most likely one
+            if (player.vehicleData.isMovementHidden) break;
+
             // Close enough, there's no reason to continue our predictions (if either kb or explosion will flag, continue searching)
             if (bestInput < 1e-5 * 1e-5 && !player.checkManager.getKnockbackHandler().wouldFlag() && !player.checkManager.getExplosionHandler().wouldFlag()) {
                 break;
@@ -420,7 +423,8 @@ public class PredictionEngine {
 
     private void addNonEffectiveAI(GrimPlayer player, Set<VectorData> data) {
         // For some reason on 1.21.5+ this no longer applies
-        if (!player.inVehicle() || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5))
+        // Not while it's interpolated either
+        if (!player.inVehicle() || player.vehicleData.lerp != null || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5))
             return;
 
         for (VectorData vectorData : data) {
@@ -576,6 +580,8 @@ public class PredictionEngine {
     }
 
     public Vector3dm handleStartingVelocityUncertainty(GrimPlayer player, VectorData vector, Vector3dm targetVec) {
+        if (player.vehicleData.isMovementHidden) return vector.vector.clone();
+
         double avgColliding = Collections.max(player.uncertaintyHandler.collidingEntities);
 
         double additionHorizontal = player.uncertaintyHandler.getOffsetHorizontal(vector);
@@ -822,7 +828,14 @@ public class PredictionEngine {
             minVector.setZ(Math.min(minVector.getZ() - pistonZ, pistonZ));
             maxVector.setZ(Math.max(maxVector.getZ() + pistonZ, pistonZ));
         }
-        return VectorUtils.cutBoxToVector(targetVec, minVector, maxVector);
+
+        final Vector3dm result = VectorUtils.cutBoxToVector(targetVec, minVector, maxVector);
+        // The vehicle landed on something, without this we'd think it's in the air
+        if (player.inVehicle() && player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(1) && vector.vector.getY() < result.getY()
+                && Math.abs(Collisions.collide(player, 0, vector.vector.getY(), 0).getY() - targetVec.getY()) < 1e-6) {
+            result.setY(vector.vector.getY());
+        }
+        return result;
     }
 
     public void endOfTick(GrimPlayer player, double d) {
