@@ -22,9 +22,19 @@ GRADLE=(./gradlew :bukkit:shadowJar --console=plain --no-daemon
         -Porg.gradle.java.installations.paths=/opt/jdk21 -Porg.gradle.java.installations.auto-download=false)
 mkdir -p "$OUT"
 cd "$SRC"
+# 12-25: Maven Central answered one runner with 429 and the whole flight was lost. A refused download gets two more tries, a real build error none
+build() {
+  local try
+  for try in 1 2 3; do
+    "${GRADLE[@]}" > "$1" 2>&1 && return 0
+    grep -q -E 'status code (429|5[0-9][0-9])|Connection reset|[Tt]imed out' "$1" || return 1
+    if [ $try -lt 3 ]; then echo "a download was refused, trying again in $((try * 45)) s"; sleep $((try * 45)); fi
+  done
+  return 1
+}
 jar() { ls -t bukkit/build/libs/grimac-bukkit-*.jar | grep -v -E 'sources|javadoc' | head -1; }
 "${GIT[@]}" checkout -q --detach "$BASE"
-"${GRADLE[@]}" > "$OUT/build-stock.log" 2>&1 || { tail -30 "$OUT/build-stock.log"; exit 1; }
+build "$OUT/build-stock.log" || { tail -30 "$OUT/build-stock.log"; exit 1; }
 cp "$(jar)" "$OUT/stock.jar"
 echo "stock: $("${GIT[@]}" rev-parse --short HEAD) -> $(basename "$(jar)")"
 if [ -n "$PR" ]; then
@@ -40,7 +50,7 @@ if [ -n "$PR" ]; then
   "${GIT[@]}" diff "$MB" "$HEAD_SHA" > "$OUT/$TAG.diff"
   "${GIT[@]}" apply --3way "$OUT/$TAG.diff" || { echo "$NAME doesn't apply on $BASE (needs a rebase)"; exit 1; }
   rm -rf bukkit/build/libs
-  "${GRADLE[@]}" > "$OUT/build-pr.log" 2>&1 || { tail -30 "$OUT/build-pr.log"; exit 1; }
+  build "$OUT/build-pr.log" || { tail -30 "$OUT/build-pr.log"; exit 1; }
   cp "$(jar)" "$OUT/pr.jar"
   echo "pr: $NAME head $("${GIT[@]}" rev-parse --short "$HEAD_SHA") on $("${GIT[@]}" rev-parse --short HEAD) -> $(basename "$(jar)")"
 fi
