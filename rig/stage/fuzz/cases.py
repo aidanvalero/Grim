@@ -1115,6 +1115,29 @@ BY_NAME.update({f'snow-climb-{k}-{v}': {'make': snow_climb(k), 'version': v, 'ex
 BY_NAME.update({f'fall-snow-{k}-1.18.1': {'make': fall_snow(k), 'version': '1.18.1', 'expect': 'nothing'} for k in range(24)})
 
 
+def snow_sink(seed, gap=1e-5):
+    # 12-24: sinking through powder snow. The client slows whoever touches any of it with powder snow at the feet. On the tick the feet are a hair under
+    # a block edge only the block above gets touched, the box is 1.0E-5 smaller for that (.001 up to 1.19.3). Start so high that a tick ends right there
+    def make(client):
+        r = random.Random(19_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        step = 1.5 * 0.08 * 0.9800000190734863                 # one tick in powder snow, it starts from zero every time
+        ev = []
+        for t in range(6, 230, 56):
+            start = y + r.choice((3, 4)) + r.randint(2, 7) * step - gap * r.uniform(.2, .8)
+            ev += [(t, 'rcon', f'tp {p} {ox + r.uniform(.2, .8):.3f} {start:.9f} {oz + r.uniform(.2, .8):.3f} 0 0')]
+            if r.random() < .3:
+                ev += [(t + r.randint(2, 6), 'down', 'forward'), (t + r.randint(20, 40), 'up', 'forward')]
+        fly = [f'fill {ox - 3} {y + 1} {oz - 3} {ox + 3} {y + 9} {oz + 3} minecraft:air']
+        return {'build': [('fill', (-2, 1, -2, 2, 4, 2), 'powder_snow')], 'effects': [], 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, fly, fly
+    return make
+
+
+BY_NAME.update({f'snow-sink-{k}': {'make': snow_sink(k), 'expect': 'nothing'} for k in range(12)})
+BY_NAME.update({f'snow-sink-{k}-{v}': {'make': snow_sink(k, .001 if v == '1.18.1' else 1e-5), 'version': v, 'expect': 'nothing'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(12)})
+
+
 def boat_snow(seed):
     # 12-24: a boat on a slab or a block, the floor under it goes away and it falls into powder snow. Its block effects run twice per tick, so whoever
     # counts the fall in there counts it double: under 2.5 blocks it has to sink in, over that it lands on the snow
