@@ -86,7 +86,7 @@ public class PredictionEngine {
         // Computers are actually really fast at sorting, I don't see sorting as a problem
         possibleVelocities.sort((a, b) -> sortVectorData(a, b, player));
 
-        player.checkManager.get(SneakingEstimator.class).storePossibleVelocities(possibleVelocities);
+        player.checkManager.get(SneakingEstimator.class).storePossibleVelocities(possibleVelocities, speed);
 
         if (player.supportsEndTick() && !player.inVehicle()
                 && (player.isSneaking || player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(1))) {
