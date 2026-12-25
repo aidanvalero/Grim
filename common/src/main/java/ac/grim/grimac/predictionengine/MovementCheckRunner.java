@@ -33,6 +33,7 @@ import ac.grim.grimac.utils.data.packetentity.PacketEntityRideable;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityTrackXRot;
 import ac.grim.grimac.utils.enums.Pose;
 import ac.grim.grimac.utils.math.GrimMath;
+import ac.grim.grimac.utils.math.Location;
 import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.math.VectorUtils;
 import ac.grim.grimac.utils.nmsutil.BlockProperties;
@@ -112,7 +113,7 @@ public class MovementCheckRunner extends GrimProcessor {
     /**
      * Moves the vehicle to where the client's interpolation puts it this tick, before it moves by itself
      */
-    private void tickVehicleLerp(VehicleLerp lerp) {
+    private void tickVehicleLerp(PacketEntity riding, VehicleLerp lerp) {
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_4)) {
             // It only sends the target if there's at least one more step, we could be one off
             final Vector3dm sent = new Vector3dm(player.x, player.y, player.z);
@@ -120,6 +121,12 @@ public class MovementCheckRunner extends GrimProcessor {
             if (player.vehicleData.isMovementHidden) {
                 lerp.target = sent;
                 lerp.steps = Math.max(lerp.steps, 2);
+                // 1.21.5+ sends the rotation of the target too, animals already turned to where the player looks
+                if (!riding.isBoat && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)) {
+                    final float behind = riding.isHappyGhast ? 0.92F : riding instanceof PacketEntityNautilus ? 0.5F : 0;
+                    player.yaw = player.vehicleData.playerYaw - Location.normalizeYaw(player.vehicleData.playerYaw - player.yaw) * behind;
+                    player.pitch = player.vehicleData.playerPitch * 0.5F;
+                }
             } else {
                 lerp.steps = 1;
             }
@@ -657,11 +664,11 @@ public class MovementCheckRunner extends GrimProcessor {
             // If either or both of the client server version has server controlled entities
             // The player can't use entities (or the server just checks the entities)
             final boolean lerpsFirst = !riding.isBoat || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3);
-            if (lerp != null && lerpsFirst) tickVehicleLerp(lerp);
+            if (lerp != null && lerpsFirst) tickVehicleLerp(riding, lerp);
             if (riding.isBoat) {
                 PlayerBaseTick.doBaseTick(player);
                 final PredictionEngineBoat engine = new PredictionEngineBoat(player);
-                if (lerp != null && !lerpsFirst) tickVehicleLerp(lerp); // It looked for water where the boat was before
+                if (lerp != null && !lerpsFirst) tickVehicleLerp(riding, lerp); // It looked for water where the boat was before
                 // Speed doesn't affect anything with boat movement
                 engine.guessBestMovement(0.1f, player);
             } else if (riding instanceof PacketEntityNautilus) {
