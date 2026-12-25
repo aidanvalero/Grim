@@ -67,7 +67,7 @@ public final class Collisions {
         SimpleCollisionBox oldBB = player.boundingBox;
         player.boundingBox = GetBoundingBox.getBoundingBoxFromPosAndSize(player, x, y, z, 0.6f, 0.06f);
 
-        double movementThreshold = Math.max(player.getMovementThreshold(), SMALLEST_MOVEMENT);
+        double movementThreshold = getGroundThreshold(player);
         double posXZ = collide(player, movementThreshold, -movementThreshold, movementThreshold).getY();
         double negXNegZ = collide(player, -movementThreshold, -movementThreshold, -movementThreshold).getY();
         double posXNegZ = collide(player, movementThreshold, -movementThreshold, -movementThreshold).getY();
@@ -75,6 +75,11 @@ public final class Collisions {
 
         player.boundingBox = oldBB;
         return negXNegZ != -movementThreshold || posXNegZ != -movementThreshold || posXZ != -movementThreshold || posZNegX != -movementThreshold;
+    }
+
+    // How far above the ground a player that didn't send its position can already be on it
+    public static double getGroundThreshold(GrimPlayer player) {
+        return Math.max(player.getMovementThreshold(), SMALLEST_MOVEMENT);
     }
 
     // Whether there's less left to the ground than the player can move, they are on it then
