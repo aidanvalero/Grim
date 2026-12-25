@@ -289,11 +289,8 @@ public class MovementCheckRunner extends GrimProcessor {
             update.setTeleport(true);
 
             // The server moved it until now
-            if (riding != null && player.vehicleData.lerp == null && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
-                player.vehicleData.lerp = riding.takeControl(true);
-            }
-
-            if (riding != null && player.vehicleData.lerp != null) {
+            if (riding != null && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
+                if (player.vehicleData.lerp == null) player.vehicleData.lerp = riding.takeControl(true);
                 final Vector3dm target = player.vehicleData.lerp.target;
                 player.lastOnGround = !Collisions.isEmpty(player, GetBoundingBox.getCollisionBoxForPlayer(player, target.getX(), target.getY() - 1e-3, target.getZ()));
             }
