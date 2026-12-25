@@ -46,6 +46,15 @@ public class OffsetHandler extends Check implements PostPredictionListener {
                     player.user.getName(), player.x, player.y, player.z, am.getX(), am.getY(), am.getZ(), pv.getX(), pv.getY(), pv.getZ(),
                     offset, player.onGround, player.clientClaimsLastOnGround, player.wasTouchingWater, player.isSwimming, player.couldSkipTick,
                     player.predictedVelocity.vectorType, player.predictedVelocity.lastVector == null ? "none" : player.predictedVelocity.lastVector.vectorType));
+            if (player.inVehicle()) {
+                var in = player.predictedVelocity.input;
+                var k = player.packetStateData.knownInput;
+                ac.grim.grimac.utils.anticheat.LogUtil.info(String.format("BOAT %s yaw=%.6f in=%s now=%.3f,%.3f next=%.3f,%.3f keys=%s status=%s old=%s land=%.6f bb=%.6f,%.6f,%.6f tr=%d stuck=%s lerp=%b",
+                        player.user.getName(), player.yaw, in == null ? "none" : in.getX() + "/" + in.getZ(),
+                        player.vehicleData.vehicleForward, player.vehicleData.vehicleHorizontal, player.vehicleData.nextVehicleForward, player.vehicleData.nextVehicleHorizontal, k,
+                        player.vehicleData.status, player.vehicleData.oldStatus, player.vehicleData.landFriction, player.boundingBox.minX, player.boundingBox.minY, player.boundingBox.minZ,
+                        player.lastTransactionReceived.get(), player.predictedVelocity.stuckSpeedMultiplier, player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(3)));
+            }
             var h = player.checkManager.get(ac.grim.grimac.predictionengine.SneakingEstimator.class).getSneakingPotentialHiddenVelocity();
             StringBuilder near = new StringBuilder();
             if (offset > 0.001) {
