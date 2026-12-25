@@ -1136,7 +1136,40 @@ def ride_hurt(seed):
     return make
 
 
-for _n, _f in (('boat-land', boat_land), ('boat-place', boat_place), ('stick-swap', stick_swap), ('run-mount', run_mount), ('ride-hurt', ride_hurt)):
+def _slow_turner(what, seed_base, build, height, nbt):
+    # 12-25: happy ghasts turn 8% and nautiluses 50% of the way to where the rider looks per tick, and both go up and down with the look. Get on while it drifts, ride with
+    # turns, get off, three times. The looks go past 180 degrees, a real player's yaw isn't wrapped either
+    def case(seed):
+        def make(client):
+            rng = random.Random(seed_base + seed)
+            ox, oz = fuzz.origin(client)
+            p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'{what[:3]}{client}'
+            ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 2} {oz - 11.5} 0 0'), (3, 'press', 'hotbar 0'),
+                  (4, 'rcon', f'summon minecraft:{what} {ox + 0.5} {y + height} {oz + 0.5} {{Silent:1b,Invulnerable:1b,PersistenceRequired:1b,{nbt},Tags:["{tag}"]}}')]
+            for start in (16, 92, 168):
+                on = start + rng.randint(4, 16); look = rng.uniform(-350, 350)
+                ev += [(on - 2, 'flick', f'{look:.1f} {rng.uniform(-30, 40):.1f}'), (on, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+                t, held = on - 1 if rng.random() < .5 else on + rng.randint(2, 8), False           # half of them hold forward while they get on
+                while t < on + 46:
+                    held = not held; ev.append((t, 'down' if held else 'up', 'forward')); t += rng.randint(8, 24) if held else rng.randint(3, 8)
+                if held: ev.append((on + 48, 'up', 'forward'))
+                for t in range(on + rng.randint(5, 9), on + 46, 9):
+                    look += rng.uniform(-60, 60); ev.append((t, 'flick', f'{look:.1f} {rng.uniform(-50, 50):.1f}'))
+                if rng.random() < .6: ev += [(on + 20, 'down', 'jump'), (on + 20 + rng.randint(3, 14), 'up', 'jump')]
+                ev += [(on + 52, 'rcon', f'ride {p} dismount'), (on + 52, 'rcon', f'tp {p} {ox + 0.5} {y + 2} {oz - 11.5} 0 0')]
+            ev.append((244, 'grab', 'off'))
+            clean = [f'kill @e[tag={tag}]', f'clear {p}']
+            return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 248, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+        return make
+    return case
+
+
+_POOL = [('fill', (-12, 0, -13, 12, 0, 12), 'stone'), ('fill', (-12, 1, -13, 12, 7, 12), 'stone'), ('fill', (-11, 1, -9, 11, 7, 11), 'water'), ('fill', (-11, 1, -12, 11, 7, -10), 'air')]
+ghast_ride = _slow_turner('happy_ghast', 30_224_000, _PEN, 3, 'equipment:{body:{id:"minecraft:white_harness",count:1}}')
+nautilus_ride = _slow_turner('nautilus', 31_224_000, _POOL, 3, 'equipment:{saddle:{id:"minecraft:saddle",count:1}}')
+
+
+for _n, _f in (('boat-land', boat_land), ('boat-place', boat_place), ('stick-swap', stick_swap), ('run-mount', run_mount), ('ride-hurt', ride_hurt), ('ghast-ride', ghast_ride), ('nautilus-ride', nautilus_ride)):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest boat'} for k in range(48)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
