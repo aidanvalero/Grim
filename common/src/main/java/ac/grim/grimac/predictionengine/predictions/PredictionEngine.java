@@ -500,14 +500,17 @@ public class PredictionEngine {
         if (a.isExplosion())
             aScore -= 5;
 
+        // They could have taken it already, so it's only for when nothing else fits
+        int knockbackScore = player.likelyKB != null && player.likelyKB.offset == 0 ? 1 : -5;
+
         if (a.isKnockback())
-            aScore -= 5;
+            aScore += a.isFirstBreadKb() ? -5 : knockbackScore;
 
         if (b.isExplosion())
             bScore -= 5;
 
         if (b.isKnockback())
-            bScore -= 5;
+            bScore += b.isFirstBreadKb() ? -5 : knockbackScore;
 
         if (a.isFirstBreadExplosion())
             aScore += 1;

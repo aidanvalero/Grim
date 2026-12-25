@@ -182,6 +182,7 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
 
         if (!predictionComplete.isChecked() || predictionComplete.getData().isTeleport()) {
             forceExempt();
+            if (predictionComplete.isChecked()) dontRequireTwice();
             return;
         }
 
@@ -222,16 +223,20 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
                     }
                 }
             } else {
-                // The server sends the velocity of a hurt entity twice, they could have taken the second one with the first
-                final VelocityData next = firstBreadMap.peek();
-                if (next != null && player.firstBreadKB != null && next.transaction == player.firstBreadKB.transaction && next.vector.equals(player.likelyKB.vector)) {
-                    next.offset = 0;
-                }
-
+                dontRequireTwice();
                 if (threshold > 0.05) {
                     threshold *= multiplier;
                 }
             }
+        }
+    }
+
+    // The server sends the velocity of a hurt entity twice, they could have taken the second one with the first
+    private void dontRequireTwice() {
+        final VelocityData next = firstBreadMap.peek();
+        if (next != null && player.firstBreadKB != null && player.likelyKB != null
+                && next.transaction == player.firstBreadKB.transaction && next.vector.equals(player.likelyKB.vector)) {
+            next.offset = 0;
         }
     }
 
