@@ -8,6 +8,7 @@ import ac.grim.grimac.checks.type.PacketSendListener;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.predictionengine.predictions.rideable.PredictionEngineBoat;
 import ac.grim.grimac.utils.anticheat.LogUtil;
+import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.SprintingState;
 import ac.grim.grimac.utils.data.TrackerData;
 import ac.grim.grimac.utils.data.interpolation.EntityMovementTransaction;
@@ -116,7 +117,12 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 entity.setPositionRaw(player, entity.getPossibleLocationBoxes());
                 entity.onGround = player.lastOnGround;
             } else {
+                final SimpleCollisionBox last = entity == playerVehicle ? entity.getPossibleLocationBoxes() : null;
                 entity.onMovement(isTickingReliably);
+                if (last != null) {
+                    final SimpleCollisionBox now = entity.getPossibleLocationBoxes();
+                    player.vehicleData.wasInterpolated = last.minX != now.minX || last.minY != now.minY || last.minZ != now.minZ;
+                }
             }
         }
 
