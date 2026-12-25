@@ -972,6 +972,36 @@ for _n, _f, _w, _vs in (('fence-walk', fence_walk, 'issue 1670', ('1.18.1', '1.2
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in _vs for k in range(24)})
 
 
+def boat_keys(seed, floor='grass'):
+    # 12-22 as ride-keys-boat on the rig branch: in a boat with the movement keys and jump at random. Flagged Simulation on an honest client in 11 of 16
+    # flights on e6dbfab and nobody looked at it. Issues 2863 and 2891 (26.2) say boats on water flag. floor: grass (seed 5 is the old case), water, ice, river (it flows)
+    def make(client):
+        rng = random.Random(seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'rk{client}'
+        lift = 2 if floor in ('water', 'river') else 1
+        ev = [(4, 'rcon', f'summon minecraft:oak_boat {ox + 0.5} {y + lift} {oz + 0.5} {{Tags:["{tag}"]}}'), (12, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+        down = {}
+        for t in range(24, 150):
+            for k in [k for k, until in down.items() if until <= t]:
+                ev.append((t, 'up', k)); del down[k]
+            for k, chance, lo, hi in (('forward', .06, 1, 8), ('back', .06, 1, 8), ('left', .1, 1, 8), ('right', .1, 1, 8), ('jump', .06, 1, 15)):
+                if k not in down and rng.random() < chance:
+                    ev.append((t, 'down', k)); down[k] = t + rng.randint(lo, hi)
+        ev += [(150, 'up', k) for k in down] + [(156, 'down', 'sneak'), (160, 'up', 'sneak'), (168, 'down', 'forward'), (180, 'up', 'forward')]
+        clean = [f'kill @e[tag={tag}]']
+        build = {'grass': [], 'ice': [('fill', (-10, 0, -10, 10, 0, 10), 'packed_ice')],
+                 'water': [('fill', (-10, 1, -10, 10, 1, 10), 'stone'), ('fill', (-9, 1, -9, 9, 1, 9), 'water')],
+                 'river': [('fill', (-10, 1, -10, 10, 1, 10), 'stone'), ('fill', (-9, 1, -9, 9, 1, 9), 'air'), ('fill', (-9, 1, -9, 9, 1, -9), 'water')]}[floor]
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 190, 'events': ev}, clean, clean
+    return make
+
+
+for _f in ('grass', 'water', 'ice', 'river'):
+    BY_NAME.update({f'boat-{_f}-{k}': {'make': boat_keys(k, _f), 'expect': 'nothing: an honest boat'} for k in range(24)})
+    BY_NAME.update({f'boat-{_f}-{k}-{v}': {'make': boat_keys(k, _f), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
+
+
 def soul_bridge(seed):
     # 12-25, issue 2498 (2026, 1.21.11 client on 1.21.4), the sister of 2497: swift sneak 3 and soul speed 3, no speed effect, bridging with soul sand
     # while sneaking. Two keys at once build up .194 at an edge (one key .143), so every flight also holds left or right for a while, like most people do
