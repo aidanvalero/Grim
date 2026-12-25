@@ -113,6 +113,8 @@ public class MovementCheckRunner extends GrimProcessor {
         player.lastY = player.y;
         player.lastZ = player.z;
 
+        player.checkManager.get(SneakingEstimator.class).forgetHeldBackVelocity();
+
         // Reset velocities
         // Teleporting a vehicle does not reset its velocity
         //
