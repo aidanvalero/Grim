@@ -1107,7 +1107,36 @@ def run_mount(seed):
     return make
 
 
-for _n, _f in (('boat-land', boat_land), ('boat-place', boat_place), ('stick-swap', stick_swap), ('run-mount', run_mount)):
+def ride_hurt(seed):
+    # 12-25: a mob hits the animal you ride. The server sends its velocity twice in that tick, once from the tracker and once because it got hurt, and when the client
+    # ticks before it answers the last ping Grim wants the same knockback again a tick later. seed % 4 as in run_mount
+    def make(client):
+        rng = random.Random(29_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag, mob = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'rh{client}', f'rhm{client}'
+        what = ('horse', 'pig', 'strider', 'camel')[seed % 4]
+        stick = {'pig': 'carrot_on_a_stick', 'strider': 'warped_fungus_on_a_stick'}.get(what)
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.5} 0 0'), (3, 'press', 'hotbar 0')]
+        if stick: ev.append((2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:{stick}'))
+        ev.append((4, 'rcon', _runner(what, tag, ox + 0.5, y + 1, oz + 0.5)))
+        ev.append((4, 'rcon', f'summon minecraft:zombie {ox + 12.5} {y + 1} {oz + 12.5} {{NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:["{mob}"]}}'))
+        ev.append((14, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]'))
+        t = 26 + rng.randint(0, 8)
+        while t < 224:
+            ev.append((t, 'rcon', f'damage @e[tag={tag},limit=1] 1 minecraft:mob_attack by @e[tag={mob},limit=1]')); t += rng.randint(11, 17)
+        t, held = 30 + rng.randint(0, 10), False
+        while t < 224 and not stick:
+            held = not held; ev.append((t, 'down' if held else 'up', 'forward'))
+            if held: ev.append((t - 1, 'flick', f'{rng.uniform(-180, 180):.1f} 0.0'))
+            t += rng.randint(12, 30)
+        if held: ev.append((228, 'up', 'forward'))
+        ev += [(232, 'down', 'sneak'), (236, 'up', 'sneak'), (240, 'grab', 'off')]
+        clean = [f'kill @e[tag={tag}]', f'kill @e[tag={mob}]', f'clear {p}']
+        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': 244, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _n, _f in (('boat-land', boat_land), ('boat-place', boat_place), ('stick-swap', stick_swap), ('run-mount', run_mount), ('ride-hurt', ride_hurt)):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest boat'} for k in range(48)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
