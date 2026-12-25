@@ -143,10 +143,7 @@ public class MovementTicker {
     public void move(Vector3dm inputVel, Vector3dm collide) {
         if (player.stuckSpeedMultiplier.getX() < 0.99) {
             player.clientVelocity = new Vector3dm();
-            player.uncertaintyHandler.lastStuckSpeedMultiplier.reset();
         }
-
-        player.resetStuckSpeedMultiplier();
 
         double deltaX = player.clientVelocity.getX(), deltaY = player.clientVelocity.getY(), deltaZ = player.clientVelocity.getZ();
         final boolean xAxis;
@@ -259,6 +256,13 @@ public class MovementTicker {
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
             return;
         }
+
+        // Reset stuck speed so it can update
+        if (player.stuckSpeedMultiplier.getX() < 0.99) {
+            player.uncertaintyHandler.lastStuckSpeedMultiplier.reset();
+        }
+
+        player.resetStuckSpeedMultiplier();
 
         // 1.15 and older clients use the handleInsideBlocks method for lava
         if (player.getClientVersion().isOlderThan(ClientVersion.V_1_16))
@@ -416,7 +420,7 @@ public class MovementTicker {
 
         double restitution = blockRestitution;
         if (riding != null && !riding.isLivingEntity) {
-            restitution = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_2) ? blockRestitution * 0.8F : blockRestitution * 0.8;
+            restitution *= 0.8F;
         }
 
         if (player.getClientVersion().isOlderThan(ClientVersion.V_26_2)) {

@@ -14,7 +14,6 @@ import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
-import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
@@ -235,8 +234,7 @@ public class PredictionEngineBoat extends PredictionEngine {
     }
 
     private void floatBoat(GrimPlayer player, Vector3dm vector) {
-        double gravity = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20_5) ? 0.04 : 0.04F;
-        double d1 = player.hasGravity ? -gravity : 0;
+        double d1 = player.hasGravity ? -0.04f : 0;
         double d2 = 0.0D;
         float invFriction = 0.05F;
 

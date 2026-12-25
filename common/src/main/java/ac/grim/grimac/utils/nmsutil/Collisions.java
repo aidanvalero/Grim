@@ -599,6 +599,12 @@ public final class Collisions {
 
         stepOnSlime(player);
 
+        // Reset stuck speed so it can update
+        if (player.stuckSpeedMultiplier.getX() < 0.99) {
+            player.uncertaintyHandler.lastStuckSpeedMultiplier.reset();
+        }
+
+        player.resetStuckSpeedMultiplier();
         player.finalMovementsThisTick.clear();
 
         Vector3d from = new Vector3d(player.lastX, player.lastY, player.lastZ);
@@ -635,14 +641,6 @@ public final class Collisions {
         if (player.isFlying) {
             player.stuckSpeedMultiplier = StuckSpeed.NONE;
         }
-    }
-
-    public static void updateStuckSpeed(GrimPlayer player) {
-        player.resetStuckSpeedMultiplier();
-        if (player.isFlying) return;
-
-        Vector3d position = new Vector3d(player.x, player.y, player.z);
-        resolveBlockEffects(player, new Vector3dm(), false, List.of(new GrimPlayer.Movement(position, position)));
     }
 
     public static void resolveBlockEffects(GrimPlayer player, Vector3d from, Vector3d to) {
