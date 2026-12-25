@@ -92,7 +92,7 @@ if [ -n "$EXTRA" ]; then
   PAIRS=$PAIRS bash -c "$EXTRA" 2>&1 | tail -5 | tee -a /out/timing.txt
 fi
 stamp "done"
-cp /rig/fuzz/out/suite-*.json /rig/fuzz/out/voided.jsonl /out/ 2>/dev/null
+cp /rig/fuzz/out/suite-*.json /rig/fuzz/out/voided.jsonl /rig/fuzz/out/build-failed.txt /out/ 2>/dev/null
 cp /rig/repro263/console.log /out/console.log
 for i in $(seq 1 $N); do
   cp /rig/mc-fuzz/$i/logs/latest.log /out/client$i-latest.log 2>/dev/null

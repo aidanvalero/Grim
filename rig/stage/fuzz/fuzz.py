@@ -113,6 +113,11 @@ def scenario(seed, ticks=None):
 
 
 def build_world(rc, sc, client):
+    def told(cmd):                                         # 12-25: a fill outside the loaded chunks fails without a word, and the flight runs on the wrong plot
+        a = rc(cmd)
+        if 'not loaded' in a or 'HERE' in a or 'Unknown' in a or 'outside' in a:
+            with open(os.path.join(OUT, 'build-failed.txt'), 'a') as f:
+                f.write(f'client {client} marker {sc["seed"]}: {cmd} -> {a.strip()[:120]}\n')
     ox, oz = origin(client)
     p = f'AidanFuzz{client}'
     rc(f'fill {ox - 10} {FLOOR_Y + 1} {oz - 10} {ox + 10} {FLOOR_Y + 7} {oz + 10} minecraft:air')
@@ -120,9 +125,9 @@ def build_world(rc, sc, client):
     rc(f'fill {ox - 10} {FLOOR_Y} {oz - 10} {ox + 10} {FLOOR_Y} {oz + 10} minecraft:grass_block')
     for kind, c, block in sc['build']:
         if kind == 'fill':
-            rc(f'fill {ox + c[0]} {FLOOR_Y + c[1]} {oz + c[2]} {ox + c[3]} {FLOOR_Y + c[4]} {oz + c[5]} minecraft:{block}')
+            told(f'fill {ox + c[0]} {FLOOR_Y + c[1]} {oz + c[2]} {ox + c[3]} {FLOOR_Y + c[4]} {oz + c[5]} minecraft:{block}')
         else:
-            rc(f'setblock {ox + c[0]} {FLOOR_Y + c[1]} {oz + c[2]} minecraft:{block}')
+            told(f'setblock {ox + c[0]} {FLOOR_Y + c[1]} {oz + c[2]} minecraft:{block}')
     rc(f'effect clear {p}')
     for name, amp in sc['effects']:
         rc(f'effect give {p} minecraft:{name} 120 {amp} true')

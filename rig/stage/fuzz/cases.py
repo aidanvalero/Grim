@@ -1237,6 +1237,7 @@ def camel_sit(seed):
         run = dash + 28 + r.randint(0, 20)
         ev += [(run, 'down', 'sprint'), (min(run + 70, 222), 'up', 'sprint'), (222, 'up', 'forward')]
         ev += [(226, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.5} 0 0'), (228, 'rcon', f'kill @e[tag={tag}]')]
+        ev += [(20, 'rcon', f'execute if block {ox} {y} {oz + z} minecraft:smooth_stone run say RUNWAY c{client} {z}') for z in (5, 20, 40, 58)]
         fly = [f'kill @e[tag={tag}]']
         return {'build': [('fill', (-3, 0, -6, 3, 0, 58), 'smooth_stone')], 'effects': [], 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, fly, fly
     return make

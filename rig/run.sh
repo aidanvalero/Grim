@@ -58,7 +58,7 @@ for pair in "1 2" "2 1"; do
   wait $BG
 done
 stamp "done"
-cp /rig/fuzz/out/suite-*.json /rig/fuzz/out/voided.jsonl /rig/fuzz/out/results-*.jsonl /out/ 2>/dev/null
+cp /rig/fuzz/out/suite-*.json /rig/fuzz/out/voided.jsonl /rig/fuzz/out/build-failed.txt /rig/fuzz/out/results-*.jsonl /out/ 2>/dev/null
 mkdir -p /out/finds && cp /rig/fuzz/finds/s*.json /out/finds/ 2>/dev/null
 cp /rig/repro263/console.log /out/console.log
 cat /out/cpu.txt >> /out/timing.txt
