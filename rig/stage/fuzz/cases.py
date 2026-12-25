@@ -1193,6 +1193,28 @@ BY_NAME.update({f'snow-walk-{k}': {'make': snow_walk(k), 'expect': 'nothing'} fo
 BY_NAME.update({f'snow-walk-{k}-{v}': {'make': snow_walk(k), 'version': v, 'expect': 'nothing'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(24)})
 
 
+def snow_frost(seed):
+    # 12-24, issue 2853: sprint-jump while frozen. Freeze in one layer of powder snow, then sprint and jump out of it and keep going while it thaws
+    def make(client):
+        r = random.Random(22_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        ev, t = [], 4
+        for freeze in (r.randint(60, 110), r.randint(25, 40)):
+            ev += [(t, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} 0 0')]
+            t += 3 + freeze; n = r.randint(38, 52)
+            ks = ['forward', 'sprint'] + (['jump'] if r.random() < .8 else []) + ([r.choice(('left', 'right'))] if r.random() < .3 else [])
+            ev += [(t, 'down', k) for k in ks] + [(min(t + n, 230), 'up', k) for k in ks]
+            t += n + 4
+        fly = [f'fill {ox - 3} {y + 1} {oz - 3} {ox + 3} {y + 6} {oz + 3} minecraft:air']
+        return {'build': [('fill', (-1, 1, -1, 1, 1, 1), 'powder_snow')], 'effects': [], 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, fly, fly
+    return make
+
+
+BY_NAME.update({f'snow-frost-{k}': {'make': snow_frost(k), 'expect': 'nothing'} for k in range(12)})
+BY_NAME.update({f'snow-frost-{k}-{v}': {'make': snow_frost(k), 'version': v, 'expect': 'nothing'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(12)})
+
+
 def boat_snow(seed):
     # 12-24: a boat on a slab or a block, the floor under it goes away and it falls into powder snow. Its block effects run twice per tick, so whoever
     # counts the fall in there counts it double: under 2.5 blocks it has to sink in, over that it lands on the snow
