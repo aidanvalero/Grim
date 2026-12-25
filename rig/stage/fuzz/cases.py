@@ -1125,7 +1125,8 @@ def snow_sink(seed, gap=1e-5):
         step = 1.5 * 0.08 * 0.9800000190734863                 # one tick in powder snow, it starts from zero every time
         ev = []
         for t in range(6, 230, 56):
-            start = y + r.choice((3, 4)) + r.randint(2, 7) * step - gap * r.uniform(.2, .8)
+            # not deeper than .45 of the gap, or it stops .0001 to .0003 over the floor at the end (hair_land, a different bug)
+            start = y + r.choice((3, 4)) + r.randint(2, 7) * step - gap * r.uniform(.2, .45)
             ev += [(t, 'rcon', f'tp {p} {ox + r.uniform(.2, .8):.3f} {start:.9f} {oz + r.uniform(.2, .8):.3f} 0 0')]
             if r.random() < .3:
                 ev += [(t + r.randint(2, 6), 'down', 'forward'), (t + r.randint(20, 40), 'up', 'forward')]
@@ -1136,6 +1137,33 @@ def snow_sink(seed, gap=1e-5):
 
 BY_NAME.update({f'snow-sink-{k}': {'make': snow_sink(k), 'expect': 'nothing'} for k in range(12)})
 BY_NAME.update({f'snow-sink-{k}-{v}': {'make': snow_sink(k, .001 if v == '1.18.1' else 1e-5), 'version': v, 'expect': 'nothing'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(12)})
+
+
+def hair_land(seed, snow=False):
+    # 12-24: land with a tick ending a hair over the floor. The client drops a movement shorter than sqrt(1.0E-7) = .000316 but still collides, so it
+    # stays up there and says it is on the ground. Over .0001 our closest prediction is the one that never touched the floor and GroundSpoof flags
+    def make(client):
+        r = random.Random(21_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        hairs = (.00015, .0002, .00025, .0003) if seed % 4 else (.00005, .0004, .002, .02)      # every fourth one is outside of it, those have to be clean anyway
+        ev = []
+        for t, hair in zip((6, 62, 118, 174), hairs):
+            if snow: drop = r.randint(5, 15) * 1.5 * 0.08 * 0.9800000190734863
+            else:
+                drop = v = 0.0
+                for _ in range(r.randint(6, 13)): v = (v - 0.08) * 0.9800000190734863; drop -= v
+            ev += [(t, 'rcon', f'tp {p} {ox + 0.5} {y + 1 + drop + hair:.9f} {oz + 0.5} 0 0')]
+            if r.random() < .5:                                 # walk off afterwards, or just stand until the next position is due
+                ev += [(t + 34, 'down', 'forward'), (t + 46, 'up', 'forward')]
+        fly = [f'fill {ox - 3} {y + 1} {oz - 3} {ox + 3} {y + 9} {oz + 3} minecraft:air']
+        return {'build': [('fill', (-1, 1, -1, 1, 2, 1), 'powder_snow')] if snow else [], 'effects': [], 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, fly, fly
+    return make
+
+
+for _n, _s in (('hair-land', False), ('hair-snow', True)):
+    BY_NAME.update({f'{_n}-{k}': {'make': hair_land(k, _s), 'expect': 'nothing'} for k in range(12)})
+    BY_NAME.update({f'{_n}-{k}-{v}': {'make': hair_land(k, _s), 'version': v, 'expect': 'nothing'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(12)})
 
 
 def snow_walk(seed):
