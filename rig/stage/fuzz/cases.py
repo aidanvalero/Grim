@@ -972,6 +972,39 @@ for _n, _f, _w, _vs in (('fence-walk', fence_walk, 'issue 1670', ('1.18.1', '1.2
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in _vs for k in range(24)})
 
 
+def soul_bridge(seed):
+    # 12-25, issue 2498 (2026, 1.21.11 client on 1.21.4), the sister of 2497: swift sneak 3 and soul speed 3, no speed effect, bridging with soul sand
+    # while sneaking. Two keys at once build up .194 at an edge (one key .143), so every flight also holds left or right for a while, like most people do
+    def make(client):
+        r = random.Random(24_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        sc, before, after = bridge(6 * seed + 4)(client)        # every sixth one places soul sand
+        side = r.choice(('left', 'right'))
+        ev = [e for e in sc['events'] if e[0] < 126 and not (e[1] in ('down', 'up') and e[2] in ('left', 'right'))]
+        t = 34
+        while t < 112:
+            n = r.randint(8, 26)
+            ev += [(t, 'down', side), (min(t + n, 125), 'up', side)]
+            t += n + r.randint(3, 14)
+            if r.random() < .3: side = 'left' if side == 'right' else 'right'
+        down = set()
+        for t, act, arg in sorted(ev, key=lambda e: e[0]):
+            if act == 'down': down.add(arg)
+            elif act == 'up': down.discard(arg)
+        ev += [(2, 'rcon', f'item replace entity {p} armor.legs with minecraft:netherite_leggings[minecraft:enchantments={{"minecraft:swift_sneak":3}}]'),
+               (2, 'rcon', f'item replace entity {p} armor.feet with minecraft:netherite_boots[minecraft:enchantments={{"minecraft:soul_speed":3}}]')]
+        ev += [(127, 'up', k) for k in sorted(down)] + [(130, 'grab', 'off'), (131, 'rcon', f'item replace entity {p} armor.feet with minecraft:air'), (131, 'rcon', f'item replace entity {p} armor.legs with minecraft:air')]
+        far = [f'fill {ox - 16} {y + 1} {oz - 42} {ox + 16} {y + 8} {oz + 10} minecraft:air']
+        build = [(k, c, 'soul_sand' if b == 'stone' else b) for k, c, b in sc['build']]
+        return dict(sc, build=build, effects=[], ticks=134, events=sorted(ev, key=lambda e: e[0])), before + far, after + far
+    return make
+
+
+BY_NAME.update({f'soul-bridge-{k}': {'make': soul_bridge(k), 'expect': 'nothing, once issue 2498 is fixed'} for k in range(24)})
+BY_NAME.update({f'soul-bridge-{k}-{v}': {'make': soul_bridge(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
+
+
 def click_both(seed, gamemode='survival'):
     # issue 2989 (2026-10-30, vanilla 26.2): left and right click in the same tick on a thin block with a full block behind it. The client
     # breaks it at once and then uses the block it was still looking at, the server hears "break", then "place against it"
