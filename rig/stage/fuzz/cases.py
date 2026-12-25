@@ -1251,6 +1251,57 @@ BY_NAME.update({f'soul-bridge-{k}': {'make': soul_bridge(k), 'expect': 'nothing,
 BY_NAME.update({f'soul-bridge-{k}-{v}': {'make': soul_bridge(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 
 
+def _bridger(r, start, edge, blocks):
+    # The client's own ticks for somebody who walks backwards off a platform (yaw 0, so towards -z), LocalPlayer.aiStep and Player.maybeBackOffFromEdge. Returns the key
+    # events and how often the first tick of sneaking already held them completely, then the client sends no position while the speed below fades
+    def gone(z): return z + 0.3 <= edge + 1e-7
+    def held(v):
+        while v and gone(z + v): v = 0.0 if abs(v) <= .05 else v + .05
+        return v
+    ev, z, vz, shift, crouch, t, full = [(26, 'down', 'back')], start, 0.0, False, False, 26, 0
+    click = up = -1
+    pause = 0
+    while blocks and t < 260:
+        crouch = shift
+        if t == click:
+            ev += [(t, 'down', 'use'), (t + 1, 'up', 'use')]; edge -= 1; blocks -= 1; click = -1; up = t + r.choice((0, 0, 1, 1, 2, 3, 5))
+        if t == up: ev.append((t, 'up', 'sneak')); shift = False; up = -1
+        v = (vz if abs(vz) >= .003 else 0.0) - (0 if pause > 0 else .098 * (.3 if crouch else 1)); pause -= 1
+        if pause == 0: ev.append((t + 1, 'down', 'back'))
+        pressed = not shift and gone(z + v)
+        if pressed: ev.append((t, 'down', 'sneak')); shift = True; click = t + r.randint(1, 5)
+        d = held(v) if shift else v
+        if pressed and d == 0: full += 1
+        z += d; vz = v * .546; t += 1
+        if shift and click < 0 and up < 0: click = t + r.randint(1, 5)
+        if not shift and pause <= 0 and r.random() < .04: pause = r.randint(1, 5); ev.append((t, 'up', 'back'))
+    return ev, t, full, blocks
+
+
+def speed_bridge(seed):
+    # 12-25: speed bridging, sneak goes down on the last tick before they would fall and up again once the block is there. When that tick ends right at the edge they don't
+    # move at all, no position goes out, and Grim still counts on the speed from before (seen in a simulation first)
+    def make(client):
+        r = random.Random(33_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        start = 5.5 + round(r.random() * .9, 4)
+        ev, end, full, left = _bridger(r, start, 4.0, 11)
+        ev += [(1, 'grab', 'on'), (3, 'rcon', f'tp {p} {ox + 0.5} {y + 4} {oz + start:.4f} 0 0')] + [(2, 'rcon', f'item replace entity {p} hotbar.{h} with minecraft:stone 64') for h in range(9)]
+        pitch = 0.0
+        for t in range(8, 17):
+            pitch = min(80.7, pitch + 9.0); ev.append((t, 'flick', f'0.0 {pitch:.1f}'))
+        ev += [(end + 1, 'up', 'back'), (end + 1, 'down', 'sneak'), (end + 6, 'up', 'sneak'), (end + 7, 'grab', 'off'),
+               (end + 8, 'rcon', f'execute if block {ox} {y + 3} {oz - 7} minecraft:stone run say BRIDGE c{client} speed-bridge-{seed} all 11, held completely {full}')]
+        clean = [f'clear {p}', f'fill {ox - 3} {y + 1} {oz - 10} {ox + 3} {y + 6} {oz + 10} minecraft:air']
+        return {'build': [('fill', (-1, 3, 4, 1, 3, 8), 'stone')], 'effects': [], 'yaw': 0.0, 'ticks': end + 12, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+BY_NAME.update({f'speed-bridge-{k}': {'make': speed_bridge(k), 'expect': 'nothing: an honest bridger'} for k in range(96)})
+BY_NAME.update({f'speed-bridge-{k}-{v}': {'make': speed_bridge(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(96)})
+
+
 def click_both(seed, gamemode='survival'):
     # issue 2989 (2026-10-30, vanilla 26.2): left and right click in the same tick on a thin block with a full block behind it. The client
     # breaks it at once and then uses the block it was still looking at, the server hears "break", then "place against it"
