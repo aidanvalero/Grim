@@ -13,13 +13,14 @@ public final class VehicleLerp {
     // Where the last step put it, before it moved by itself
     public @Nullable Vector3dm lastPosition;
     public int steps;
-    public int ticks;
+    public int hiddenTicksLeft;
     public final boolean onGround;
 
     public VehicleLerp(Vector3dm position, Vector3dm target, int steps, boolean onGround) {
         this.position = position;
         this.target = target;
         this.steps = steps;
+        this.hiddenTicksLeft = Math.max(steps, 3);
         this.onGround = onGround;
     }
 

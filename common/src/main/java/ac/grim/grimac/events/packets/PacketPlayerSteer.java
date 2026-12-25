@@ -92,6 +92,12 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
 
             // player_input is not sent every tick, so we need to stick to this packet
             tickPlayerWorld(player);
+        } else if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END) {
+            GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
+            if (player == null) return;
+
+            // They could be about to take the vehicle over from somebody else
+            player.vehicleData.takeNextInput();
         }
     }
 
@@ -126,6 +132,7 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
 
             // Note for the movement check
             player.vehicleData.lastDummy = true;
+            player.vehicleData.lerp = null; // They could have lost control before it was done
 
             // Update knockback and explosions after getting the vehicle
             int controllingEntityId = player.inVehicle() ? player.getRidingVehicleId() : player.entityID;
