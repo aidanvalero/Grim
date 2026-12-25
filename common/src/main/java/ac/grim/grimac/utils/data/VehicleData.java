@@ -24,6 +24,7 @@ public class VehicleData {
     public float vehicleForward = 0f;
     public boolean lastDummy = false;
     public boolean wasVehicleSwitch = false;
+    public boolean wasInterpolated;
     public @Nullable VehicleLerp lerp;
     // 1.21.4+ clients send the target until the vehicle is there, what it does in this tick isn't in the packet
     public boolean isMovementHidden;

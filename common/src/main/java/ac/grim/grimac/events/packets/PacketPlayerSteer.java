@@ -114,6 +114,11 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
                 return;
             }
 
+            // 1.21.2+ slows it down in every tick without control and interpolation, this is about the last one
+            if (!player.vehicleData.wasInterpolated && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
+                player.clientVelocity.multiply(0.98);
+            }
+
             // Tick update
             player.compensatedWorld.tickPlayerInPistonPushingArea();
             player.compensatedEntities.tick();
