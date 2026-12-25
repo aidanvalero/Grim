@@ -140,8 +140,11 @@ public class MovementCheckRunner extends GrimProcessor {
                 if (lerp.lastPosition == null) player.vehicleData.vehicleForward = player.vehicleData.vehicleHorizontal = 0;
             } else if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)) {
                 // This is the rotation of the target too, but animals already turned to where the player looks
-                final float turn = riding.isHappyGhast ? 0.08F : riding instanceof PacketEntityNautilus ? 0.5F : 1;
-                player.yaw += Location.normalizeYaw(player.vehicleData.playerYaw - player.yaw) * turn;
+                if (riding.isHappyGhast || riding instanceof PacketEntityNautilus) {
+                    player.yaw += Location.normalizeYaw(player.vehicleData.playerYaw - player.yaw) * (riding.isHappyGhast ? 0.08F : 0.5F);
+                } else {
+                    player.yaw = player.vehicleData.playerYaw % 360; // Not wrapped, a full turn apart gives slightly different sines
+                }
                 player.pitch = player.vehicleData.playerPitch * 0.5F;
             }
         }
