@@ -1217,14 +1217,16 @@ BY_NAME.update({f'snow-frost-{k}-{v}': {'make': snow_frost(k), 'version': v, 'ex
 
 def camel_sit(seed):
     # 12-24, issue 2427: get on a sitting camel and press forward, it gets up by itself on the client (52 ticks). Until it stands it neither moves nor dashes.
-    # Then walk, dash (hold jump and let go) and sprint. seed % 4: 0 as reported, 1 tries to dash while it gets up, 2 walks sideways first, 3 a camel that stands
+    # Then walk, dash (hold jump and let go) and sprint. seed % 4: 0 as reported, 1 tries to dash while it gets up, 2 walks sideways first, 3 a camel that stands.
+    # Needs the runway: older clients stand on a small platform, and a dash with over 55 ticks in the air starts the cooldown again when it lands (Grim misses that)
     def make(client):
         r = random.Random(23_224_000 + seed)
         ox, oz = fuzz.origin(client)
         p, y, tag, kind = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'camel{client}', seed % 4
         pose = '' if kind == 3 else 'LastPoseTick:-1L,'
+        what = 'camel_husk' if seed >= 8 else 'camel'
         ev = [(1, 'rcon', f'kill @e[tag={tag}]'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.5} 0 0'),
-              (4, 'rcon', f'summon minecraft:camel {ox + 0.5} {y + 1} {oz + 0.5} {{{pose}Tame:1b,Invulnerable:1b,Silent:1b,equipment:{{saddle:{{id:"minecraft:saddle",count:1}}}},Tags:["{tag}"]}}'),
+              (4, 'rcon', f'summon minecraft:{what} {ox + 0.5} {y + 1} {oz + 0.5} {{{pose}Tame:1b,Invulnerable:1b,Silent:1b,equipment:{{saddle:{{id:"minecraft:saddle",count:1}}}},Tags:["{tag}"]}}'),
               (12, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
         go = 24 + r.randint(0, 8)
         if kind == 2: ev += [(go, 'down', 'left'), (go + 14, 'up', 'left')]; go += 18
@@ -1236,7 +1238,7 @@ def camel_sit(seed):
         ev += [(run, 'down', 'sprint'), (min(run + 70, 222), 'up', 'sprint'), (222, 'up', 'forward')]
         ev += [(226, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.5} 0 0'), (228, 'rcon', f'kill @e[tag={tag}]')]
         fly = [f'kill @e[tag={tag}]']
-        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, fly, fly
+        return {'build': [('fill', (-3, 0, -6, 3, 0, 58), 'smooth_stone')], 'effects': [], 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, fly, fly
     return make
 
 
