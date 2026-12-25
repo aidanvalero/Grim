@@ -1009,6 +1009,17 @@ def steer(rng, ev, t0, t1):
     ev += [(t1, 'up', k) for k in down]
 
 
+def short_way(ev):
+    # the same directions, each one the short way round from the one before. No mouse turns over 320 degrees in a tick, and AimModulo360 flags whoever does
+    last, out = 0.0, []
+    for t, what, arg in sorted(ev, key=lambda e: e[0]):
+        if what == 'rcon' and arg.startswith('tp Aidan'): last = float(arg.split()[-2])      # a tp turns them back
+        if what == 'flick':
+            yaw, pitch = (float(x) for x in arg.split()); last += (yaw - last + 180) % 360 - 180; arg = f'{last:.1f} {pitch:.1f}'
+        out.append((t, what, arg))
+    return out
+
+
 def boat_land(seed):
     # 12-25: walk up to a boat on land until they touch, right click it and drive around for a while. On 2.0 since b61985c4a the riptide counter is a byte that
     # wraps to 127, so half of the time a boat (it touched the player before they got in) has a second possible velocity, and that one got half the friction
@@ -1080,7 +1091,7 @@ def stick_swap(seed):
             t += rng.randint(4, 16) if held else rng.randint(2, 14)
         ev += [(238, 'down', 'sneak'), (242, 'up', 'sneak'), (248, 'grab', 'off')]
         clean = [f'kill @e[tag={tag}]', f'clear {p}']
-        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': 252, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': 252, 'events': short_way(ev)}, clean, clean
     return make
 
 
@@ -1103,7 +1114,7 @@ def run_mount(seed):
             ev += [(on + 32, 'down', 'sneak'), (on + 36, 'up', 'sneak')]
         ev.append((212, 'grab', 'off'))
         clean = [f'kill @e[tag={tag}]', f'clear {p}']
-        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': 216, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': 216, 'events': short_way(ev)}, clean, clean
     return make
 
 
@@ -1132,7 +1143,7 @@ def ride_hurt(seed):
         if held: ev.append((228, 'up', 'forward'))
         ev += [(232, 'down', 'sneak'), (236, 'up', 'sneak'), (240, 'grab', 'off')]
         clean = [f'kill @e[tag={tag}]', f'kill @e[tag={mob}]', f'clear {p}']
-        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': 244, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': 244, 'events': short_way(ev)}, clean, clean
     return make
 
 
@@ -1159,7 +1170,7 @@ def _slow_turner(what, seed_base, build, height, nbt):
                 ev += [(on + 52, 'rcon', f'ride {p} dismount'), (on + 52, 'rcon', f'tp {p} {ox + 0.5} {y + 2} {oz - 11.5} 0 0')]
             ev.append((244, 'grab', 'off'))
             clean = [f'kill @e[tag={tag}]', f'clear {p}']
-            return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 248, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+            return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 248, 'events': short_way(ev)}, clean, clean
         return make
     return case
 
