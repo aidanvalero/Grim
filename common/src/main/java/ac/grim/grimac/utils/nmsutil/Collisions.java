@@ -1055,4 +1055,12 @@ public final class Collisions {
         public abstract Direction getNegative();
 
     }
+
+    public static void updateStuckSpeed(GrimPlayer player) {
+        player.resetStuckSpeedMultiplier();
+        if (player.isFlying) return;
+
+        Vector3d position = new Vector3d(player.x, player.y, player.z);
+        resolveBlockEffects(player, new Vector3dm(), false, List.of(new GrimPlayer.Movement(position, position)));
+    }
 }
