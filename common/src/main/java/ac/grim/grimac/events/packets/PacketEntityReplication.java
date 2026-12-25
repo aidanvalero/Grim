@@ -689,12 +689,14 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
     }
 
     public void onEndOfTickEvent(boolean async, boolean flush) {
+        FlightRecorder.line(player.user, "T end", true);
         // Only send a transaction at the end of the tick if we are tracking players
         player.sendTransaction(async);
         if (flush) player.user.flushPackets();
     }
 
     public void tickStartTick() {
+        FlightRecorder.line(player.user, "T start", false);
         hasSentPreWavePacket.set(false);
     }
 
