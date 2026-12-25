@@ -90,7 +90,8 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
             this.newPacketLocation = new ReachInterpolationData(
                     player,
                     oldPacketLocation.getPossibleLocationCombined(),
-                    entity
+                    entity,
+                    3
             );
         } else {
             // Standard Interpolation (Start = Box, Target = ServerPos)
@@ -131,6 +132,7 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
     // If the old and new packet location are split, we need to combine bounding boxes
     @Override
     public boolean tick(boolean tickingReliably) {
+        final boolean wasInterpolating = newPacketLocation.hasActiveInterpolation();
         newPacketLocation.tickMovement(oldPacketLocation == null, tickingReliably);
 
         // Handle uncertainty of second transaction spanning over multiple ticks
@@ -138,7 +140,7 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
             oldPacketLocation.tickMovement(true, tickingReliably);
             newPacketLocation.updatePossibleStartingLocation(oldPacketLocation.getPossibleLocationCombined());
         }
-        return true;
+        return wasInterpolating;
     }
 
     @Override
