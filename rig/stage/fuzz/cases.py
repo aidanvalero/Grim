@@ -1515,7 +1515,38 @@ def boat_snow(seed):
 
 
 BY_NAME.update({f'boat-snow-{k}': {'make': boat_snow(k), 'expect': 'nothing'} for k in range(16)})
-BY_NAME.update({f'boat-snow-{k}-{v}': {'make': boat_snow(k), 'version': v, 'expect': 'nothing'} for v in ('1.21.4', '1.21.8') for k in range(16)})
+BY_NAME.update({f'boat-snow-{k}-{v}': {'make': boat_snow(k), 'version': v, 'expect': 'nothing'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(16)})
+
+
+def boat_brush(seed):
+    # 12-25, from the review of 3134: powder snow holds a boat as soon as any part of it touches, a player needs the feet in it. Drive along and through rows,
+    # single blocks and heaps of it, so most of the time a side or a corner touches while the block under the middle is something else
+    def make(client):
+        r = random.Random(27_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'bb{client}'
+        kind, floor = seed % 4, ('stone', 'packed_ice')[seed // 4 % 2]
+        build = [('fill', (-8, 1, -8, 8, 2, 8), 'glass'), ('fill', (-7, 1, -7, 7, 2, 7), 'air'), ('fill', (-7, 0, -7, 7, 0, 7), floor)]
+        if kind == 0:                                              # a lane between two rows, it drifts into them
+            build += [('fill', (-2, 1, -7, -2, r.randint(1, 2), 7), 'powder_snow'), ('fill', (2, 1, -7, 2, r.randint(1, 2), 7), 'powder_snow')]
+        elif kind == 1:                                            # every second row, no way past without touching two of them
+            build += [('fill', (-7, 1, z, 7, 1, z), 'powder_snow') for z in (-6, -4, -2, 2, 4, 6)]
+        elif kind == 2:                                            # single blocks everywhere
+            build += [('set', (x, 1, z), 'powder_snow') for x in range(-6, 7, 2) for z in range(-6, 7, 2) if (x, z) != (0, 0) and r.random() < .7]
+        else:                                                      # a trench of it on both sides, it slides in from the edge and sinks
+            build += [('fill', (-7, -1, 2, 7, 0, 6), 'powder_snow'), ('fill', (-7, -1, -6, 7, 0, -2), 'powder_snow'), ('fill', (-7, -2, -7, 7, -2, 7), 'stone')]
+        ev = [(1, 'rcon', f'kill @e[tag={tag}]'), (2, 'rcon', f'tp {p} {ox - 0.6} {y + 1} {oz - 0.3} 0 0'),
+              (4, 'rcon', f'summon minecraft:oak_boat {ox + 0.5} {y + 1} {oz + 0.5} {{Tags:["{tag}"]}}'), (12, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+        steer(r, ev, 24, 300)
+        # a tp takes them out, getting off by itself flags on 2.0
+        ev += [(308, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} 0 0'), (310, 'rcon', f'kill @e[tag={tag}]')]
+        fly = [f'kill @e[tag={tag}]']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 316, 'events': sorted(ev, key=lambda e: e[0])}, fly, fly
+    return make
+
+
+BY_NAME.update({f'boat-brush-{k}': {'make': boat_brush(k), 'expect': 'nothing'} for k in range(24)})
+BY_NAME.update({f'boat-brush-{k}-{v}': {'make': boat_brush(k), 'version': v, 'expect': 'nothing'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 
 
 # Random play on an older client: play-<seed>-<version>, the seeds the standard set does not use
