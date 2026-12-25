@@ -1054,7 +1054,60 @@ def boat_place(seed):
     return make
 
 
-for _n, _f in (('boat-land', boat_land), ('boat-place', boat_place)):
+def _runner(what, tag, x, y, z):
+    # an animal that keeps running: it panics whenever it gets hurt
+    return f'summon minecraft:{what} {x} {y} {z} {{Tame:1b,Silent:1b,Health:900f,attributes:[{{id:"minecraft:max_health",base:900}}],equipment:{{saddle:{{id:"minecraft:saddle",count:1}}}},Tags:["{tag}"]}}'
+
+
+_PEN = [('fill', (-22, 0, -22, 22, 0, 22), 'smooth_stone'), ('fill', (-22, 1, -22, 22, 2, 22), 'smooth_stone'), ('fill', (-21, 1, -21, 21, 2, 21), 'air')]
+
+
+def stick_swap(seed):
+    # 12-25, issue 2218: on a running pig (even seeds) or strider (odd), swap between the stick and nothing. Since 1.21.2 the client finishes gliding it to the server's
+    # last spot after it took over, and it no longer overwrites the server's position with its own
+    def make(client):
+        rng = random.Random(27_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'ss{client}'
+        what, stick = ('pig', 'carrot_on_a_stick') if seed % 2 == 0 else ('strider', 'warped_fungus_on_a_stick')
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.5} 0 0'), (2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:{stick}'),
+              (3, 'press', 'hotbar 1'), (4, 'rcon', _runner(what, tag, ox + 0.5, y + 1, oz + 0.5)), (14, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+        ev += [(t, 'rcon', f'damage @e[tag={tag},limit=1] 1 minecraft:generic') for t in range(8, 236, 24)]
+        t, held = 24 + rng.randint(0, 8), False
+        while t < 230:
+            held = not held; ev.append((t, 'press', 'hotbar 0' if held else 'hotbar 1'))
+            if held: ev.append((t - 1, 'flick', f'{rng.uniform(-180, 180):.1f} 0.0'))
+            t += rng.randint(4, 16) if held else rng.randint(2, 14)
+        ev += [(238, 'down', 'sneak'), (242, 'up', 'sneak'), (248, 'grab', 'off')]
+        clean = [f'kill @e[tag={tag}]', f'clear {p}']
+        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': 252, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+def run_mount(seed):
+    # 12-25: get on an animal while it runs, then ride it. seed % 4: horse, pig with the stick in hand, strider with its stick, camel
+    def make(client):
+        rng = random.Random(28_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'rm{client}'
+        what = ('horse', 'pig', 'strider', 'camel')[seed % 4]
+        stick = {'pig': 'carrot_on_a_stick', 'strider': 'warped_fungus_on_a_stick'}.get(what)
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.5} 0 0'), (3, 'press', 'hotbar 0')]
+        if stick: ev.append((2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:{stick}'))
+        ev.append((4, 'rcon', _runner(what, tag, ox + 0.5, y + 1, oz + 0.5)))
+        ev += [(t, 'rcon', f'damage @e[tag={tag},limit=1] 1 minecraft:generic') for t in (8, 22, 72, 86, 136, 150)]
+        for start in (16, 80, 144):                                # three times per flight: run, get on, ride, get off
+            on = start + rng.randint(6, 22)
+            ev += [(on - 2, 'flick', f'{rng.uniform(-180, 180):.1f} 0.0'), (on, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+            if not stick: ev += [(on + 6, 'down', 'forward'), (on + 26, 'up', 'forward')]
+            ev += [(on + 32, 'down', 'sneak'), (on + 36, 'up', 'sneak')]
+        ev.append((212, 'grab', 'off'))
+        clean = [f'kill @e[tag={tag}]', f'clear {p}']
+        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': 216, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _n, _f in (('boat-land', boat_land), ('boat-place', boat_place), ('stick-swap', stick_swap), ('run-mount', run_mount)):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest boat'} for k in range(48)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
