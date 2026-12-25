@@ -199,6 +199,12 @@ public class MovementTicker {
 
         // This is around the place where the new bounding box gets set
         player.boundingBox = GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z);
+
+        // They hit the ground but there was too little left to move, so they stay a bit above it
+        if (!player.onGround && player.clientClaimsLastOnGround && !player.inVehicle() && inputVel.getY() <= 0 && Collisions.isTooCloseToLand(player)) {
+            player.onGround = true;
+        }
+
         // This is how the player checks for fall damage
         // By running fluid pushing for the player
         final PacketEntity riding = player.compensatedEntities.self.getRiding();
