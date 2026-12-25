@@ -6,6 +6,8 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.VectorData;
+import ac.grim.grimac.utils.math.Vector3dm;
+import ac.grim.grimac.utils.nmsutil.Collisions;
 import lombok.Getter;
 
 import java.util.ArrayList;
@@ -87,7 +89,28 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         sneakingPotentialHiddenVelocity.minZ *= trueFriction;
         sneakingPotentialHiddenVelocity.maxX *= trueFriction;
         sneakingPotentialHiddenVelocity.maxZ *= trueFriction;
+        allowHeldSpeed();
+    }
 
+    /**
+     * An edge can hold them completely still as soon as they sneak. They don't send a position then,
+     * and there could already be a block by the next one
+     */
+    public void onStartSneaking() {
+        final UncertaintyHandler uncertainty = player.uncertaintyHandler;
+        for (double x : new double[]{-0.05, 0.05}) {
+            for (double z : new double[]{-0.05, 0.05}) {
+                Vector3dm movement = Collisions.maybeBackOffFromEdge(new Vector3dm(x, 0, z), player, true);
+                if (movement.getX() != x) (x > 0 ? uncertainty.lastStuckEast : uncertainty.lastStuckWest).reset();
+                if (movement.getZ() != z) (z > 0 ? uncertainty.lastStuckSouth : uncertainty.lastStuckNorth).reset();
+                if (movement.getX() != x || movement.getZ() != z) uncertainty.stuckOnEdge.reset();
+            }
+        }
+
+        if (uncertainty.stuckOnEdge.hasOccurredSince(0)) allowHeldSpeed();
+    }
+
+    private void allowHeldSpeed() {
         double heldSpeed = Math.max(0.15, getMaxHeldSpeed());
         sneakingPotentialHiddenVelocity.minX = Math.min(-heldSpeed, sneakingPotentialHiddenVelocity.minX);
         sneakingPotentialHiddenVelocity.minZ = Math.min(-heldSpeed, sneakingPotentialHiddenVelocity.minZ);
