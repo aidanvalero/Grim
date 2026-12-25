@@ -123,7 +123,8 @@ public class PredictionEngine {
             Vector3dm realPrimaryPushMovement = output.third();
             Vector3dm outputVel = clampMovementToHardBorder(player, output.second());
 
-            double resultAccuracy = outputVel.distanceSquared(player.actualMovement);
+            // There's nothing to compare a hidden movement with, so it takes the most likely one
+            double resultAccuracy = player.vehicleData.isMovementHidden ? 0 : outputVel.distanceSquared(player.actualMovement);
 
             // Check if this possiblity is zero point zero three and is "close enough" to the player's actual movement
             if (clientVelAfterInput.isZeroPointZeroThree() && resultAccuracy < 0.001 * 0.001) {
@@ -178,7 +179,6 @@ public class PredictionEngine {
                 bestInput = resultAccuracy;
             }
 
-            // There's nothing to compare it with, so take the most likely one
             if (player.vehicleData.isMovementHidden) break;
 
             // Close enough, there's no reason to continue our predictions (if either kb or explosion will flag, continue searching)
@@ -515,11 +515,14 @@ public class PredictionEngine {
         if (b.isFirstBreadExplosion())
             bScore += 1;
 
+        // If we can't see the movement, it most likely took that one already
+        int firstBreadScore = player.vehicleData.isMovementHidden ? -1 : 1;
+
         if (a.isFirstBreadKb())
-            aScore += 1;
+            aScore += firstBreadScore;
 
         if (b.isFirstBreadKb())
-            bScore += 1;
+            bScore += firstBreadScore;
 
         if (a.isFlipItem())
             aScore += 3;

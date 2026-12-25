@@ -129,7 +129,7 @@ public class MovementCheckRunner extends GrimProcessor {
         final Vector3dm sent = new Vector3dm(player.x, player.y, player.z);
         // After a hidden tick we only know the target as well as we predicted that one
         final double precision = lerp.steps > 1 ? Math.max(1e-4, Math.min(1e-2, movement.length() * 0.5)) : 1e-6;
-        player.vehicleData.isMovementHidden = lerp.steps > 0 && lerp.target.distance(sent) < precision && lerp.hiddenTicksLeft-- > 0;
+        player.vehicleData.isMovementHidden = lerp.target.distance(sent) < precision && lerp.hiddenTicksLeft-- > 0;
         if (!player.vehicleData.isMovementHidden) {
             lerp.steps = 1;
         } else {
