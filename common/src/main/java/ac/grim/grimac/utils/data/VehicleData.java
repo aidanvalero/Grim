@@ -28,6 +28,8 @@ public class VehicleData {
     public @Nullable VehicleLerp lerp;
     // The client sends the target until the vehicle is there, what it does in this tick isn't in the packet
     public boolean isMovementHidden;
+    // What the client says, 1.21.4+ sends it
+    public boolean onGround;
     public float playerPitch = 0f;
     public float playerYaw = 0f;
     public final Deque<IntToObjectPair<JumpableEntity>> pendingJumps = new ArrayDeque<>();
