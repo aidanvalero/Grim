@@ -25,6 +25,7 @@ import ac.grim.grimac.utils.data.VehicleLerp;
 import ac.grim.grimac.utils.data.attribute.ValuedAttribute;
 import ac.grim.grimac.utils.enums.Pose;
 import ac.grim.grimac.utils.math.Vector3dm;
+import ac.grim.grimac.utils.math.VectorUtils;
 import com.github.retrooper.packetevents.protocol.attribute.Attribute;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
@@ -52,6 +53,8 @@ import java.util.UUID;
 public class PacketEntity extends TypedPacketEntity {
 
     public final TrackedPosition trackedServerPosition;
+    // What the server said, or what the client had when it last controlled this
+    public boolean onGround;
     protected final Map<Attribute, ValuedAttribute> attributeMap = new IdentityHashMap<>();
     // TODO in what cases is UUID null in 1.9+?
     @Getter
@@ -199,10 +202,9 @@ public class PacketEntity extends TypedPacketEntity {
         }
     }
 
-    public void onMovement(boolean tickingReliably) {
-        if (interpolation != null) {
-            interpolation.tick(tickingReliably);
-        }
+    // Returns whether the client was interpolating it
+    public boolean onMovement(boolean tickingReliably) {
+        return interpolation != null && interpolation.tick(tickingReliably);
     }
 
     public boolean hasPassenger(PacketEntity entity) {
@@ -249,21 +251,17 @@ public class PacketEntity extends TypedPacketEntity {
 
     // The client has control of this now, but it still finishes the interpolation
     public VehicleLerp takeControl(boolean tickedAlready) {
-        Vector3dm start = getCenter(getPossibleLocationBoxes());
-        Vector3dm target = start;
+        final SimpleCollisionBox location = getPossibleLocationBoxes();
+        interpolation.confirm(Integer.MAX_VALUE); // It most likely got the last packet too
         int steps = 0;
-        for (int i = 1; i <= 10; i++) {
-            onMovement(true);
-            final Vector3dm position = getCenter(getPossibleLocationBoxes());
-            if (position.equals(target)) continue;
-            target = position;
-            steps = i;
-        }
+        while (steps < 10 && onMovement(true)) steps++;
+        final Vector3dm target = getCenter(getPossibleLocationBoxes());
+        Vector3dm start = VectorUtils.cutBoxToVector(target, location);
         if (tickedAlready && steps > 0) {
             start = start.clone().subtract(target.clone().subtract(start).multiply(1D / steps));
             steps++;
         }
-        return new VehicleLerp(start, target, steps);
+        return new VehicleLerp(start, target, steps, onGround);
     }
 
     private static Vector3dm getCenter(SimpleCollisionBox box) {
