@@ -114,6 +114,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 // The player has this as their vehicle, so they aren't interpolating it.
                 // And it isn't a dummy position
                 entity.setPositionRaw(player, entity.getPossibleLocationBoxes());
+                entity.onGround = player.lastOnGround;
             } else {
                 entity.onMovement(isTickingReliably);
             }
@@ -159,7 +160,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 deltaZ = legacyDelta.dz();
             }
 
-            handleMoveEntity(event, move.getEntityId(), deltaX, deltaY, deltaZ, null, null, true, true, delta, null);
+            handleMoveEntity(event, move.getEntityId(), deltaX, deltaY, deltaZ, null, null, true, true, move.isOnGround(), delta, null);
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_RELATIVE_MOVE_AND_ROTATION) {
             WrapperPlayServerEntityRelativeMoveAndRotation move = new WrapperPlayServerEntityRelativeMoveAndRotation(event);
             double deltaX = move.getDeltaX();
@@ -177,7 +178,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 deltaZ = legacyDelta.dz();
             }
 
-            handleMoveEntity(event, move.getEntityId(), deltaX, deltaY, deltaZ, move.getYaw() * rotationScale, move.getPitch() * rotationScale, true, true, delta, null);
+            handleMoveEntity(event, move.getEntityId(), deltaX, deltaY, deltaZ, move.getYaw() * rotationScale, move.getPitch() * rotationScale, true, true, move.isOnGround(), delta, null);
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_TELEPORT) {
             WrapperPlayServerEntityTeleport move = new WrapperPlayServerEntityTeleport(event);
             Vector3d pos = move.getPosition();
@@ -188,7 +189,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                         ? ViaMovementTranslator.convert(player.getClientVersion(), move.getServerVersion(), trackedEntityType(move.getEntityId()), new LinearPositionPath(pos))
                         : new LinearPositionPath(pos);
             }
-            handleMoveEntity(event, move.getEntityId(), pos.getX(), pos.getY(), pos.getZ(), move.getYaw(), move.getPitch(), false, true, null, path);
+            handleMoveEntity(event, move.getEntityId(), pos.getX(), pos.getY(), pos.getZ(), move.getYaw(), move.getPitch(), false, true, move.isOnGround(), null, path);
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_POSITION_SYNC) {
             // ENTITY_TELEPORT but without relative flags
             WrapperPlayServerEntityPositionSync move = new WrapperPlayServerEntityPositionSync(event);
@@ -203,11 +204,11 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 pos = move.getValues().getPosition();
             }
 
-            handleMoveEntity(event, move.getId(), pos.getX(), pos.getY(), pos.getZ(), move.getYRot(), move.getXRot(), false, true, null, path);
+            handleMoveEntity(event, move.getId(), pos.getX(), pos.getY(), pos.getZ(), move.getYRot(), move.getXRot(), false, true, move.isOnGround(), null, path);
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_ROTATION) { // Affects interpolation
             WrapperPlayServerEntityRotation move = new WrapperPlayServerEntityRotation(event);
             float rotationScale = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3) ? 1F : 0.7111111F;
-            handleMoveEntity(event, move.getEntityId(), 0, 0, 0, move.getYaw() * rotationScale, move.getPitch() * rotationScale, true, false, null, null);
+            handleMoveEntity(event, move.getEntityId(), 0, 0, 0, move.getYaw() * rotationScale, move.getPitch() * rotationScale, true, false, move.isOnGround(), null, null);
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_METADATA) {
             WrapperPlayServerEntityMetadata entityMetadata = new WrapperPlayServerEntityMetadata(event);
             schedulePoseTransition(entityMetadata, event);
@@ -529,7 +530,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         return data == null ? null : data.getEntityType();
     }
 
-    private void handleMoveEntity(PacketSendEvent event, int entityId, double deltaX, double deltaY, double deltaZ, Float yaw, Float pitch, boolean isRelative, boolean hasPos, @Nullable VecDelta delta, @Nullable PositionPath path) {
+    private void handleMoveEntity(PacketSendEvent event, int entityId, double deltaX, double deltaY, double deltaZ, Float yaw, Float pitch, boolean isRelative, boolean hasPos, boolean onGround, @Nullable VecDelta delta, @Nullable PositionPath path) {
         TrackerData data = player.compensatedEntities.getTrackedEntity(entityId);
         if (data == null) return;
 
@@ -597,7 +598,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         // ViaVersion turns the teleports of older servers into position syncs
         boolean positionSync = event.getPacketType() == PacketType.Play.Server.ENTITY_POSITION_SYNC
                 || event.getPacketType() == PacketType.Play.Server.ENTITY_TELEPORT && PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_21_2);
-        EntityMovementTransaction task = new EntityMovementTransaction(player, entityId, path, yaw, pitch, isRelative, hasPos, deltaX, deltaY, deltaZ, positionSync, lastTrans);
+        EntityMovementTransaction task = new EntityMovementTransaction(player, entityId, path, yaw, pitch, isRelative, hasPos, deltaX, deltaY, deltaZ, positionSync, onGround, lastTrans);
         player.latencyUtils.addRealTimeTask(lastTrans, task);
         player.latencyUtils.addRealTimeTask(lastTrans + 1, task);
     }

@@ -52,6 +52,8 @@ import java.util.UUID;
 public class PacketEntity extends TypedPacketEntity {
 
     public final TrackedPosition trackedServerPosition;
+    // What the server said, or what the client had when it last controlled this
+    public boolean onGround;
     protected final Map<Attribute, ValuedAttribute> attributeMap = new IdentityHashMap<>();
     // TODO in what cases is UUID null in 1.9+?
     @Getter
@@ -263,7 +265,7 @@ public class PacketEntity extends TypedPacketEntity {
             start = start.clone().subtract(target.clone().subtract(start).multiply(1D / steps));
             steps++;
         }
-        return new VehicleLerp(start, target, steps);
+        return new VehicleLerp(start, target, steps, onGround);
     }
 
     private static Vector3dm getCenter(SimpleCollisionBox box) {
