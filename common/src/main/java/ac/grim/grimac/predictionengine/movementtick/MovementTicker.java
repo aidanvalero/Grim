@@ -238,10 +238,7 @@ public class MovementTicker {
 
         collide = PredictionEngine.clampMovementToHardBorder(player, collide);
 
-        // The game disregards movements smaller than 1e-7 (such as in boats)
-        if (collide.lengthSquared() <= 1e-7
-                // New condition added in 1.21.2
-                && (player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2) || inputVel.lengthSquared() - collide.lengthSquared() >= 1e-7)) {
+        if (Collisions.isTooSmallToMove(player, inputVel, collide)) {
             collide = new Vector3dm();
         } else if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)) {
             Vector3d from = new Vector3d(player.lastX, player.lastY, player.lastZ);

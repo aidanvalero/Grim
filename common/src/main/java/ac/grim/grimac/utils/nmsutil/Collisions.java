@@ -75,6 +75,13 @@ public final class Collisions {
         return negXNegZ != -movementThreshold || posXNegZ != -movementThreshold || posXZ != -movementThreshold || posZNegX != -movementThreshold;
     }
 
+    // The game disregards movements smaller than 1e-7 (such as in boats), they still count as a collision
+    public static boolean isTooSmallToMove(GrimPlayer player, Vector3dm inputVel, Vector3dm collide) {
+        return collide.lengthSquared() <= 1e-7
+                // New condition added in 1.21.2
+                && (player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2) || inputVel.lengthSquared() - collide.lengthSquared() >= 1e-7);
+    }
+
     // Call this when there isn't uncertainty on the Y axis
     public static Vector3dm collide(GrimPlayer player, double desiredX, double desiredY, double desiredZ) {
         return collide(player, desiredX, desiredY, desiredZ, desiredY, null);
