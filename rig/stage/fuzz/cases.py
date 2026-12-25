@@ -1291,6 +1291,7 @@ def camel_sit(seed):
         ev = [(1, 'rcon', f'kill @e[tag={tag}]'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.5} 0 0'),
               (4, 'rcon', f'summon minecraft:{what} {ox + 0.5} {y + 1} {oz + 0.5} {{{pose}Tame:1b,Invulnerable:1b,Silent:1b,equipment:{{saddle:{{id:"minecraft:saddle",count:1}}}},Tags:["{tag}"]}}'),
               (12, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+        ev += [(18, 'flick', '0.0 0.0'), (22, 'flick', '0.0 0.0')]          # 1.21.11 looks where the camel looks after mounting, up to 35 degrees off the runway
         go = 24 + r.randint(0, 8)
         if kind == 2: ev += [(go, 'down', 'left'), (go + 14, 'up', 'left')]; go += 18
         ev += [(go, 'down', 'forward')]
