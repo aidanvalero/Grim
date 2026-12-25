@@ -1115,6 +1115,36 @@ BY_NAME.update({f'snow-climb-{k}-{v}': {'make': snow_climb(k), 'version': v, 'ex
 BY_NAME.update({f'fall-snow-{k}-1.18.1': {'make': fall_snow(k), 'version': '1.18.1', 'expect': 'nothing'} for k in range(24)})
 
 
+def boat_snow(seed):
+    # 12-24: a boat on a slab or a block, the floor under it goes away and it falls into powder snow. Its block effects run twice per tick, so whoever
+    # counts the fall in there counts it double: under 2.5 blocks it has to sink in, over that it lands on the snow
+    def make(client):
+        r = random.Random(18_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'bsnow{client}'
+        ev = [(1, 'rcon', f'kill @e[tag={tag}]')]
+        for n, t in enumerate((4, 80, 156)):
+            high = ((1.5, 2.0), (2.0, 1.5), (1.5, 3.5), (2.0, 3.0), (3.0, 1.5), (3.5, 2.0), (4.0, 2.0), (2.0, 4.0))[(seed + n) % 8][n % 2]
+            top = y + 3 + high; b = int(top // 1) - (0 if top % 1 else 1)     # the block the boat stands on, a slab for the halves
+            at = f'{ox - 1} {b} {oz - 1} {ox + 1} {b} {oz + 1}'
+            ev += [(t, 'rcon', f'fill {at} minecraft:{"smooth_stone_slab" if top % 1 else "glass"}'),
+                   (t + 1, 'rcon', f'tp {p} {ox - 0.6} {top} {oz - 0.6} 0 0'),
+                   (t + 3, 'rcon', f'summon minecraft:oak_boat {ox + 0.5} {top} {oz + 0.5} {{Tags:["{tag}"]}}'),
+                   (t + 8, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]'),
+                   (t + 24, 'rcon', f'fill {at} minecraft:air'),
+                   # a tp takes them out as well. /ride dismount flags on 2.0 by itself (dismount-minecart)
+                   (t + 66, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 4.5} 0 0'), (t + 68, 'rcon', f'kill @e[tag={tag}]')]
+            if r.random() < .5:
+                k = r.choice(('forward', 'left', 'right')); ev += [(t + r.randint(26, 34), 'down', k), (t + r.randint(40, 58), 'up', k)]
+        fly = [f'fill {ox - 3} {y + 1} {oz - 3} {ox + 3} {y + 9} {oz + 3} minecraft:air', f'kill @e[tag={tag}]']
+        return {'build': [('fill', (-2, 1, -2, 2, 2, 2), 'powder_snow')], 'effects': [], 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, fly, fly
+    return make
+
+
+BY_NAME.update({f'boat-snow-{k}': {'make': boat_snow(k), 'expect': 'nothing'} for k in range(16)})
+BY_NAME.update({f'boat-snow-{k}-{v}': {'make': boat_snow(k), 'version': v, 'expect': 'nothing'} for v in ('1.21.4', '1.21.8') for k in range(16)})
+
+
 # Random play on an older client: play-<seed>-<version>, the seeds the standard set does not use
 BY_NAME.update({f'play-{s}-{v}': {'make': lambda client, s=s: (fuzz.scenario(s), [], []), 'version': v, 'expect': 'nothing'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for s in range(8_000_000, 8_000_096)})
 
