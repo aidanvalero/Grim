@@ -46,6 +46,8 @@ import java.util.List;
 @UtilityClass
 public final class Collisions {
     public static final double COLLISION_EPSILON = 1.0E-7;
+    // The game disregards movements with a squared length of up to 1e-7, but they still count as a collision
+    private static final double SMALLEST_MOVEMENT = Math.sqrt(1.0E-7);
 
     private static final boolean IS_FOURTEEN = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_14); // Optimization for chunks with empty block count
     private static final List<List<Axis>> allAxisCombinations = Arrays.asList(
@@ -65,7 +67,7 @@ public final class Collisions {
         SimpleCollisionBox oldBB = player.boundingBox;
         player.boundingBox = GetBoundingBox.getBoundingBoxFromPosAndSize(player, x, y, z, 0.6f, 0.06f);
 
-        double movementThreshold = player.getMovementThreshold();
+        double movementThreshold = getGroundThreshold(player);
         double posXZ = collide(player, movementThreshold, -movementThreshold, movementThreshold).getY();
         double negXNegZ = collide(player, -movementThreshold, -movementThreshold, -movementThreshold).getY();
         double posXNegZ = collide(player, movementThreshold, -movementThreshold, -movementThreshold).getY();
@@ -73,6 +75,16 @@ public final class Collisions {
 
         player.boundingBox = oldBB;
         return negXNegZ != -movementThreshold || posXNegZ != -movementThreshold || posXZ != -movementThreshold || posZNegX != -movementThreshold;
+    }
+
+    // How far above the ground a player that didn't send its position can already be on it
+    public static double getGroundThreshold(GrimPlayer player) {
+        return Math.max(player.getMovementThreshold(), SMALLEST_MOVEMENT);
+    }
+
+    // Whether there's less left to the ground than the player can move, they are on it then
+    public static boolean isTooCloseToLand(GrimPlayer player) {
+        return collide(player, 0, -SMALLEST_MOVEMENT, 0).getY() != -SMALLEST_MOVEMENT;
     }
 
     // Call this when there isn't uncertainty on the Y axis
@@ -382,8 +394,18 @@ public final class Collisions {
         return vector.getX() * vector.getX() + vector.getZ() * vector.getZ();
     }
 
+    // Only our collision epsilon reaches the ground. Either they stand on it with a y velocity of 0,
+    // or their last tick of sinking ended exactly on it, in lava that's 0.04 a tick
+    public static boolean barelyReachesGround(double movementY, double collidedY) {
+        return movementY < 0 && movementY != collidedY && collidedY - movementY < 2 * SimpleCollisionBox.COLLISION_EPSILON;
+    }
+
     public static Vector3dm maybeBackOffFromEdge(Vector3dm vec3, GrimPlayer player, boolean overrideVersion) {
-        if (!player.isFlying && player.isSneaking && isAboveGround(player)) {
+        // 1.19+ doesn't hold them back while they move up
+        if (vec3.getY() > 0 && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_19)) return vec3;
+
+        // Goes in .05 steps, a huge velocity would take forever
+        if (!player.isFlying && player.isSneaking && vec3.lengthSquared() < 32 * 32 && isAboveGround(player)) {
             double x = vec3.getX();
             double z = vec3.getZ();
 
@@ -432,8 +454,17 @@ public final class Collisions {
 
     public static boolean isAboveGround(GrimPlayer player) {
         // https://bugs.mojang.com/browse/MC-2404
-        return player.lastOnGround || (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16_2) && (player.fallDistance < player.getMaxUpStep() &&
-                !canFallAtLeast(player, 0.0, 0.0, player.getMaxUpStep() - player.fallDistance)));
+        // Right before it moves the client resets its fall distance for slow falling, up to 26.3 also in water, and lava halves it.
+        // Here ours still has last tick's fall in it
+        double fallDistance = player.fallDistance;
+        if (player.compensatedEntities.getSlowFallingAmplifier().isPresent()) {
+            fallDistance = 0;
+        } else if (player.getClientVersion().isOlderThan(ClientVersion.V_26_4)) {
+            if (player.wasTouchingWater) fallDistance = 0;
+            else if (player.wasTouchingLava) fallDistance *= 0.5;
+        }
+        return player.lastOnGround || (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16_2) && (fallDistance < player.getMaxUpStep() &&
+                !canFallAtLeast(player, 0.0, 0.0, player.getMaxUpStep() - fallDistance)));
     }
 
     // Whether a sneaking player has nothing to stand on within this height, this far from where it is
@@ -508,9 +539,14 @@ public final class Collisions {
             player.stuckSpeedMultiplier = StuckSpeed.SWEET_BERRY_BUSH;
         }
 
-        if (!onlyApplyVelocity && blockType == StateTypes.POWDER_SNOW && blockX == Math.floor(player.x) && blockY == Math.floor(player.y) && blockZ == Math.floor(player.z)
-                && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17)) {
-            player.stuckSpeedMultiplier = StuckSpeed.POWDER_SNOW;
+        if (!onlyApplyVelocity && blockType == StateTypes.POWDER_SNOW && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17)
+                // 1.21.5+ goes by its collision shape here too, that's only 0.9 high after a long fall
+                && (player.getClientVersion().isOlderThan(ClientVersion.V_1_21_5) || player.fallDistance <= 2.5 || player.y + 1.0E-5 < blockY + 0.9)) {
+            player.isInPowderSnow = true;
+            // Touching any of it is enough with the feet in powder snow, a boat doesn't even need that
+            if (!stuckEntityIsLiving || player.compensatedWorld.getBlockType(player.x, player.y, player.z) == StateTypes.POWDER_SNOW) {
+                player.stuckSpeedMultiplier = StuckSpeed.POWDER_SNOW;
+            }
         }
 
         if (blockType == StateTypes.SOUL_SAND && player.getClientVersion().isOlderThan(ClientVersion.V_1_15)) {
@@ -593,6 +629,10 @@ public final class Collisions {
 
     // Implementation of Collisions#handleInsideBlocks for >= 1.21.2
     public static void applyEffectsFromBlocks(GrimPlayer player) {
+        applyEffectsFromBlocks(player, true);
+    }
+
+    public static void applyEffectsFromBlocks(GrimPlayer player, boolean updateFallDistance) {
         if (player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2)) {
             return;
         }
@@ -621,14 +661,15 @@ public final class Collisions {
         player.touchedWaterWhileMoving = false;
         Collisions.resolveBlockEffects(player, player.finalMovementsThisTick);
 
-        // 26.4 scales the fall distance by the fluids it is in, and clears it if it moved through water
-        if (clientVersion.isNewerThanOrEquals(ClientVersion.V_26_4)) {
-            player.fallDistance *= player.touchedWaterWhileMoving ? 0.0F : player.fluidInteraction.getFallDistanceMultiplier();
-        }
-
         if (player.stuckSpeedMultiplier.getX() < 0.9) {
             // Reset fall distance if stuck in block
             player.fallDistance = 0;
+        }
+
+        // 26.4 counts the fall distance here, scales it by the fluids it is in, and clears it if it moved through water
+        if (updateFallDistance && clientVersion.isNewerThanOrEquals(ClientVersion.V_26_4)) {
+            updateFallDistance(player, player.y - player.lastY);
+            player.fallDistance *= player.touchedWaterWhileMoving ? 0.0F : player.fluidInteraction.getFallDistanceMultiplier();
         }
 
         // Flying players are not affected by cobwebs/sweet berry bushes
@@ -637,8 +678,18 @@ public final class Collisions {
         }
     }
 
+    public static void updateFallDistance(GrimPlayer player, double y) {
+        if (player.onGround) {
+            player.fallDistance = 0;
+        } else if (y < 0 && player.getClientVersion() != ClientVersion.V_1_21_4) {
+            // 1.21.4 never checks its own player for fall damage, so it doesn't count this either
+            player.fallDistance -= y;
+        }
+    }
+
     public static void updateStuckSpeed(GrimPlayer player) {
         player.resetStuckSpeedMultiplier();
+        player.isInPowderSnow = false;
         if (player.isFlying) return;
 
         Vector3d position = new Vector3d(player.x, player.y, player.z);

@@ -2,6 +2,7 @@ package ac.grim.grimac.predictionengine.movementtick;
 
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.predictionengine.PlayerBaseTick;
+import ac.grim.grimac.predictionengine.SneakingEstimator;
 import ac.grim.grimac.predictionengine.blockeffects.PotentSulfurGeyser;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngine;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineElytra;
@@ -141,6 +142,9 @@ public class MovementTicker {
     }
 
     public void move(Vector3dm inputVel, Vector3dm collide) {
+        double deltaX = player.clientVelocity.getX(), deltaY = player.clientVelocity.getY(), deltaZ = player.clientVelocity.getZ();
+        player.checkManager.get(SneakingEstimator.class).keepHeldBackVelocity(player.predictedVelocity.preUncertainty);
+
         if (player.stuckSpeedMultiplier.getX() < 0.99) {
             player.clientVelocity = new Vector3dm();
             player.uncertaintyHandler.lastStuckSpeedMultiplier.reset();
@@ -148,7 +152,6 @@ public class MovementTicker {
 
         player.resetStuckSpeedMultiplier();
 
-        double deltaX = player.clientVelocity.getX(), deltaY = player.clientVelocity.getY(), deltaZ = player.clientVelocity.getZ();
         final boolean xAxis;
         final boolean zAxis;
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_18_2)) {
@@ -163,6 +166,11 @@ public class MovementTicker {
             player.horizontalCollision = xAxis || zAxis;
         }
 
+        // Too close to call, so the player decides if the ground stopped them
+        if (!player.onGround && !player.inVehicle() && Collisions.barelyReachesGround(inputVel.getY(), collide.getY())) {
+            inputVel = inputVel.clone().setY(collide.getY());
+        }
+
         player.verticalCollision = inputVel.getY() != collide.getY();
 
         // Avoid order of collisions being wrong because 0.03 movements
@@ -171,9 +179,6 @@ public class MovementTicker {
         // and would require a huge rewrite to support this rare edge case
         boolean calculatedOnGround = (player.verticalCollision && inputVel.getY() < 0.0D);
 
-        // If the player is on the ground with a y velocity of 0, let the player decide (too close to call)
-        if (inputVel.getY() == -SimpleCollisionBox.COLLISION_EPSILON && collide.getY() > -SimpleCollisionBox.COLLISION_EPSILON && collide.getY() <= 0 && !player.inVehicle())
-            calculatedOnGround = player.onGround;
         player.clientClaimsLastOnGround = player.onGround;
 
         // Fix step movement inside of water
@@ -194,10 +199,16 @@ public class MovementTicker {
 
         // This is around the place where the new bounding box gets set
         player.boundingBox = GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z);
+
+        // They hit the ground but there was too little left to move, so they stay a bit above it
+        if (!player.onGround && player.clientClaimsLastOnGround && !player.inVehicle() && inputVel.getY() <= 0 && Collisions.isTooCloseToLand(player)) {
+            player.onGround = true;
+        }
+
         // This is how the player checks for fall damage
         // By running fluid pushing for the player
         final PacketEntity riding = player.compensatedEntities.self.getRiding();
-        // 1.21.4 is broken in some magic way, and 26.4 no longer does this
+        // 1.21.4 never checks its own player for fall damage, and 26.4 no longer does this
         if (player.getClientVersion() != ClientVersion.V_1_21_4 && player.getClientVersion().isOlderThan(ClientVersion.V_26_4)
                 && (!player.wasTouchingWater && (riding == null || (!riding.isBoat && !riding.isHappyGhast)))) {
             if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_21_11)) {
@@ -207,11 +218,13 @@ public class MovementTicker {
             }
         }
 
-        if (player.onGround) {
-            player.fallDistance = 0;
-        } else if (collide.getY() < 0) {
-            player.fallDistance -= collide.getY();
+        if (!player.onGround && collide.getY() < 0) {
             player.vehicleData.lastYd = collide.getY();
+        }
+
+        // 26.4 counts it after the block effects
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_26_4)) {
+            Collisions.updateFallDistance(player, collide.getY());
         }
 
         if (xAxis) player.clientVelocity.setX(BlockProperties.getVelocityAfterHorizontalCollision(player, player.clientVelocity.getX()));

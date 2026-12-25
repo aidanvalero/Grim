@@ -18,6 +18,7 @@ import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Deque;
 import java.util.LinkedList;
@@ -133,11 +134,7 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
                 break; // All knockback after this will have not been applied
             } else if (data.transaction < transactionID) { // This kb has 100% arrived to the player
                 VelocityData velocityData = new VelocityData(data.entityID, data.transaction, data.isSetback, data.vector);
-
-                if (firstBreadOnlyKnockback != null) { // Don't require kb twice
-                    velocityData.offset = data.offset;
-                }
-
+                velocityData.offset = data.offset; // Don't require kb twice
                 lastKnockbackKnownTaken.add(velocityData);
 
                 // Knockback has been applied and is now required, remove it from first bread
@@ -178,8 +175,17 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         double offset = predictionComplete.getOffset();
+        // We can't see that movement, so it most likely took this one there and can't take it again in the next tick
+        if (player.vehicleData.isMovementHidden && predictionComplete.isChecked() && predictionComplete.getData().isTeleport()
+                && player.predictedVelocity.isFirstBreadKb()) {
+            firstBreadOnlyKnockback = null;
+            firstBreadMap.poll();
+        }
+
         if (!predictionComplete.isChecked() || predictionComplete.getData().isTeleport()) {
             forceExempt();
+            // The first tick in a vehicle has room for everything, so we can't tell whether they took it there
+            if (predictionComplete.isChecked()) dontRequireNext(null);
             return;
         }
 
@@ -224,9 +230,35 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
                         reward();
                     }
                 }
-            } else if (threshold > 0.05) {
-                threshold *= multiplier;
+            } else {
+                // The server sends the velocity of a hurt entity twice, they could have taken the second one with the first
+                dontRequireNext(player.likelyKB.vector);
+                if (threshold > 0.05) {
+                    threshold *= multiplier;
+                }
             }
+        }
+    }
+
+    // A vehicle keeps its velocity when it gets teleported, and the client answers that before the vehicle's next tick
+    public void onVehicleTeleport() {
+        final VelocityData knockback = player.likelyKB;
+        if (knockback == null) return;
+
+        player.likelyKB = null;
+        if (knockback.offset == 0) {
+            lastKnockbackKnownTaken.add(knockback); // They could have taken it in the tick before
+        } else {
+            player.clientVelocity = knockback.vector.clone();
+            dontRequireNext(knockback.vector);
+        }
+    }
+
+    // They could have taken this one already
+    private void dontRequireNext(@Nullable Vector3dm vector) {
+        final VelocityData next = firstBreadMap.peek();
+        if (next != null && player.firstBreadKB != null && next.transaction == player.firstBreadKB.transaction && (vector == null || next.vector.equals(vector))) {
+            next.offset = 0;
         }
     }
 

@@ -86,7 +86,12 @@ public class PredictionEngine {
         // Computers are actually really fast at sorting, I don't see sorting as a problem
         possibleVelocities.sort((a, b) -> sortVectorData(a, b, player));
 
-        player.checkManager.get(SneakingEstimator.class).storePossibleVelocities(possibleVelocities);
+        player.checkManager.get(SneakingEstimator.class).storePossibleVelocities(possibleVelocities, speed);
+
+        if (player.supportsEndTick() && !player.inVehicle()
+                && (player.isSneaking || player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(1))) {
+            possibleVelocities = simulateEdge(player, possibleVelocities);
+        }
 
         double bestInput = Double.MAX_VALUE;
 
@@ -127,7 +132,8 @@ public class PredictionEngine {
             Vector3dm realPrimaryPushMovement = output.third();
             Vector3dm outputVel = clampMovementToHardBorder(player, output.second());
 
-            double resultAccuracy = outputVel.distanceSquared(player.actualMovement);
+            // There's nothing to compare a hidden movement with, so it takes the most likely one
+            double resultAccuracy = player.vehicleData.isMovementHidden ? 0 : outputVel.distanceSquared(player.actualMovement);
 
             // Check if this possiblity is zero point zero three and is "close enough" to the player's actual movement
             if (clientVelAfterInput.isZeroPointZeroThree() && resultAccuracy < 0.001 * 0.001) {
@@ -181,6 +187,8 @@ public class PredictionEngine {
 
                 bestInput = resultAccuracy;
             }
+
+            if (player.vehicleData.isMovementHidden) break;
 
             // Close enough, there's no reason to continue our predictions (if either kb or explosion will flag, continue searching)
             if (bestInput < 1e-5 * 1e-5 && !player.checkManager.getKnockbackHandler().wouldFlag() && !player.checkManager.getExplosionHandler().wouldFlag()) {
@@ -239,6 +247,19 @@ public class PredictionEngine {
         }
 
         return new Triple<>(testPrimaryPushMovement, outputVel, primaryPushMovement);
+    }
+
+    // Sneaking only holds back the movement, the client keeps its speed. Try exactly that before guessing the speed
+    private List<VectorData> simulateEdge(GrimPlayer player, List<VectorData> possibleVelocities) {
+        List<VectorData> simulated = new ArrayList<>(possibleVelocities.size() * 2);
+        for (VectorData data : possibleVelocities) {
+            if (data.isFlipItem()) continue;
+            Vector3dm movement = Collisions.maybeBackOffFromEdge(data.vector, player, false);
+            simulated.add(data.returnNewModified(movement, VectorData.VectorType.EdgeBackOff));
+        }
+
+        simulated.addAll(possibleVelocities);
+        return simulated;
     }
 
     // 0.03 has some quite bad interactions with velocity + explosions (one extremely stupid line of code... thanks mojang)
@@ -402,7 +423,8 @@ public class PredictionEngine {
 
     private void addNonEffectiveAI(GrimPlayer player, Set<VectorData> data) {
         // For some reason on 1.21.5+ this no longer applies
-        if (!player.inVehicle() || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5))
+        // Not while it's interpolated either
+        if (!player.inVehicle() || player.vehicleData.lerp != null || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5))
             return;
 
         for (VectorData vectorData : data) {
@@ -500,14 +522,17 @@ public class PredictionEngine {
         if (a.isExplosion())
             aScore -= 5;
 
+        // They could have taken it already, so it's only for when nothing else fits
+        int knockbackScore = player.likelyKB != null && player.likelyKB.offset == 0 ? 1 : -5;
+
         if (a.isKnockback())
-            aScore -= 5;
+            aScore += a.isFirstBreadKb() ? -5 : knockbackScore;
 
         if (b.isExplosion())
             bScore -= 5;
 
         if (b.isKnockback())
-            bScore -= 5;
+            bScore += b.isFirstBreadKb() ? -5 : knockbackScore;
 
         if (a.isFirstBreadExplosion())
             aScore += 1;
@@ -515,11 +540,14 @@ public class PredictionEngine {
         if (b.isFirstBreadExplosion())
             bScore += 1;
 
+        // If we can't see the movement, it most likely took that one already
+        int firstBreadScore = player.vehicleData.isMovementHidden ? -1 : 1;
+
         if (a.isFirstBreadKb())
-            aScore += 1;
+            aScore += firstBreadScore;
 
         if (b.isFirstBreadKb())
-            bScore += 1;
+            bScore += firstBreadScore;
 
         if (a.isFlipItem())
             aScore += 3;
@@ -558,6 +586,8 @@ public class PredictionEngine {
     }
 
     public Vector3dm handleStartingVelocityUncertainty(GrimPlayer player, VectorData vector, Vector3dm targetVec) {
+        if (player.vehicleData.isMovementHidden) return vector.vector.clone();
+
         double avgColliding = Collections.max(player.uncertaintyHandler.collidingEntities);
 
         double additionHorizontal = player.uncertaintyHandler.getOffsetHorizontal(vector);
@@ -658,6 +688,12 @@ public class PredictionEngine {
                     maxVector.setY(player.uncertaintyHandler.thisTickSlimeBlockUncertainty);
                 }
                 if (minVector.getY() > 0) minVector.setY(0);
+                // With slow falling the client keeps bouncing while it stands on the block, and on the way up it gets full gravity.
+                // So it can step off falling faster than slow falling alone would allow
+                if (player.compensatedEntities.getSlowFallingAmplifier().isPresent()) {
+                    double gravity = player.compensatedEntities.self.getAttributeValue(Attributes.GRAVITY);
+                    minVector.setY(Math.min(minVector.getY(), -gravity * BlockProperties.getModifiedAirDrag(0.98F, player)));
+                }
             }
         }
 
@@ -681,11 +717,15 @@ public class PredictionEngine {
         box.combineToMinimum(box.minX, levitation, box.minZ);
 
 
-        SneakingEstimator sneaking = player.checkManager.get(SneakingEstimator.class);
-        box.minX += sneaking.getSneakingPotentialHiddenVelocity().minX;
-        box.minZ += sneaking.getSneakingPotentialHiddenVelocity().minZ;
-        box.maxX += sneaking.getSneakingPotentialHiddenVelocity().maxX;
-        box.maxZ += sneaking.getSneakingPotentialHiddenVelocity().maxZ;
+        boolean edgeSimulated = vector.vectorType == VectorData.VectorType.EdgeBackOff;
+        if (!edgeSimulated) {
+            SneakingEstimator sneaking = player.checkManager.get(SneakingEstimator.class);
+            box.minX += sneaking.getSneakingPotentialHiddenVelocity().minX;
+            box.minZ += sneaking.getSneakingPotentialHiddenVelocity().minZ;
+            box.maxX += sneaking.getSneakingPotentialHiddenVelocity().maxX;
+            box.maxZ += sneaking.getSneakingPotentialHiddenVelocity().maxZ;
+            box.offset(-sneaking.getHeldBackVelocity().getX(), 0, -sneaking.getHeldBackVelocity().getZ());
+        }
 
         SimpleCollisionBox rod = player.uncertaintyHandler.fishingRodPullBox;
         if (rod != null) {
@@ -698,8 +738,9 @@ public class PredictionEngine {
         // With the tick end packet and on foot it gets simulated instead (Collisions.stepOnSlime)
         //
         // Stuck on edge also reduces the player's movement.  It's wrong by 0.05 so hard to implement.
+        // They could have been stuck in ticks without a position too, so the edge from the last one still counts
         boolean slimeSimulated = Collisions.simulatesSlime(player);
-        if (player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(0) || (player.uncertaintyHandler.influencedBySlime() && !slimeSimulated)) {
+        if ((!edgeSimulated && player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(1)) || (player.uncertaintyHandler.influencedBySlime() && !slimeSimulated)) {
             // Avoid changing Y axis
             box.expandToAbsoluteCoordinates(0, box.maxY, 0);
         }
@@ -794,7 +835,14 @@ public class PredictionEngine {
             minVector.setZ(Math.min(minVector.getZ() - pistonZ, pistonZ));
             maxVector.setZ(Math.max(maxVector.getZ() + pistonZ, pistonZ));
         }
-        return VectorUtils.cutBoxToVector(targetVec, minVector, maxVector);
+
+        final Vector3dm result = VectorUtils.cutBoxToVector(targetVec, minVector, maxVector);
+        // The animal is on the ground, without this we'd think it's in the air
+        if (player.inVehicle() && player.compensatedEntities.self.getRiding().isLivingEntity && player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(1) && vector.vector.getY() < result.getY()
+                && Math.abs(Collisions.collide(player, 0, vector.vector.getY(), 0).getY() - targetVec.getY()) < 1e-6) {
+            result.setY(vector.vector.getY());
+        }
+        return result;
     }
 
     public void endOfTick(GrimPlayer player, double d) {
