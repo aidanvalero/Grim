@@ -46,6 +46,8 @@ import java.util.List;
 @UtilityClass
 public final class Collisions {
     public static final double COLLISION_EPSILON = 1.0E-7;
+    // The game disregards movements with a squared length of up to 1e-7, but they still count as a collision
+    private static final double SMALLEST_MOVEMENT = Math.sqrt(1.0E-7);
 
     private static final boolean IS_FOURTEEN = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_14); // Optimization for chunks with empty block count
     private static final List<List<Axis>> allAxisCombinations = Arrays.asList(
@@ -65,7 +67,7 @@ public final class Collisions {
         SimpleCollisionBox oldBB = player.boundingBox;
         player.boundingBox = GetBoundingBox.getBoundingBoxFromPosAndSize(player, x, y, z, 0.6f, 0.06f);
 
-        double movementThreshold = player.getMovementThreshold();
+        double movementThreshold = Math.max(player.getMovementThreshold(), SMALLEST_MOVEMENT);
         double posXZ = collide(player, movementThreshold, -movementThreshold, movementThreshold).getY();
         double negXNegZ = collide(player, -movementThreshold, -movementThreshold, -movementThreshold).getY();
         double posXNegZ = collide(player, movementThreshold, -movementThreshold, -movementThreshold).getY();
@@ -73,6 +75,11 @@ public final class Collisions {
 
         player.boundingBox = oldBB;
         return negXNegZ != -movementThreshold || posXNegZ != -movementThreshold || posXZ != -movementThreshold || posZNegX != -movementThreshold;
+    }
+
+    // Whether there's less left to the ground than the player can move, they are on it then
+    public static boolean isTooCloseToLand(GrimPlayer player) {
+        return collide(player, 0, -SMALLEST_MOVEMENT, 0).getY() != -SMALLEST_MOVEMENT;
     }
 
     // Call this when there isn't uncertainty on the Y axis
