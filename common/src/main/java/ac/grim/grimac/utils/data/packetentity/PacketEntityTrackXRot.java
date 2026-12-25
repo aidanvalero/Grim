@@ -18,10 +18,10 @@ public class PacketEntityTrackXRot extends PacketEntity {
     }
 
     @Override
-    public void onMovement(boolean highBound) {
-        super.onMovement(highBound);
+    public boolean onMovement(boolean highBound) {
         if (steps > 0) {
             interpYaw = interpYaw + ((packetYaw - interpYaw) / steps--);
         }
+        return super.onMovement(highBound);
     }
 }

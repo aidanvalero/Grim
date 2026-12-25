@@ -21,8 +21,11 @@ import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.interpolation.EntityInterpolation;
 import ac.grim.grimac.utils.data.interpolation.EntityInterpolations;
 import ac.grim.grimac.utils.data.TrackedPosition;
+import ac.grim.grimac.utils.data.VehicleLerp;
 import ac.grim.grimac.utils.data.attribute.ValuedAttribute;
 import ac.grim.grimac.utils.enums.Pose;
+import ac.grim.grimac.utils.math.Vector3dm;
+import ac.grim.grimac.utils.math.VectorUtils;
 import com.github.retrooper.packetevents.protocol.attribute.Attribute;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
@@ -50,6 +53,8 @@ import java.util.UUID;
 public class PacketEntity extends TypedPacketEntity {
 
     public final TrackedPosition trackedServerPosition;
+    // What the server said, or what the client had when it last controlled this
+    public boolean onGround;
     protected final Map<Attribute, ValuedAttribute> attributeMap = new IdentityHashMap<>();
     // TODO in what cases is UUID null in 1.9+?
     @Getter
@@ -197,10 +202,9 @@ public class PacketEntity extends TypedPacketEntity {
         }
     }
 
-    public void onMovement(boolean tickingReliably) {
-        if (interpolation != null) {
-            interpolation.tick(tickingReliably);
-        }
+    // Returns whether the client was interpolating it
+    public boolean onMovement(boolean tickingReliably) {
+        return interpolation != null && interpolation.tick(tickingReliably);
     }
 
     public boolean hasPassenger(PacketEntity entity) {
@@ -230,8 +234,10 @@ public class PacketEntity extends TypedPacketEntity {
     // This is for handling riding and entities attached to one another.
     public void setPositionRaw(GrimPlayer player, SimpleCollisionBox box) {
         // I'm disappointed in you mojang.  Please don't set the packet position as it desyncs it...
-        // But let's follow this flawed client-sided logic!
-        this.trackedServerPosition.setPos(new Vector3d((box.maxX - box.minX) / 2 + box.minX, box.minY, (box.maxZ - box.minZ) / 2 + box.minZ));
+        // But let's follow this flawed client-sided logic! (1.21.2 finally fixed it)
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2)) {
+            this.trackedServerPosition.setPos(new Vector3d((box.maxX - box.minX) / 2 + box.minX, box.minY, (box.maxZ - box.minZ) / 2 + box.minZ));
+        }
         // This disables interpolation
         if (interpolation == null) {
             interpolation = EntityInterpolations.create(player, this, box);
@@ -241,6 +247,25 @@ public class PacketEntity extends TypedPacketEntity {
 
     public SimpleCollisionBox getPossibleLocationBoxes() {
         return interpolation.position();
+    }
+
+    // The client has control of this now, but it still finishes the interpolation
+    public VehicleLerp takeControl(boolean tickedAlready) {
+        final SimpleCollisionBox location = getPossibleLocationBoxes();
+        interpolation.confirm(Integer.MAX_VALUE); // It most likely got the last packet too
+        int steps = 0;
+        while (steps < 10 && onMovement(true)) steps++;
+        final Vector3dm target = getCenter(getPossibleLocationBoxes());
+        Vector3dm start = VectorUtils.cutBoxToVector(target, location);
+        if (tickedAlready && steps > 0) {
+            start = start.clone().subtract(target.clone().subtract(start).multiply(1D / steps));
+            steps++;
+        }
+        return new VehicleLerp(start, target, steps, onGround);
+    }
+
+    private static Vector3dm getCenter(SimpleCollisionBox box) {
+        return new Vector3dm((box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, (box.minZ + box.maxZ) / 2);
     }
 
     public SimpleCollisionBox getPossibleCollisionBoxes() {
