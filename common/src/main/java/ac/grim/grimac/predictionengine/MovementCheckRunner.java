@@ -128,11 +128,20 @@ public class MovementCheckRunner extends GrimProcessor {
         // It only sends the target if there's at least one more step, we could be one off
         final Vector3dm sent = new Vector3dm(player.x, player.y, player.z);
         // After a hidden tick we only know the target as well as we predicted that one
-        final double precision = lerp.steps > 1 ? Math.max(1e-4, Math.min(1e-2, movement.length() * 0.5)) : 1e-6;
+        final double precision = lerp.steps > 1 ? Math.max(1e-4, Math.min(1e-2, movement.length() * 0.5)) : Math.max(1e-6, movement.length() * 2e-4 + (lerp.lastPosition == null ? 0 : lerp.uncertainty));
         player.vehicleData.isMovementHidden = lerp.target.distance(sent) < precision && lerp.hiddenTicksLeft-- > 0;
         if (!player.vehicleData.isMovementHidden) {
             lerp.steps = 1;
         } else {
+            // It shows how far the vehicle really got in the last one
+            final Vector3dm error = sent.clone().subtract(lerp.target).setY(0);
+            final double moved = movement.setY(0).lengthSquared();
+            if (moved > 0) {
+                final double friction = GrimMath.clamp(player.clientVelocity.clone().dot(movement) / moved, 0, 1);
+                lerp.position.add(error);
+                player.clientVelocity.add(error.multiply(friction));
+                lerp.uncertainty = 0;
+            }
             lerp.target = sent;
             lerp.steps = Math.max(lerp.steps, 2);
             if (riding.isBoat) {
@@ -141,7 +150,8 @@ public class MovementCheckRunner extends GrimProcessor {
             } else if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)) {
                 // This is the rotation of the target too, but animals already turned to where the player looks
                 if (riding.isHappyGhast || riding instanceof PacketEntityNautilus) {
-                    player.yaw += Location.normalizeYaw(player.vehicleData.playerYaw - player.yaw) * (riding.isHappyGhast ? 0.08F : 0.5F);
+                    lerp.turn(player.yaw, player.vehicleData.playerYaw, riding.isHappyGhast ? 0.08F : 0.5F);
+                    player.yaw = lerp.yaw;
                 } else {
                     player.yaw = player.vehicleData.playerYaw % 360; // Not wrapped, a full turn apart gives slightly different sines
                 }
@@ -219,6 +229,8 @@ public class MovementCheckRunner extends GrimProcessor {
         // Teleports OVERRIDE explosions and knockback
         player.checkManager.getExplosionHandler().forceExempt();
         player.checkManager.getKnockbackHandler().forceExempt();
+
+        if (player.inVehicle()) player.checkManager.getKnockbackHandler().onVehicleTeleport();
 
         player.boundingBox = GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z);
 
@@ -303,7 +315,11 @@ public class MovementCheckRunner extends GrimProcessor {
 
             // The server moved it until now
             if (riding != null && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
-                if (player.vehicleData.lerp == null) player.vehicleData.lerp = riding.takeControl(true);
+                if (player.vehicleData.lerp == null) {
+                    player.vehicleData.lerp = riding.takeControl(true);
+                    // It slows down by 2% per tick until the interpolation starts, and that could have been one tick earlier or later
+                    if (riding.isLivingEntity) player.vehicleData.lerp.uncertainty = Math.hypot(player.clientVelocity.getX(), player.clientVelocity.getZ()) * 0.021;
+                }
                 player.lastOnGround = player.vehicleData.lerp.onGround;
                 final Vector3dm position = player.vehicleData.lerp.position;
                 player.mainSupportingBlockData = MainSupportingBlockPosFinder.findMainSupportingBlockPos(player, player.mainSupportingBlockData, null,

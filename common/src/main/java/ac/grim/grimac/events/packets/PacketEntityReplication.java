@@ -169,7 +169,6 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             double deltaZ = move.getDeltaZ();
             VecDelta delta = null;
 
-            float rotationScale = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3) ? 1F : 0.7111111F;
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3)) {
                 delta = ViaMovementTranslator.convert(player.getClientVersion(), move.getServerVersion(), trackedEntityType(move.getEntityId()), move.getDelta());
             } else if (move.getServerVersion().isNewerThanOrEquals(ServerVersion.V_26_3)) {
@@ -179,7 +178,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 deltaZ = legacyDelta.dz();
             }
 
-            handleMoveEntity(event, move.getEntityId(), deltaX, deltaY, deltaZ, move.getYaw() * rotationScale, move.getPitch() * rotationScale, true, true, move.isOnGround(), delta, null);
+            handleMoveEntity(event, move.getEntityId(), deltaX, deltaY, deltaZ, move.getYaw(), move.getPitch(), true, true, move.isOnGround(), delta, null);
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_TELEPORT) {
             WrapperPlayServerEntityTeleport move = new WrapperPlayServerEntityTeleport(event);
             Vector3d pos = move.getPosition();
@@ -208,8 +207,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             handleMoveEntity(event, move.getId(), pos.getX(), pos.getY(), pos.getZ(), move.getYRot(), move.getXRot(), false, true, move.isOnGround(), null, path);
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_ROTATION) { // Affects interpolation
             WrapperPlayServerEntityRotation move = new WrapperPlayServerEntityRotation(event);
-            float rotationScale = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3) ? 1F : 0.7111111F;
-            handleMoveEntity(event, move.getEntityId(), 0, 0, 0, move.getYaw() * rotationScale, move.getPitch() * rotationScale, true, false, move.isOnGround(), null, null);
+            handleMoveEntity(event, move.getEntityId(), 0, 0, 0, move.getYaw(), move.getPitch(), true, false, move.isOnGround(), null, null);
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_METADATA) {
             WrapperPlayServerEntityMetadata entityMetadata = new WrapperPlayServerEntityMetadata(event);
             schedulePoseTransition(entityMetadata, event);

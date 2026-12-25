@@ -1,5 +1,6 @@
 package ac.grim.grimac.utils.data;
 
+import ac.grim.grimac.utils.math.Location;
 import ac.grim.grimac.utils.math.Vector3dm;
 import org.jetbrains.annotations.Nullable;
 
@@ -14,6 +15,11 @@ public final class VehicleLerp {
     public @Nullable Vector3dm lastPosition;
     public int steps;
     public int hiddenTicksLeft;
+    // How far the target can be off, we can't tell for sure in which tick this started
+    public double uncertainty;
+    // Only for vehicles that turn slowly
+    public float yaw;
+    public int yawSteps;
     public final boolean onGround;
 
     public VehicleLerp(Vector3dm position, Vector3dm target, int steps, boolean onGround) {
@@ -28,5 +34,10 @@ public final class VehicleLerp {
         if (steps <= 0) return;
         position = position.clone().add(target.clone().subtract(position).multiply(1D / steps));
         steps--;
+    }
+
+    public void turn(float targetYaw, float playerYaw, float speed) {
+        if (yawSteps > 0) yaw += Location.normalizeYaw(targetYaw - yaw) / yawSteps--;
+        yaw = (yaw + Location.normalizeYaw(playerYaw - yaw) * speed) % 360;
     }
 }
