@@ -256,7 +256,9 @@ public class PacketEntity extends TypedPacketEntity {
         interpolation.confirm(Integer.MAX_VALUE); // It most likely got the last packet too
         while (locations.size() <= 10 && onMovement(true)) locations.add(getPossibleLocationBoxes());
         int steps = locations.size() - 1;
-        final Vector3dm target = getCenter(locations.get(steps));
+        // It ends up exactly there, 26.4+ has some room for rounding around it
+        final Vector3d serverPosition = trackedServerPosition.getPos();
+        final Vector3dm target = VectorUtils.cutBoxToVector(serverPosition.getX(), serverPosition.getY(), serverPosition.getZ(), locations.get(steps));
         // It most likely started as early as it could, so go by the first tick it could be there
         while (steps > 0 && VectorUtils.cutBoxToVector(target, locations.get(steps - 1)).distance(target) < 1e-6) steps--;
         Vector3dm start = VectorUtils.cutBoxToVector(target, locations.get(0));
@@ -265,10 +267,6 @@ public class PacketEntity extends TypedPacketEntity {
             steps++;
         }
         return new VehicleLerp(start, target, steps, onGround);
-    }
-
-    private static Vector3dm getCenter(SimpleCollisionBox box) {
-        return new Vector3dm((box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, (box.minZ + box.maxZ) / 2);
     }
 
     public SimpleCollisionBox getPossibleCollisionBoxes() {
