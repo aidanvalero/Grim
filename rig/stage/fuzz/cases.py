@@ -1138,6 +1138,33 @@ BY_NAME.update({f'snow-sink-{k}': {'make': snow_sink(k), 'expect': 'nothing'} fo
 BY_NAME.update({f'snow-sink-{k}-{v}': {'make': snow_sink(k, .001 if v == '1.18.1' else 1e-5), 'version': v, 'expect': 'nothing'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(12)})
 
 
+def snow_walk(seed):
+    # 12-24, the video in issue 455: walk into powder snow, freeze for a while, walk back out and around next to it. Clients up to 1.21.4 slow themselves
+    # down by their frozen ticks, those go up by one per tick in there and down by two outside
+    def make(client):
+        r = random.Random(20_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        h = 1 + seed % 2
+        ev = [(2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.2} 0 0'), (6, 'down', 'forward')]
+        t = 6 + r.randint(16, 34)                              # somewhere in the snow
+        ev += [(t, 'up', 'forward')]
+        while t < 205:
+            t += r.choice((3, 12, 30, 55))                     # stand and freeze or thaw
+            ks = r.choice((['forward'], ['back'], ['left'], ['right'], ['forward', 'sprint'], ['forward', 'jump'], ['back', 'jump'], ['forward', 'left'], ['forward', 'sneak']))
+            n = r.randint(8, 40)
+            if t + n > 226: break
+            ev += [(t, 'down', k) for k in ks] + [(t + n, 'up', k) for k in ks]
+            t += n
+        fly = [f'fill {ox - 3} {y + 1} {oz - 5} {ox + 3} {y + 6} {oz + 5} minecraft:air']
+        return {'build': [('fill', (-1, 1, -1, 1, h, 1), 'powder_snow')], 'effects': [], 'yaw': 0.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, fly, fly
+    return make
+
+
+BY_NAME.update({f'snow-walk-{k}': {'make': snow_walk(k), 'expect': 'nothing'} for k in range(24)})
+BY_NAME.update({f'snow-walk-{k}-{v}': {'make': snow_walk(k), 'version': v, 'expect': 'nothing'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(24)})
+
+
 def boat_snow(seed):
     # 12-24: a boat on a slab or a block, the floor under it goes away and it falls into powder snow. Its block effects run twice per tick, so whoever
     # counts the fall in there counts it double: under 2.5 blocks it has to sink in, over that it lands on the snow
