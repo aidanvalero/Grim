@@ -178,6 +178,12 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         double offset = predictionComplete.getOffset();
+        // The first tick in a vehicle counts as a teleport, but that one can take knockback too
+        if (predictionComplete.isChecked() && player.firstBreadKB != null && player.predictedVelocity.isFirstBreadKb()) {
+            firstBreadOnlyKnockback = null;
+            firstBreadMap.poll(); // Remove from map so we don't pull it again
+        }
+
         if (!predictionComplete.isChecked() || predictionComplete.getData().isTeleport()) {
             forceExempt();
             return;
@@ -188,11 +194,6 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
 
         if (player.likelyKB == null && player.firstBreadKB == null) {
             return;
-        }
-
-        if (player.predictedVelocity.isFirstBreadKb()) {
-            firstBreadOnlyKnockback = null;
-            firstBreadMap.poll(); // Remove from map so we don't pull it again
         }
 
         if (wasZero || player.predictedVelocity.isKnockback()) {
