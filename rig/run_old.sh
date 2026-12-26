@@ -41,9 +41,10 @@ start_client() {
   # before 1.20 the client joins while it's still loading, and on software GL the join wins and the first block level
   # event kills it; fuzz/hold_join.py keeps it in the login phase until its log says it's done loading
   # 1.8 only connects once it has loaded, so it needs no hold; it joins straight, with no relay and so no ping
-  if [[ "$v" != 1.21* && "$v" != 1.8* ]]; then
+  # 1.21 needs no hold either, it only goes through the relay (with 0 s) when there should be some ping
+  if [[ "$v" != 1.8* && ( "$v" != 1.21* || -n "$HOLD_LAG_FILE" ) ]]; then
     PORT=$((25610 + i))
-    python3 -I /rig/fuzz/hold_join.py $PORT 25600 /rig/mc-fuzz/$i/logs/latest.log 240 > /out/hold$i.log 2>&1 &
+    python3 -I /rig/fuzz/hold_join.py $PORT 25600 /rig/mc-fuzz/$i/logs/latest.log $([[ "$v" == 1.21* ]] && echo 0 || echo 240) > /out/hold$i.log 2>&1 &
     sleep 1
   fi
   JAVA_TOOL_OPTIONS="-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:$((5005 + i))" \

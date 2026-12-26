@@ -14,6 +14,7 @@ on:
       shards: {description: 'JSON list, each one flies every seed', default: '[0, 1, 2, 3]'}
       old: {description: 'only old clients: case names for 1.18.1 and 1.21.8, comma-separated', default: ''}
       old_versions: {description: 'which two old clients', default: '1.18.1 1.21.8'}
+      lag: {description: 'old clients only, one-way delay in ms both ways, like 40 60 (picked evenly in between)', default: ''}
       server: {description: '1.21.1 or 1.21.11: every client flies on that Paper through ViaVersion (mc 26.3 only)', default: ''}
 permissions:
   contents: read
@@ -86,9 +87,11 @@ jobs:
         env:
           OLD: ${{ inputs.old }}
           OLD_VERSIONS: ${{ inputs.old_versions || '1.18.1 1.21.8' }}
+          LAG: ${{ inputs.lag }}
         run: |
-          mkdir -p mc-cache-old
-          docker run --rm -e FUZZ_RETRY_TIMER=3 -e OLD_VERSIONS -e SERVER_JAVA -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+          mkdir -p mc-cache-old out
+          if [ -n "$LAG" ]; then echo "$LAG" > out/lag.txt; export HOLD_LAG_FILE=/out/lag.txt; echo "lag $LAG ms each way" >> "$GITHUB_STEP_SUMMARY"; fi
+          docker run --rm -e FUZZ_RETRY_TIMER=3 -e OLD_VERSIONS -e HOLD_LAG_FILE -e SERVER_JAVA -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
             bash /run_old.sh ${{ matrix.build }}.jar ${{ matrix.build }} "--seeds $OLD --runs $RUNS"
           cat out/timing.txt >> "$GITHUB_STEP_SUMMARY"
           ls out/suite-*.json | grep -v pace || { echo 'the suite wrote no results'; exit 1; }
