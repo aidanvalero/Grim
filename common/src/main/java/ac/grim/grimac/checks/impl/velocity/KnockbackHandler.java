@@ -196,6 +196,12 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
             return;
         }
 
+        // A knockback small enough to hide in a tick is met by that tick. With no other knockback this tick, the one
+        // hiding is the first bread one
+        if (wasZero && player.likelyKB == null) {
+            player.firstBreadKB.offset = Math.min(player.firstBreadKB.offset, offset);
+        }
+
         // Everything fits right after a vehicle switch, so there they could still take it in the next tick
         if (player.predictedVelocity.isFirstBreadKb() && !player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(1)) {
             firstBreadOnlyKnockback = null;
