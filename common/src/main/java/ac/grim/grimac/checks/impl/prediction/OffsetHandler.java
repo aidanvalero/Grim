@@ -37,6 +37,7 @@ public class OffsetHandler extends Check implements PostPredictionListener {
         if (!predictionComplete.isChecked()) return;
 
         double offset = predictionComplete.getOffset();
+        ac.grim.grimac.utils.anticheat.RodTest.tick(player);
 
         if (COMPLETE_CHANNEL.fire(player, this, offset)) return;
 
