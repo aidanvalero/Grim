@@ -522,7 +522,6 @@ public class PredictionEngine {
 
     public void addExplosionToPossibilities(GrimPlayer player, Set<VectorData> existingVelocities) {
         if (player.likelyExplosions == null && player.firstBreadExplosion == null) return;
-        if (player.inVehicle()) return; // Only the player gets pushed
         for (VectorData vector : new HashSet<>(existingVelocities)) {
             if (player.likelyExplosions != null) {
                 existingVelocities.add(new VectorData(vector.vector.clone().add(player.likelyExplosions.vector), vector, VectorData.VectorType.Explosion));
