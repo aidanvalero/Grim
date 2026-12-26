@@ -120,11 +120,6 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
                 return;
             }
 
-            // 1.21.2+ slows it down in every tick without control and interpolation, this is about the last one
-            if (!player.vehicleData.wasInterpolated && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
-                player.clientVelocity.multiply(0.98);
-            }
-
             // Tick update
             player.compensatedWorld.tickPlayerInPistonPushingArea();
             player.compensatedEntities.tick();
@@ -148,6 +143,11 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             }
             if (player.firstBreadKB != null && player.firstBreadKB.offset != 0) {
                 player.clientVelocity = player.firstBreadKB.vector.clone();
+            }
+
+            // 1.21.2+ slows it down in every tick without control and interpolation, after it took the knockback
+            if (!player.vehicleData.wasInterpolated && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
+                player.clientVelocity.multiply(0.98);
             }
 
             player.firstBreadExplosion = player.checkManager.getExplosionHandler().getFirstBreadAddedExplosion(player.lastTransactionReceived.get());
