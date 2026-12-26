@@ -1130,6 +1130,31 @@ def mixed_floor(make_one):
     return make
 
 
+def running_takeover(seed):
+    # 12-26: mixed-swap gave the stick back after 2 to 14 ticks, the animal was standing still by then and only 4 of 284 hidden ticks ended on another block. Here it gets hurt, runs for
+    # 16 to 30 ticks, and then the stick comes out. Stone and ice under the carpets keep it fast, one stripe of soul sand. Pig (even) or strider (odd), about ten takeovers per flight
+    def make(client):
+        rng = random.Random(39_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'rt{client}'
+        what, stick = ('pig', 'carrot_on_a_stick') if seed % 2 == 0 else ('strider', 'warped_fungus_on_a_stick')
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1.0625} {oz - 3.5} 0 0'), (2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:{stick}'),
+              (3, 'press', 'hotbar 1'), (4, 'rcon', _runner(what, tag, ox + 0.5, y + 1.0625, oz + 0.5)), (14, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+        t = 20
+        while t < 330:
+            ev += [(t, 'rcon', f'damage @e[tag={tag},limit=1] 1 minecraft:generic'), (t + 11, 'rcon', f'damage @e[tag={tag},limit=1] 1 minecraft:generic')]
+            t += rng.randint(16, 30)
+            ev += [(t - 1, 'flick', f'{rng.uniform(-180, 180):.1f} 0.0'), (t, 'press', 'hotbar 0')]
+            t += rng.randint(5, 9)
+            ev.append((t, 'press', 'hotbar 1')); t += 2
+        ev += [(t + 4, 'down', 'sneak'), (t + 8, 'up', 'sneak'), (t + 14, 'grab', 'off')]
+        under = ('smooth_stone', 'packed_ice', 'smooth_stone', 'packed_ice', 'smooth_stone', 'soul_sand')
+        floor = [('fill', (x, 0, -21, x, 0, 21), under[x % 6]) for x in range(-21, 22)] + [('fill', (-21, 0, z, 21, 0, z), under[(z // 3) % 2]) for z in range(-21, 22, 3)]
+        clean = [f'kill @e[tag={tag}]', f'clear {p}']
+        return {'build': _PEN + floor + [('fill', (-21, 1, -21, 21, 1, 21), 'white_carpet')], 'effects': [], 'yaw': 0.0, 'ticks': t + 18, 'events': short_way(ev)}, clean, clean
+    return make
+
+
 def ride_hurt(seed):
     # 12-25: a mob hits the animal you ride. The server sends its velocity twice in that tick, once from the tracker and once because it got hurt, and when the client
     # ticks before it answers the last ping Grim wants the same knockback again a tick later. seed % 4 as in run_mount
@@ -1219,6 +1244,8 @@ ghast_ride = _slow_turner('happy_ghast', 30_224_000, _PEN, 3, 'equipment:{body:{
 nautilus_ride = _slow_turner('nautilus', 31_224_000, _POOL, 3, 'equipment:{saddle:{id:"minecraft:saddle",count:1}}')
 
 
+BY_NAME.update({f'mixed-run-{k}': {'make': running_takeover(k), 'expect': 'nothing: an honest rider'} for k in range(24)})
+BY_NAME.update({f'mixed-run-{k}-{v}': {'make': running_takeover(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 for _n, _f in (('mixed-swap', stick_swap), ('mixed-mount', run_mount)):
     BY_NAME.update({f'{_n}-{k}': {'make': mixed_floor(_f(k)), 'expect': 'nothing: an honest rider'} for k in range(24)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': mixed_floor(_f(k)), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.4', '1.21.8', '1.21.11') for k in range(24)})
