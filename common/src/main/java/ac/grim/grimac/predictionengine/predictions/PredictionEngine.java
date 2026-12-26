@@ -908,8 +908,8 @@ public class PredictionEngine {
             if (player.wasTouchingWater) trueFriction = 0.96;
 
             double maxY = Math.max(box.maxY, box.maxY + ((box.maxY - player.gravity) * verticalDrag));
-            // They could've started swimming up in that tick
-            if (player.wasTouchingWater || player.wasTouchingLava) maxY = Math.max(maxY, (box.maxY + 0.04) * 0.8);
+            // They could've swum up in that tick, .04 before the water slows it down
+            if (player.wasTouchingWater || player.wasTouchingLava) maxY = Math.max(maxY, box.maxY + 0.04 * 0.8);
             double minY = Math.min(box.minY, box.minY + ((box.minY - player.gravity) * verticalDrag));
             double minX = Math.min(box.minX, box.minX + (-player.speed * trueFriction));
             double minZ = Math.min(box.minZ, box.minZ + (-player.speed * trueFriction));
