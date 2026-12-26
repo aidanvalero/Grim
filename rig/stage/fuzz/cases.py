@@ -1234,6 +1234,8 @@ def ride_gear(seed, what):
         horse = _runner('horse', tag, ox + 0.5, y + 1, oz + 0.5)
         if what == 'depth': horse = horse.replace('equipment:{', 'equipment:{body:{id:"minecraft:diamond_horse_armor",count:1,components:{"minecraft:enchantments":{"minecraft:depth_strider":3}}},')
         ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 2.5} 0 0'), (3, 'press', 'hotbar 0'), (4, 'rcon', horse), (6, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+        # attr: the server gave the rider half the gravity and all the movement efficiency, the horse has neither. Soul sand with steps to fall off
+        if what == 'attr': ev += [(5, 'rcon', f'attribute {p} minecraft:gravity base set 0.04'), (5, 'rcon', f'attribute {p} minecraft:movement_efficiency base set 1')]
         if what == 'soul': ev.append((2, 'rcon', f'item replace entity {p} armor.feet with minecraft:netherite_boots[minecraft:enchantments={{"minecraft:soul_speed":3}}]'))
         t, yaw = 26, rng.uniform(-180, 180)
         for _ in range(5):
@@ -1242,7 +1244,8 @@ def ride_gear(seed, what):
             t += n + rng.randint(4, 14); yaw += 180 + rng.uniform(-40, 40)
         ev += [(t, 'down', 'sneak'), (t + 4, 'up', 'sneak'), (t + 10, 'grab', 'off')]
         floor = [('fill', (-21, 0, -21, 21, 0, 21), 'soul_sand')] + [('fill', (-21, 0, z, 21, 0, z + 2), 'smooth_stone') for z in range(-20, 20, 8)] if what == 'soul' else [('fill', (-21, 1, -21, 21, 1, 21), 'water')]
-        clean = [f'kill @e[tag={tag}]', f'clear {p}']
+        if what == 'attr': floor = [('fill', (-21, 0, -21, 21, 0, 21), 'soul_sand')] + [('fill', (-21, 1, z, 21, 1, z + 3), 'smooth_stone') for z in range(-19, 18, 9)]
+        clean = [f'kill @e[tag={tag}]', f'clear {p}'] + ([f'attribute {p} minecraft:gravity base reset', f'attribute {p} minecraft:movement_efficiency base reset'] if what == 'attr' else [])
         return {'build': _PEN + floor, 'effects': [], 'yaw': 0.0, 'ticks': t + 14, 'events': short_way(ev)}, clean, clean
     return make
 
@@ -1347,7 +1350,7 @@ BY_NAME.update({f'ride-hit-{k}-{v}': {'make': ride_hit(k), 'version': v, 'expect
 BY_NAME.update({f'ride-knock-{k}-{v}': {'make': ride_hit(k, True), 'version': v, 'expect': 'nothing: an honest hit'} for v in ('1.14.4', '1.18.1', '1.21.1') for k in range(24)})
 BY_NAME.update({f'boat-boom-{k}': {'make': boat_boom(k), 'expect': 'nothing: an honest boat'} for k in range(24)})
 BY_NAME.update({f'boat-boom-{k}-{v}': {'make': boat_boom(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.4', '1.21.8') for k in range(24)})
-for _w in ('soul', 'depth'):
+for _w in ('soul', 'depth', 'attr'):
     BY_NAME.update({f'ride-{_w}-{k}': {'make': ride_gear(k, _w), 'expect': 'nothing: an honest rider'} for k in range(24)})
     BY_NAME.update({f'ride-{_w}-{k}-{v}': {'make': ride_gear(k, _w), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(24)})
 for _n, _f in (('mixed-swap', stick_swap), ('mixed-mount', run_mount)):
