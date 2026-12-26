@@ -1789,7 +1789,34 @@ def shulker_roof(seed):
     return make
 
 
-for _n, _f in (('shulker-roof', shulker_roof), ('web-hop', web_hop), ('scaf-jump', scaf_jump), ('slime-step', slime_step), ('web-climb', web_climb), ('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
+def boat_exit(seed):
+    # 12-26, boat-water-0 of the PR tables: out of a boat in deep water with jump held. The first tick out isn't checked, and Grim only leaves room for falling in it, not for the .04 a tick of swimming up.
+    # Out by tapping sneak, by the server and by the boat getting destroyed, the keys go down somewhere around it
+    def make(client):
+        r = random.Random(51_226_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'exit{client}'
+        ev = [(1, 'grab', 'on')]
+        t = 4
+        for n in range(4):
+            ev += [(t, 'rcon', f'tp {p} {ox + 0.5} {y + 2} {oz - 3.5} 0 0'), (t + 2, 'rcon', f'summon minecraft:oak_boat {ox + 0.5} {y + 2} {oz + 2.5} {{Tags:["{tag}"]}}'),
+                   (t + 10, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+            a = t + 16; e = a + r.randint(8, 24)
+            for key in r.sample(['forward', 'left', 'right', 'back'], 2): b = r.randint(a, e + 4); ev += [(b, 'down', key), (b + r.randint(4, 20), 'up', key)]
+            j = e + r.randint(-5, 4); ev += [(j, 'down', 'jump'), (j + r.randint(8, 24), 'up', 'jump')]
+            way = (seed + n) % 3
+            if way == 0: ev += [(e, 'down', 'sneak'), (e + r.randint(1, 4), 'up', 'sneak')]
+            elif way == 1: ev.append((e, 'rcon', f'ride {p} dismount'))
+            else: ev.append((e, 'rcon', f'kill @e[tag={tag}]'))
+            t = e + 34; ev.append((t - 2, 'rcon', f'kill @e[tag={tag}]'))
+        ev += [(t + 2, 'grab', 'off')]
+        clean = [f'kill @e[tag={tag}]', f'fill {ox - 10} {y - 2} {oz - 10} {ox + 10} {y + 1} {oz + 10} minecraft:stone']
+        build = [('fill', (-10, -2, -10, 10, 1, 10), 'stone'), ('fill', (-9, -1, -1, 9, 1, 9), 'water')]
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': t + 6, 'events': sorted(ev, key=lambda e: e[0])}, clean[:1], clean[:1]
+    return make
+
+
+for _n, _f in (('boat-exit', boat_exit), ('shulker-roof', shulker_roof), ('web-hop', web_hop), ('scaf-jump', scaf_jump), ('slime-step', slime_step), ('web-climb', web_climb), ('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest player at an edge'} for k in range(48)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
