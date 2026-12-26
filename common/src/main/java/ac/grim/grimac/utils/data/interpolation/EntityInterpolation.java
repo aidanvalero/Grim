@@ -18,6 +18,11 @@ public interface EntityInterpolation {
 
     boolean tickUncertain();
 
+    // 26.3+ looks at this after the step and not before it
+    default boolean hasStepsLeft() {
+        return true;
+    }
+
     void reset(SimpleCollisionBox position);
 
     SimpleCollisionBox position();

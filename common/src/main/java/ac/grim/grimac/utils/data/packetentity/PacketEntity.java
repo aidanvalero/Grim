@@ -208,6 +208,10 @@ public class PacketEntity extends TypedPacketEntity {
         wasInterpolated = interpolation != null && interpolation.tick(tickingReliably);
     }
 
+    public boolean isInterpolating() {
+        return wasInterpolated && interpolation.hasStepsLeft();
+    }
+
     public boolean hasPassenger(PacketEntity entity) {
         return passengers.contains(entity);
     }
