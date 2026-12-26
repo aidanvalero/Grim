@@ -1409,7 +1409,25 @@ def exact_corner(seed):
     return make
 
 
-for _n, _f in (('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
+def tower(seed):
+    # 12-25: a block change can get tied to a transaction the client already answered, then the floor is gone for Grim before the client even hears about it (0.5 to 2.5% of the block changes in the
+    # recordings). A tower that loses its top floor every 9 to 12 ticks, they walk in circles on it and only ever fall one block
+    def make(client):
+        r = random.Random(36_226_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, H = f'AidanFuzz{client}', fuzz.FLOOR_Y, 40
+        ev = [(1, 'grab', 'on'), (4, 'rcon', f'tp {p} {ox + 0.5} {y + 1 + H} {oz + 0.5} 0 0'), (18, 'down', 'forward')]
+        t, yaw, turn = 26, 0, r.choice((-1, 1))
+        for n in range(H - 2):
+            ev.append((t, 'rcon', f'fill {ox - 3} {y + H - n} {oz - 3} {ox + 3} {y + H - n} {oz + 3} minecraft:air')); t += r.randint(9, 12)
+        for k in range(20, t, 4): yaw = (yaw + turn * 50) % 360; ev.append((k, 'look', f'{yaw if yaw <= 180 else yaw - 360} 0'))
+        ev += [(t, 'up', 'forward'), (t + 3, 'grab', 'off')]
+        clean = [f'fill {ox - 5} {y + 1} {oz - 5} {ox + 5} {y + H + 4} {oz + 5} minecraft:air']
+        return {'build': [('fill', (-3, 1, -3, 3, H, 3), 'stone')], 'effects': [], 'yaw': 0.0, 'ticks': t + 6, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _n, _f in (('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest player at an edge'} for k in range(48)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
