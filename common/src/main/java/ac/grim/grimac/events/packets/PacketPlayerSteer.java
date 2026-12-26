@@ -136,15 +136,18 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
 
             // Update knockback and explosions after getting the vehicle
             int controllingEntityId = player.inVehicle() ? player.getRidingVehicleId() : player.entityID;
-            player.firstBreadKB = player.checkManager.getKnockbackHandler().calculateFirstBreadKnockback(controllingEntityId, player.lastTransactionReceived.get());
-            player.likelyKB = player.checkManager.getKnockbackHandler().calculateRequiredKB(controllingEntityId, player.lastTransactionReceived.get(), false);
+            // This is about the last tick, what came in since then is for the next one
+            int transaction = player.packetStateData.lastSteerTransaction;
+            player.firstBreadKB = player.checkManager.getKnockbackHandler().calculateFirstBreadKnockback(controllingEntityId, transaction);
+            player.likelyKB = player.checkManager.getKnockbackHandler().calculateRequiredKB(controllingEntityId, transaction, false);
 
             // The player still applies kb even if they aren't in control of the vehicle, for some reason
-            if (player.firstBreadKB != null) {
-                player.clientVelocity = player.firstBreadKB.vector;
+            // The unsure one is the newer one. An offset of 0 means they could have taken it in the tick before already
+            if (player.likelyKB != null && player.likelyKB.offset != 0) {
+                player.clientVelocity = player.likelyKB.vector.clone();
             }
-            if (player.likelyKB != null) {
-                player.clientVelocity = player.likelyKB.vector;
+            if (player.firstBreadKB != null && player.firstBreadKB.offset != 0) {
+                player.clientVelocity = player.firstBreadKB.vector.clone();
             }
 
             player.firstBreadExplosion = player.checkManager.getExplosionHandler().getFirstBreadAddedExplosion(player.lastTransactionReceived.get());
@@ -153,6 +156,7 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             // Not responsible for applying knockback/explosions
             player.checkManager.getExplosionHandler().forceExempt();
             player.checkManager.getKnockbackHandler().forceExempt();
+            player.checkManager.getKnockbackHandler().dontRequireTwice();
 
             // Set position now to support "dummy" riding without control
             // Warning - on pigs and striders players, can turn into dummies independent of whether they have
@@ -180,6 +184,7 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
         }
 
         player.packetStateData.receivedSteerVehicle = true;
+        player.packetStateData.lastSteerTransaction = player.lastTransactionReceived.get();
     }
 
 }
