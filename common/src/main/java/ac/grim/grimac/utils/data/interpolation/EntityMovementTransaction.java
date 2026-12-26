@@ -19,20 +19,22 @@ public final class EntityMovementTransaction implements Runnable {
     private final boolean hasPos;
     private final double x, y, z;
     private final boolean positionSync;
+    private final boolean onGround;
     private final int transaction;
     // when the server sent this update: the client can't have applied it any earlier
     private final long sentNanos;
     private boolean started;
+    private PacketEntity receiver;
 
     @Override
     public void run() {
-        PacketEntity receiver = player.compensatedEntities.getEntity(entityId);
         if (started) {
             if (receiver != null) receiver.onSecondTransaction(transaction);
             return;
         }
 
         started = true;
+        receiver = player.compensatedEntities.getEntity(entityId);
         if (receiver == null) {
             return;
         }
@@ -43,6 +45,7 @@ public final class EntityMovementTransaction implements Runnable {
         }
 
         receiver.pendingUpdateSentNanos = sentNanos;
+        receiver.onGround = onGround;
         receiver.onFirstTransaction(relative, hasPos, x, y, z, yaw, pitch, player, path, positionSync, transaction);
     }
 }

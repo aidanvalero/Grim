@@ -21,8 +21,11 @@ import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.interpolation.EntityInterpolation;
 import ac.grim.grimac.utils.data.interpolation.EntityInterpolations;
 import ac.grim.grimac.utils.data.TrackedPosition;
+import ac.grim.grimac.utils.data.VehicleLerp;
 import ac.grim.grimac.utils.data.attribute.ValuedAttribute;
 import ac.grim.grimac.utils.enums.Pose;
+import ac.grim.grimac.utils.math.Vector3dm;
+import ac.grim.grimac.utils.math.VectorUtils;
 import com.github.retrooper.packetevents.protocol.attribute.Attribute;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
@@ -34,6 +37,7 @@ import com.github.retrooper.packetevents.util.Vector3d;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import lombok.Getter;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -51,6 +55,10 @@ public class PacketEntity extends TypedPacketEntity {
     public final TrackedPosition trackedServerPosition;
     // when the server sent the update being applied now (0 when there is none, e.g. the spawn); for ReachInterpolationData
     public long pendingUpdateSentNanos;
+    // What the server said, or what the client had when it last controlled this
+    public boolean onGround;
+    // Whether the client was interpolating it in the last tick
+    public boolean wasInterpolated;
     protected final Map<Attribute, ValuedAttribute> attributeMap = new IdentityHashMap<>();
     // TODO in what cases is UUID null in 1.9+?
     @Getter
@@ -61,7 +69,7 @@ public class PacketEntity extends TypedPacketEntity {
     public boolean isDead = false;
     public boolean isBaby = false;
     public boolean hasGravity = true;
-    private final GrimPlayer player;
+    protected final GrimPlayer player;
     private EntityInterpolation interpolation;
     private Object2IntMap<PotionType> potionsMap = null;
     public boolean trackEntityEquipment = false;
@@ -92,26 +100,27 @@ public class PacketEntity extends TypedPacketEntity {
         this.interpolation = EntityInterpolations.create(player, this, new SimpleCollisionBox(pos.x, pos.y, pos.z, pos.x, pos.y, pos.z, false));
     }
 
-    protected void trackAttribute(ValuedAttribute valuedAttribute) {
-        if (attributeMap.containsKey(valuedAttribute.attribute())) {
+    protected void trackAttribute(@NotNull Attribute attribute, @NotNull ValuedAttribute valuedAttribute) {
+        if (attributeMap.containsKey(attribute)) {
             throw new IllegalArgumentException("Attribute already exists on entity!");
         }
-        attributeMap.put(valuedAttribute.attribute(), valuedAttribute);
+
+        attributeMap.put(attribute, valuedAttribute);
     }
 
     protected void initAttributes(GrimPlayer player) {
-        trackAttribute(ValuedAttribute.ranged(Attributes.SCALE, 1.0, 0.0625, 16)
+        trackAttribute(Attributes.SCALE, ValuedAttribute.ranged(1.0, 0.0625, 16)
                 .requiredVersion(player, ClientVersion.V_1_20_5)
                 .withGetRewriter(this::clampScale));
-        trackAttribute(ValuedAttribute.ranged(Attributes.STEP_HEIGHT, 0.6f, 0, 10)
+        trackAttribute(Attributes.STEP_HEIGHT, ValuedAttribute.ranged(0.6f, 0, 10)
                 .requiredVersion(player, ClientVersion.V_1_20_5));
-        trackAttribute(ValuedAttribute.ranged(Attributes.GRAVITY, 0.08, -1, 1)
+        trackAttribute(Attributes.GRAVITY, ValuedAttribute.ranged(isBoat ? 0.04 : 0.08, -1, 1)
                 .requiredVersion(player, ClientVersion.V_1_20_5));
-        trackAttribute(ValuedAttribute.ranged(Attributes.AIR_DRAG_MODIFIER, 1.0, 0, 2048)
+        trackAttribute(Attributes.AIR_DRAG_MODIFIER, ValuedAttribute.ranged(isBoat ? 0.0 : 1.0, 0, 2048)
                 .requiredVersion(player, ClientVersion.V_26_2));
-        trackAttribute(ValuedAttribute.ranged(Attributes.BOUNCINESS, 0.0, 0, 1)
+        trackAttribute(Attributes.BOUNCINESS, ValuedAttribute.ranged(0.0, 0, 1)
                 .requiredVersion(player, ClientVersion.V_26_2));
-        trackAttribute(ValuedAttribute.ranged(Attributes.FRICTION_MODIFIER, 1.0, 0, 2048)
+        trackAttribute(Attributes.FRICTION_MODIFIER, ValuedAttribute.ranged(1.0, 0, 2048)
                 .requiredVersion(player, ClientVersion.V_26_2));
     }
 
@@ -198,9 +207,7 @@ public class PacketEntity extends TypedPacketEntity {
     }
 
     public void onMovement(boolean tickingReliably) {
-        if (interpolation != null) {
-            interpolation.tick(tickingReliably);
-        }
+        wasInterpolated = interpolation != null && interpolation.tick(tickingReliably);
     }
 
     public boolean hasPassenger(PacketEntity entity) {
@@ -230,8 +237,10 @@ public class PacketEntity extends TypedPacketEntity {
     // This is for handling riding and entities attached to one another.
     public void setPositionRaw(GrimPlayer player, SimpleCollisionBox box) {
         // I'm disappointed in you mojang.  Please don't set the packet position as it desyncs it...
-        // But let's follow this flawed client-sided logic!
-        this.trackedServerPosition.setPos(new Vector3d((box.maxX - box.minX) / 2 + box.minX, box.minY, (box.maxZ - box.minZ) / 2 + box.minZ));
+        // But let's follow this flawed client-sided logic! (1.21.2 finally fixed it)
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2)) {
+            this.trackedServerPosition.setPos(new Vector3d((box.maxX - box.minX) / 2 + box.minX, box.minY, (box.maxZ - box.minZ) / 2 + box.minZ));
+        }
         // This disables interpolation
         if (interpolation == null) {
             interpolation = EntityInterpolations.create(player, this, box);
@@ -243,13 +252,42 @@ public class PacketEntity extends TypedPacketEntity {
         return interpolation.position();
     }
 
+    // The client has control of this now, but it still finishes the interpolation
+    public VehicleLerp takeControl(boolean tickedAlready) {
+        final Vector3dm earliest = interpolation.earliestPosition();
+        final List<SimpleCollisionBox> locations = new ArrayList<>();
+        locations.add(getPossibleLocationBoxes());
+        interpolation.confirm(Integer.MAX_VALUE); // It most likely got the last packet too
+        for (onMovement(true); wasInterpolated && locations.size() <= 10; onMovement(true)) locations.add(getPossibleLocationBoxes());
+        int steps = locations.size() - 1;
+        // It ends up exactly there, 26.4+ has some room for rounding around it
+        final Vector3d serverPosition = trackedServerPosition.getPos();
+        final Vector3dm target = VectorUtils.cutBoxToVector(serverPosition.getX(), serverPosition.getY(), serverPosition.getZ(), locations.get(steps));
+        // It most likely started as early as it could, so go by the first tick it could be there
+        while (steps > 0 && VectorUtils.cutBoxToVector(target, locations.get(steps - 1)).distance(target) < 1e-6) steps--;
+        Vector3dm start = earliest != null ? earliest : VectorUtils.cutBoxToVector(target, locations.get(0));
+        List<Vector3dm> path = null;
+        if (earliest == null) {
+            path = new ArrayList<>();
+            for (int i = tickedAlready ? 0 : 1; i <= steps; i++) {
+                final Vector3dm straight = target.clone().subtract(start).multiply((double) i / Math.max(1, steps)).add(start);
+                path.add(VectorUtils.cutBoxToVector(straight, locations.get(i)).subtract(target));
+            }
+        }
+        if (tickedAlready && steps > 0) {
+            start = start.clone().subtract(target.clone().subtract(start).multiply(1D / steps));
+            steps++;
+        }
+        return new VehicleLerp(start, target, steps, onGround, path);
+    }
+
     public SimpleCollisionBox getPossibleCollisionBoxes() {
         return interpolation.hitbox(player, this);
     }
 
     public OptionalInt getPotionEffectLevel(PotionType effect) {
-        final int amplifier = potionsMap == null ? -1 : potionsMap.getInt(effect);
-        return amplifier == -1 ? OptionalInt.empty() : OptionalInt.of(amplifier);
+        // A signed legacy amplifier can itself be -1.
+        return hasPotionEffect(effect) ? OptionalInt.of(potionsMap.getInt(effect)) : OptionalInt.empty();
     }
 
     public boolean hasPotionEffect(PotionType effect) {
@@ -259,7 +297,6 @@ public class PacketEntity extends TypedPacketEntity {
     public void addPotionEffect(PotionType effect, int amplifier) {
         if (potionsMap == null) {
             potionsMap = new Object2IntOpenHashMap<>();
-            potionsMap.defaultReturnValue(-1);
         }
         potionsMap.put(effect, amplifier);
     }
