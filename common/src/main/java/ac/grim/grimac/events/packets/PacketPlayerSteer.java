@@ -85,7 +85,7 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_6)) {
                 boolean startedSneaking = !player.isSneaking && input.isShift();
                 player.isSneaking = input.isShift();
-                if (startedSneaking) player.checkManager.get(SneakingEstimator.class).onStartSneaking();
+                if (startedSneaking) player.checkManager.get(SneakingEstimator.class).lookForEdge();
             }
 
             player.packetStateData.knownInput = new KnownInput(input.isForward(), input.isBackward(), input.isLeft(), input.isRight(), input.isJump(), input.isShift(), input.isSprint());

@@ -49,7 +49,7 @@ public class PacketEntityAction extends PacketListenerAbstract {
                 }
                 case START_SNEAKING -> {
                     player.isSneaking = true;
-                    player.checkManager.get(SneakingEstimator.class).onStartSneaking();
+                    player.checkManager.get(SneakingEstimator.class).lookForEdge();
                 }
                 case STOP_SNEAKING -> player.isSneaking = false;
                 case START_FLYING_WITH_ELYTRA -> {
