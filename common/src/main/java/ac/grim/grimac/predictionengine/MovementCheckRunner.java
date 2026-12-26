@@ -178,10 +178,13 @@ public class MovementCheckRunner extends GrimProcessor {
             return;
         }
 
-        // Floating a boat can change lastY
-        lerp.position = player.vehicleData.isMovementHidden
-                ? new Vector3dm(player.lastX, player.lastY, player.lastZ).add(player.predictedVelocity.vector)
-                : new Vector3dm(player.x, player.y, player.z);
+        lerp.position = new Vector3dm(player.x, player.y, player.z);
+        // Everything else goes by the packet
+        if (player.vehicleData.isMovementHidden) {
+            player.x = lerp.target.getX();
+            player.y = lerp.target.getY();
+            player.z = lerp.target.getZ();
+        }
     }
 
     private void handleTeleport(PositionUpdate update) {
@@ -319,7 +322,7 @@ public class MovementCheckRunner extends GrimProcessor {
                 }
                 player.lastOnGround = player.vehicleData.lerp.onGround;
                 final Vector3dm position = player.vehicleData.lerp.position;
-                player.mainSupportingBlockData = MainSupportingBlockPosFinder.findMainSupportingBlockPos(player, player.mainSupportingBlockData, null,
+                player.mainSupportingBlockData = MainSupportingBlockPosFinder.findMainSupportingBlockPos(player, position, player.mainSupportingBlockData, null,
                         GetBoundingBox.getCollisionBoxForPlayer(player, position.getX(), position.getY(), position.getZ()), player.lastOnGround);
             }
 
