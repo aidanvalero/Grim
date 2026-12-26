@@ -123,6 +123,11 @@ public class PredictionEngine {
         float stepUpHeight = player.getMaxUpStep();
         for (VectorData clientVelAfterInput : possibleVelocities) {
             Vector3dm primaryPushMovement = handleStartingVelocityUncertainty(player, clientVelAfterInput, player.actualMovement);
+            // A step up from slime can look like a bounce, but then we'd think they're in the air
+            if (player.uncertaintyHandler.influencedByBouncyBlock() && clientVelAfterInput.vector.getY() < 0 && primaryPushMovement.getY() > 0
+                    && Math.abs(Collisions.collide(player, primaryPushMovement.getX(), clientVelAfterInput.vector.getY(), primaryPushMovement.getZ()).getY() - player.actualMovement.getY()) < 1e-6) {
+                primaryPushMovement.setY(0);
+            }
 
             Vector3dm bestTheoreticalCollisionResult = VectorUtils.cutBoxToVector(player.actualMovement, new SimpleCollisionBox(0, Math.min(0, primaryPushMovement.getY()), 0, primaryPushMovement.getX(), Math.max(stepUpHeight, primaryPushMovement.getY()), primaryPushMovement.getZ()).sort());
             double theoreticalAccuracy = bestTheoreticalCollisionResult.distanceSquared(player.actualMovement);
@@ -758,6 +763,7 @@ public class PredictionEngine {
         // Hidden slime block bounces by missing idle tick and 0.03
         // Not for ridden mobs, they move every tick so the bounce is never hidden
         if (player.uncertaintyHandler.influencedByBouncyBlock() && !(player.inVehicle() && player.compensatedEntities.self.getRiding().isLivingEntity)) {
+<<<<<<< 995ad6380b3ab3dcc6405226d929f8fcc6f0e503
             double hiddenBounce = player.uncertaintyHandler.thisTickSlimeBlockUncertainty;
             // That is the fall speed of the tick before, which is 0 when the tick before started more than 0.03 above
             // the block. A fall can end within 0.03 above it, then the landing is the hidden tick and this tick's own
@@ -772,6 +778,18 @@ public class PredictionEngine {
                     boolean isStep = vector.vector.getY() < 0 && targetVec.getY() > 0
                             && Math.abs(Collisions.collide(player, targetVec.getX(), vector.vector.getY(), targetVec.getZ()).getY() - targetVec.getY()) < 1e-6;
                     maxVector.setY(isStep ? 0 : hiddenBounce);
+||||||| fix/step-on-slime-3
+            if (player.uncertaintyHandler.thisTickSlimeBlockUncertainty != 0 && !vector.isJump()) { // jumping overrides slime block
+                if (player.uncertaintyHandler.thisTickSlimeBlockUncertainty > maxVector.getY()) {
+                    // A step up can look like a bounce, but then we'd think they're in the air
+                    boolean isStep = vector.vector.getY() < 0 && targetVec.getY() > 0
+                            && Math.abs(Collisions.collide(player, targetVec.getX(), vector.vector.getY(), targetVec.getZ()).getY() - targetVec.getY()) < 1e-6;
+                    maxVector.setY(isStep ? 0 : player.uncertaintyHandler.thisTickSlimeBlockUncertainty);
+=======
+            if (player.uncertaintyHandler.thisTickSlimeBlockUncertainty != 0 && !vector.isJump()) { // jumping overrides slime block
+                if (player.uncertaintyHandler.thisTickSlimeBlockUncertainty > maxVector.getY()) {
+                    maxVector.setY(player.uncertaintyHandler.thisTickSlimeBlockUncertainty);
+>>>>>>> fix/step-on-slime-4
                 }
                 if (minVector.getY() > 0) minVector.setY(0);
                 // With slow falling the client keeps bouncing while it stands on the block, and on the way up it gets full gravity.
