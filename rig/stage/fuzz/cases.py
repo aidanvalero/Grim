@@ -1276,7 +1276,7 @@ def ride_hit(seed, sword=False):
             h = t + rng.randint(9, 16)
             while h < t + 32:
                 ev += [(h - 4, 'rcon', f'execute as {p} at @s anchored eyes positioned ^ ^ ^3.3 run summon minecraft:minecart ~ ~-0.35 ~ {{NoGravity:1b,Silent:1b,Tags:["{cart}"]}}'),
-                       (h, 'down', 'attack'), (h + 2, 'up', 'attack'), (h + 2, 'rcon', f'kill @e[tag={cart}]')]; h += rng.randint(15, 19)
+                       (h, 'lclick', ''), (h + 2, 'rcon', f'kill @e[tag={cart}]')]; h += rng.randint(15, 19)      # 12-26: held the key down before, that never hits anything
             ev += [(t + 34, 'up', 'forward')] + ([] if sword else [(t + 34, 'up', 'sprint')]); t += 46; yaw += 180 + rng.uniform(-20, 20)
         ev += [(t, 'down', 'sneak'), (t + 4, 'up', 'sneak'), (t + 10, 'grab', 'off')]
         clean = [f'kill @e[tag={tag}]', f'kill @e[tag={cart}]', f'clear {p}']
