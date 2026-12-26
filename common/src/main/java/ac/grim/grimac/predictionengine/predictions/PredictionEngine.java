@@ -66,7 +66,8 @@ public class PredictionEngine {
         List<VectorData> possibleVelocities = applyInputsToVelocityPossibilities(player, init, speed);
 
         // If the player took knockback or explosions, we must do predictions to check their offset
-        if (player.couldSkipTick) {
+        // That can be left from when they were on foot, and nothing would rule it out in a hidden tick
+        if (player.couldSkipTick && !player.vehicleData.isMovementHidden) {
             addZeroPointThreeToPossibilities(speed, player, possibleVelocities);
         }
 
@@ -416,8 +417,16 @@ public class PredictionEngine {
     private void addNonEffectiveAI(GrimPlayer player, Set<VectorData> data) {
         // For some reason on 1.21.5+ this no longer applies
         // Not while it's interpolated either
-        if (!player.inVehicle() || player.vehicleData.lerp != null || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5))
+        if (!player.inVehicle() || player.vehicleData.isMovementHidden || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5))
             return;
+
+        // The interpolation could be over already, a vehicle that stands still looks the same
+        if (player.vehicleData.lerp != null) {
+            for (VectorData vectorData : new HashSet<>(data)) {
+                data.add(vectorData.returnNewModified(vectorData.vector.clone().multiply(0.98), vectorData.vectorType));
+            }
+            return;
+        }
 
         for (VectorData vectorData : data) {
             vectorData.vector = vectorData.vector.clone().multiply(0.98);
@@ -516,15 +525,16 @@ public class PredictionEngine {
 
         // They could have taken it already, so it's only for when nothing else fits
         int knockbackScore = player.likelyKB != null && player.likelyKB.offset == 0 ? 1 : -5;
+        int firstBreadKnockbackScore = player.firstBreadKB != null && player.firstBreadKB.offset == 0 ? 2 : -5;
 
         if (a.isKnockback())
-            aScore += a.isFirstBreadKb() ? -5 : knockbackScore;
+            aScore += a.isFirstBreadKb() ? firstBreadKnockbackScore : knockbackScore;
 
         if (b.isExplosion())
             bScore -= 5;
 
         if (b.isKnockback())
-            bScore += b.isFirstBreadKb() ? -5 : knockbackScore;
+            bScore += b.isFirstBreadKb() ? firstBreadKnockbackScore : knockbackScore;
 
         if (a.isFirstBreadExplosion())
             aScore += 1;

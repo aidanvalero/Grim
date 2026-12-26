@@ -120,11 +120,6 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
                 return;
             }
 
-            // 1.21.2+ slows it down in every tick without control and interpolation, this is about the last one
-            if (!player.vehicleData.wasInterpolated && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
-                player.clientVelocity.multiply(0.98);
-            }
-
             // Tick update
             player.compensatedWorld.tickPlayerInPistonPushingArea();
             player.compensatedEntities.tick();
@@ -140,11 +135,17 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             player.likelyKB = player.checkManager.getKnockbackHandler().calculateRequiredKB(controllingEntityId, player.lastTransactionReceived.get(), false);
 
             // The player still applies kb even if they aren't in control of the vehicle, for some reason
-            if (player.firstBreadKB != null) {
-                player.clientVelocity = player.firstBreadKB.vector;
+            // Not again if they could have taken it in the last tick
+            if (player.firstBreadKB != null && player.firstBreadKB.offset != 0) {
+                player.clientVelocity = player.firstBreadKB.vector.clone();
             }
-            if (player.likelyKB != null) {
-                player.clientVelocity = player.likelyKB.vector;
+            if (player.likelyKB != null && player.likelyKB.offset != 0) {
+                player.clientVelocity = player.likelyKB.vector.clone();
+            }
+
+            // 1.21.2+ slows it down in every tick without control and interpolation, a knockback from right before it too
+            if (!player.vehicleData.wasInterpolated && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
+                player.clientVelocity = player.clientVelocity.clone().multiply(0.98);
             }
 
             player.firstBreadExplosion = player.checkManager.getExplosionHandler().getFirstBreadAddedExplosion(player.lastTransactionReceived.get());

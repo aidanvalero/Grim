@@ -129,6 +129,7 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
         while (data != null) {
             if (data.transaction == transactionID) { // First bread knockback
                 firstBreadOnlyKnockback = new VelocityData(data.entityID, data.transaction, data.isSetback, data.vector);
+                firstBreadOnlyKnockback.offset = data.offset;
                 //firstBreadMap.poll();
                 break; // All knockback after this will have not been applied
             } else if (data.transaction < transactionID) { // This kb has 100% arrived to the player
@@ -174,13 +175,6 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         double offset = predictionComplete.getOffset();
-        // We can't see that movement, so it most likely took this one there and can't take it again in the next tick
-        if (player.vehicleData.isMovementHidden && predictionComplete.isChecked() && predictionComplete.getData().isTeleport()
-                && player.predictedVelocity.isFirstBreadKb()) {
-            firstBreadOnlyKnockback = null;
-            firstBreadMap.poll();
-        }
-
         if (!predictionComplete.isChecked() || predictionComplete.getData().isTeleport()) {
             forceExempt();
             // The first tick in a vehicle has room for everything, so it always fits there
@@ -195,7 +189,8 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
             return;
         }
 
-        if (player.predictedVelocity.isFirstBreadKb()) {
+        // Everything fits right after a vehicle switch and in a hidden tick, so there they could still take it in the next one
+        if (player.predictedVelocity.isFirstBreadKb() && !player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(1) && !player.vehicleData.isMovementHidden) {
             firstBreadOnlyKnockback = null;
             firstBreadMap.poll(); // Remove from map so we don't pull it again
         } else {
