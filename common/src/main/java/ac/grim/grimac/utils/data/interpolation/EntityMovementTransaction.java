@@ -37,6 +37,12 @@ public final class EntityMovementTransaction implements Runnable {
             return;
         }
 
+        final boolean isSteered = receiver == player.compensatedEntities.self.getRiding() && !player.vehicleData.wasVehicleSwitch && !player.packetStateData.receivedSteerVehicle;
+        if (relative && isSteered && player.forgetsServerPositionOfVehicle()) {
+            receiver = null;
+            return;
+        }
+
         if (receiver instanceof PacketEntityTrackXRot rotation && yaw != null) {
             rotation.packetYaw = yaw;
             rotation.steps = receiver.isBoat && player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2) ? 10 : 3;

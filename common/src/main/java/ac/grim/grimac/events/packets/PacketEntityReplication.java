@@ -109,14 +109,18 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         PacketEntity playerVehicle = player.compensatedEntities.self.getRiding();
         // 1.21.2+ keeps interpolating it, the movement check needs to know where to
         boolean isTakingControl = player.vehicleData.wasVehicleSwitch && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2);
+        // Up to 1.21.1 nothing tells us when a tick ends. If there was no vehicle move in the last one they didn't steer it there
+        boolean isDummy = player.vehicleData.lastDummy || player.packetStateData.receivedSteerVehicle && player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2);
         for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
-            if (entity == playerVehicle && !player.vehicleData.lastDummy && !isTakingControl) {
+            if (entity == playerVehicle && !isDummy && !isTakingControl) {
                 // The player has this as their vehicle, so they aren't interpolating it.
                 // And it isn't a dummy position
                 entity.setPositionRaw(player, entity.getPossibleLocationBoxes());
                 entity.onGround = player.lastOnGround;
                 player.vehicleData.wasInterpolated = false;
+                player.vehicleData.lastBox = null;
             } else {
+                if (entity == playerVehicle) player.vehicleData.lastBox = entity.getPossibleCollisionBoxes().copy();
                 entity.onMovement(isTickingReliably);
                 if (entity == playerVehicle) player.vehicleData.wasInterpolated = entity.isInterpolating();
             }
