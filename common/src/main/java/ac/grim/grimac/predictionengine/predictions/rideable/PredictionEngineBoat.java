@@ -14,6 +14,8 @@ import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
@@ -209,6 +211,11 @@ public class PredictionEngineBoat extends PredictionEngine {
     @Override
     public Set<VectorData> fetchPossibleStartTickVectors(GrimPlayer player) {
         Set<VectorData> vectors = player.getPossibleVelocities();
+        // Before 26.4 the server just sends the new velocity of the boat
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_4)
+                && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_26_4)) {
+            addExplosionToPossibilities(player, vectors);
+        }
         addFluidPushingToStartingVectors(player, vectors);
 
         for (VectorData data : vectors) {
