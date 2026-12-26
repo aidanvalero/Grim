@@ -1160,6 +1160,25 @@ def hilly(make_one, seed):
     return make
 
 
+def ride_fresh(seed):
+    # 12-26: get on a pig (even) or strider (odd) the tick after it spawned. The server sends its speed a few ticks later, the client uses the default of that animal until then, Grim .1
+    def make(client):
+        rng = random.Random(47_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'rf{client}'
+        what, stick = ('pig', 'carrot_on_a_stick') if seed % 2 == 0 else ('strider', 'warped_fungus_on_a_stick')
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.5} {rng.uniform(-170, 170):.1f} 0'), (2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:{stick}'), (3, 'press', 'hotbar 0')]
+        t = 12
+        for _ in range(5):
+            ev += [(t, 'rcon', _runner(what, tag, ox + 0.5, y + 1, oz + 0.5)), (t + 1, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]'), (t + 24, 'down', 'sneak'), (t + 28, 'up', 'sneak'),
+                   (t + 30, 'rcon', f'kill @e[tag={tag}]'), (t + 34, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.5} {rng.uniform(-170, 170):.1f} 0')]
+            t += 44
+        ev.append((t, 'grab', 'off'))
+        clean = [f'kill @e[tag={tag}]', f'clear {p}']
+        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': t + 4, 'events': short_way(ev)}, clean, clean
+    return make
+
+
 def ride_past(seed):
     # 12-26: ride past three boats next to the way, a strider past other striders. Within a block of something solid Grim gives extra room, and on the last of those ticks it took the
     # animal for airborne. In the simulator every ride past a boat flags. seed % 4 as in run_mount, nothing touches
@@ -1174,7 +1193,7 @@ def ride_past(seed):
         if stick: ev.append((2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:{stick}'))
         for n, z in enumerate((-8, 0, 8) if what == 'horse' else (-14, -10, -6)):
             ev.append((4, 'rcon', f'summon minecraft:{"strider" if what == "strider" else "oak_boat"} {ox + 0.5 + (half if n % 2 else -half):.3f} {y + 1} {oz + z + rng.uniform(0, 1):.3f} {{NoAI:1b,Silent:1b,Tags:["{by}"]}}'))
-        ev += [(5, 'rcon', _runner(what, tag, ox + 0.5, y + 1, oz - 17.5)), (6, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+        ev += [(5, 'rcon', _runner(what, tag, ox + 0.5, y + 1, oz - 17.5)), (18, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]      # not right away, a pig that just spawned has its own bug (ride-fresh)
         n = 66 if what == 'horse' else 150
         ev += [(26, 'down', 'forward'), (26 + n, 'up', 'forward')]
         t = 26 + n + 10
@@ -1273,6 +1292,7 @@ def ride_gear(seed, what):
         ox, oz = fuzz.origin(client)
         p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'rg{client}'
         horse = _runner('horse', tag, ox + 0.5, y + 1, oz + 0.5)
+        if what == 'wade': horse = horse.replace('minecraft:horse ', 'minecraft:camel ')      # wade: a camel in shallow water while its rider sprints, only the rider does. Grim took .9 for the water
         if what == 'depth': horse = horse.replace('equipment:{', 'equipment:{body:{id:"minecraft:diamond_horse_armor",count:1,components:{"minecraft:enchantments":{"minecraft:depth_strider":3}}},')
         ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 2.5} 0 0'), (3, 'press', 'hotbar 0'), (4, 'rcon', horse), (6, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
         # attr: the server gave the rider half the gravity and all the movement efficiency, the horse has neither. Soul sand with steps to fall off
@@ -1282,6 +1302,7 @@ def ride_gear(seed, what):
         for _ in range(5):
             side = rng.choice(('left', 'right')); n = rng.randint(24, 44)
             ev += [(t - 6, 'flick', f'{yaw:.1f} 0.0'), (t, 'down', 'forward'), (t + 10, 'down', side), (t + 10 + rng.randint(4, 10), 'up', side), (t + n, 'up', 'forward')]
+            if what == 'wade': ev += [(t + 1, 'down', 'sprint'), (t + n, 'up', 'sprint')]
             t += n + rng.randint(4, 14); yaw += 180 + rng.uniform(-40, 40)
         ev += [(t, 'down', 'sneak'), (t + 4, 'up', 'sneak'), (t + 10, 'grab', 'off')]
         floor = [('fill', (-21, 0, -21, 21, 0, 21), 'soul_sand')] + [('fill', (-21, 0, z, 21, 0, z + 2), 'smooth_stone') for z in range(-20, 20, 8)] if what == 'soul' else [('fill', (-21, 1, -21, 21, 1, 21), 'water')]
@@ -1391,7 +1412,9 @@ BY_NAME.update({f'ride-hit-{k}-{v}': {'make': ride_hit(k), 'version': v, 'expect
 BY_NAME.update({f'ride-knock-{k}-{v}': {'make': ride_hit(k, True), 'version': v, 'expect': 'nothing: an honest hit'} for v in ('1.14.4', '1.18.1', '1.21.1') for k in range(24)})
 BY_NAME.update({f'boat-boom-{k}': {'make': boat_boom(k), 'expect': 'nothing: an honest boat'} for k in range(24)})
 BY_NAME.update({f'boat-boom-{k}-{v}': {'make': boat_boom(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.4', '1.21.8') for k in range(24)})
-for _w in ('soul', 'depth', 'attr'):
+BY_NAME.update({f'ride-fresh-{k}': {'make': ride_fresh(k), 'expect': 'nothing: an honest rider'} for k in range(24)})
+BY_NAME.update({f'ride-fresh-{k}-{v}': {'make': ride_fresh(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(24)})
+for _w in ('soul', 'depth', 'attr', 'wade'):
     BY_NAME.update({f'ride-{_w}-{k}': {'make': ride_gear(k, _w), 'expect': 'nothing: an honest rider'} for k in range(24)})
     BY_NAME.update({f'ride-{_w}-{k}-{v}': {'make': ride_gear(k, _w), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(24)})
 for _n, _f in (('hill-swap', stick_swap), ('hill-mount', run_mount)):
