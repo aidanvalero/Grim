@@ -833,8 +833,8 @@ public class PredictionEngine {
 
         final Vector3dm result = VectorUtils.cutBoxToVector(targetVec, minVector, maxVector);
         // The animal is on the ground, without this we'd think it's in the air
-        if (player.inVehicle() && player.compensatedEntities.self.getRiding().isLivingEntity && player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(1) && vector.vector.getY() < result.getY()
-                && Math.abs(Collisions.collide(player, 0, vector.vector.getY(), 0).getY() - targetVec.getY()) < 1e-6) {
+        if (player.inVehicle() && player.compensatedEntities.self.getRiding().isLivingEntity && vector.vector.getY() < result.getY()
+                && Math.abs(Collisions.collide(player, result.getX(), vector.vector.getY(), result.getZ()).getY() - targetVec.getY()) < 1e-6) {
             result.setY(vector.vector.getY());
         }
         return result;
