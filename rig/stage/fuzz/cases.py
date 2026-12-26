@@ -1119,6 +1119,17 @@ def run_mount(seed):
     return make
 
 
+def mixed_floor(make_one):
+    # 12-26, the review bot on the vehicle PR: in the ticks Grim can't see it went by the block under the spot the animal glides to. Carpets with stone, soul sand, ice and honey
+    # under them: the same height everywhere, but another friction or slowdown on every block. Same rides as stick-swap and run-mount
+    def make(client):
+        sc, before, after = make_one(client)
+        under = ('smooth_stone', 'soul_sand', 'packed_ice', 'honey_block')
+        floor = [('fill', (x, 0, -21, x, 0, 21), under[x % 4]) for x in range(-21, 22)] + [('fill', (-21, 0, z, 21, 0, z), under[(z // 3) % 4]) for z in range(-21, 22, 3)]
+        return dict(sc, build=_PEN + floor + [('fill', (-21, 1, -21, 21, 1, 21), 'white_carpet')]), before, after
+    return make
+
+
 def ride_hurt(seed):
     # 12-25: a mob hits the animal you ride. The server sends its velocity twice in that tick, once from the tracker and once because it got hurt, and when the client
     # ticks before it answers the last ping Grim wants the same knockback again a tick later. seed % 4 as in run_mount
@@ -1207,6 +1218,10 @@ _POOL = [('fill', (-12, 0, -13, 12, 0, 12), 'stone'), ('fill', (-12, 1, -13, 12,
 ghast_ride = _slow_turner('happy_ghast', 30_224_000, _PEN, 3, 'equipment:{body:{id:"minecraft:white_harness",count:1}}')
 nautilus_ride = _slow_turner('nautilus', 31_224_000, _POOL, 3, 'equipment:{saddle:{id:"minecraft:saddle",count:1}}')
 
+
+for _n, _f in (('mixed-swap', stick_swap), ('mixed-mount', run_mount)):
+    BY_NAME.update({f'{_n}-{k}': {'make': mixed_floor(_f(k)), 'expect': 'nothing: an honest rider'} for k in range(24)})
+    BY_NAME.update({f'{_n}-{k}-{v}': {'make': mixed_floor(_f(k)), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 
 for _n, _f in (('boat-land', boat_land), ('boat-place', boat_place), ('stick-swap', stick_swap), ('run-mount', run_mount), ('ride-hurt', ride_hurt), ('ghast-hurt', ghast_hurt), ('ghast-ride', ghast_ride), ('nautilus-ride', nautilus_ride)):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest boat'} for k in range(96)})
