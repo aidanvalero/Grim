@@ -264,11 +264,19 @@ public class PacketEntity extends TypedPacketEntity {
         // It most likely started as early as it could, so go by the first tick it could be there
         while (steps > 0 && VectorUtils.cutBoxToVector(target, locations.get(steps - 1)).distance(target) < 1e-6) steps--;
         Vector3dm start = earliest != null ? earliest : VectorUtils.cutBoxToVector(target, locations.get(0));
+        List<Vector3dm> path = null;
+        if (earliest == null) {
+            path = new ArrayList<>();
+            for (int i = tickedAlready ? 0 : 1; i <= steps; i++) {
+                final Vector3dm straight = target.clone().subtract(start).multiply((double) i / Math.max(1, steps)).add(start);
+                path.add(VectorUtils.cutBoxToVector(straight, locations.get(i)).subtract(target));
+            }
+        }
         if (tickedAlready && steps > 0) {
             start = start.clone().subtract(target.clone().subtract(start).multiply(1D / steps));
             steps++;
         }
-        return new VehicleLerp(start, target, steps, onGround);
+        return new VehicleLerp(start, target, steps, onGround, path);
     }
 
     public SimpleCollisionBox getPossibleCollisionBoxes() {
