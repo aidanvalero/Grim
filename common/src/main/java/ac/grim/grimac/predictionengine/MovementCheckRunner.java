@@ -170,6 +170,7 @@ public class MovementCheckRunner extends GrimProcessor {
         player.lastY = position.getY();
         player.lastZ = position.getZ();
         player.boundingBox = GetBoundingBox.getCollisionBoxForPlayer(player, player.lastX, player.lastY, player.lastZ);
+        player.checkManager.get(Phase.class).setStart(player.boundingBox);
     }
 
     private void endVehicleLerpTick(VehicleLerp lerp, boolean wasChecked) {
