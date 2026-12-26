@@ -32,14 +32,17 @@ import ac.grim.grimac.utils.anticheat.update.BlockBreak;
 import ac.grim.grimac.utils.change.PlayerBlockHistory;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.*;
+import ac.grim.grimac.utils.data.packetentity.JumpableEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityHappyGhast;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityNautilus;
+import ac.grim.grimac.utils.data.packetentity.PacketEntityRideable;
 import ac.grim.grimac.utils.data.packetentity.PacketEntitySelf;
 import ac.grim.grimac.utils.data.tags.SyncedTag;
 import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.enums.FluidTag;
 import ac.grim.grimac.utils.enums.Pose;
+import ac.grim.grimac.utils.latency.InboundSilence;
 import ac.grim.grimac.utils.latency.*;
 import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.math.Location;
@@ -63,6 +66,7 @@ import com.github.retrooper.packetevents.protocol.entity.EntityPositionData;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
@@ -159,6 +163,10 @@ public class GrimPlayer implements GrimUser {
     public double x;
     public double y;
     public double z;
+    // when the client last showed it is running, for the clock bound on entity interpolation (ReachInterpolationData)
+    public final InboundSilence inboundSilence = new InboundSilence();
+    // when the server could have had the client ticking slower than 20 a second or frozen, which that bound allows for
+    public final ClientTickRate clientTickRate = new ClientTickRate();
     public double lastX;
     public double lastY;
     public double lastZ;
@@ -528,7 +536,6 @@ public class GrimPlayer implements GrimUser {
             return;
         }
 
-        lastTransSent = System.currentTimeMillis();
         short transactionID = (short) (-1 * (transactionIDCounter.getAndIncrement() & 0x7FFF));
         try {
 
@@ -791,9 +798,8 @@ public class GrimPlayer implements GrimUser {
         // We don't care about ground results here
         if (exemptOnGround()) return false;
 
-        // If the player is on the ground with a y velocity of 0, let the player decide (too close to call)
-        if (inputY == -SimpleCollisionBox.COLLISION_EPSILON && collisionY > -SimpleCollisionBox.COLLISION_EPSILON && collisionY <= 0)
-            return false;
+        // Too close to call, the player decides
+        if (Collisions.barelyReachesGround(inputY, collisionY)) return false;
 
         return calculatedOnGround != onGround;
     }
@@ -803,7 +809,19 @@ public class GrimPlayer implements GrimUser {
                 || Collections.max(uncertaintyHandler.pistonX) != 0 || Collections.max(uncertaintyHandler.pistonY) != 0
                 || Collections.max(uncertaintyHandler.pistonZ) != 0 || uncertaintyHandler.isStepMovement
                 || isFlying || compensatedEntities.self.isDead || isInBed || lastInBed || uncertaintyHandler.lastFlyingStatusChange.hasOccurredSince(30)
-                || uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(3) || uncertaintyHandler.isOrWasNearGlitchyBlock;
+                || uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(3) || uncertaintyHandler.isOrWasNearGlitchyBlock
+                || uncertaintyHandler.lastUncertainShulkerBoxUnderfoot.hasOccurredSince(1);
+    }
+
+    // Whether the client moves this vehicle, the server does otherwise
+    public boolean isControlling(PacketEntity vehicle) {
+        if (vehicle.passengers.isEmpty() || vehicle.passengers.get(0) != compensatedEntities.self) return false;
+        if (vehicle instanceof PacketEntityRideable) {
+            final ItemType item = vehicle.getType() == EntityTypes.PIG ? ItemTypes.CARROT_ON_A_STICK : ItemTypes.WARPED_FUNGUS_ON_A_STICK;
+            return inventory.getHeldItem().getType() == item || inventory.getOffHand().getType() == item;
+        }
+        if (vehicle instanceof PacketEntityHappyGhast ghast) return ghast.isControllingPassenger();
+        return vehicle.isBoat || vehicle instanceof JumpableEntity jumpable && jumpable.hasSaddle();
     }
 
     public void handleMountVehicle(int vehicleID) {
@@ -831,7 +849,10 @@ public class GrimPlayer implements GrimUser {
         // Help prevent transaction split
         sendTransaction();
 
-        latencyUtils.addRealTimeTask(lastTransactionSent.get(), () -> this.vehicleData.wasVehicleSwitch = true);
+        latencyUtils.addRealTimeTask(lastTransactionSent.get(), () -> {
+            this.vehicleData.wasVehicleSwitch = true;
+            this.vehicleData.lerp = null;
+        });
     }
 
     public int getRidingVehicleId() {

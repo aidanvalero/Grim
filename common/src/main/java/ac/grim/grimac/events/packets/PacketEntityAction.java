@@ -3,6 +3,7 @@ package ac.grim.grimac.events.packets;
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.checks.impl.elytra.ElytraAlreadyGliding;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.SneakingEstimator;
 import ac.grim.grimac.utils.data.IntToObjectPair;
 import ac.grim.grimac.utils.data.SprintingState;
 import ac.grim.grimac.utils.data.packetentity.JumpableEntity;
@@ -46,7 +47,10 @@ public class PacketEntityAction extends PacketListenerAbstract {
                     player.isSprinting = false;
                     player.vehicleData.camelSprintingState = SprintingState.STOPPED;
                 }
-                case START_SNEAKING -> player.isSneaking = true;
+                case START_SNEAKING -> {
+                    player.isSneaking = true;
+                    player.checkManager.get(SneakingEstimator.class).lookForEdge();
+                }
                 case STOP_SNEAKING -> player.isSneaking = false;
                 case START_FLYING_WITH_ELYTRA -> {
                     if (!SERVER_SUPPORTS_GLIDING) return;

@@ -162,6 +162,8 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
             // clear server entity positions when the world changes
             if (isWorldChange(player, respawn)) {
                 player.compensatedEntities.serverPositionsMap.clear();
+                player.compensatedWorld.onWorldChangeSent();
+                player.addRealTimeTaskNext(player.compensatedWorld::onWorldChangeReceived);
             }
 
             player.addRealTimeTaskNow(player.cameraEntity::reset);
@@ -179,6 +181,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                 player.packetStateData.setSlowedByUsingItem(false);
                 player.packetStateData.packetPlayerOnGround = false; // If somewhere else pulls last ground to fix other issues
                 player.packetStateData.lastClaimedPosition = Vector3d.zero();
+                player.packetStateData.onNewClientPlayer();
                 player.filterMojangStupidityOnMojangStupidity.zero();
 
                 player.checkManager.get(BadPacketsM.class).onRespawn();
@@ -200,6 +203,9 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     } else {
                         player.lastSprintingForSpeed = false;
                     }
+                } else if (player.vehicleData.lastDummy) {
+                    // The new client player keeps the sprint it had, and it stopped sprinting on the seat without sending it
+                    player.isSprinting = player.lastSprinting;
                 }
 
                 player.checkManager.get(BadPacketsE.class).handleRespawn(); // Reminder ticks reset
@@ -213,6 +219,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                 // EVERYTHING gets reset on a cross dimensional teleport, clear chunks and entities!
                 if (isWorldChange(player, respawn)) {
                     player.compensatedEntities.entityMap.clear();
+                    player.compensatedEntities.shulkers.clear();
                     player.compensatedWorld.activePistons.clear();
                     player.compensatedWorld.openShulkerBoxes.clear();
                     ChunkSectionCache.releaseSharedSections(player.compensatedWorld);

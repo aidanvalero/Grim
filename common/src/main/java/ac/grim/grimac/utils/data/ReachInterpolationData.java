@@ -20,6 +20,7 @@ import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.NoCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
+import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
@@ -41,20 +42,29 @@ public class ReachInterpolationData {
     private final GrimPlayer player;
     private final PacketEntity entity;
     public SimpleCollisionBox startingLocation;
+    // Where it started if the client got every packet as early as it could
+    public Vector3dm earliestStart;
     private int interpolationStepsLowBound = 0;
     private int interpolationStepsHighBound = 0;
     private int interpolationSteps = 1;
+    static final long TICK_NANOS = 50_000_000L;
+    // when the server sent the update this interpolation heads for; 0 when not known (spawn, riding, reset)
+    private final long sentNanos;
+    // when the client answered the transaction after that update, so had applied it; 0 until then
+    private long confirmedNanos;
     private boolean expandNonRelative = false;
 
     public ReachInterpolationData(GrimPlayer player, SimpleCollisionBox startingLocation, TrackedPosition position, PacketEntity entity) {
         final boolean unreliableTicking = !player.inVehicle() && player.canSkipTicks();
 
         this.startingLocation = startingLocation;
+        this.earliestStart = startingLocation.min();
         final Vector3d pos = position.getPos();
         this.targetLocation = new SimpleCollisionBox(pos.x, pos.y, pos.z, pos.x, pos.y, pos.z, false);
         this.targetPosition = pos;
         this.player = player;
         this.entity = entity;
+        this.sentNanos = entity.pendingUpdateSentNanos;
 
         // 1.9 -> 1.8 precision loss in packets
         // (ViaVersion is doing some stuff that makes this code difficult)
@@ -80,11 +90,27 @@ public class ReachInterpolationData {
 
     // While riding entities, there is no interpolation.
     public ReachInterpolationData(GrimPlayer player, SimpleCollisionBox finishedLoc, PacketEntity entity) {
-        this.startingLocation = finishedLoc;
-        this.targetLocation = finishedLoc;
+        this(player, finishedLoc, entity, 1);
+        this.interpolationStepsLowBound = this.interpolationStepsHighBound = 1;
+    }
+
+    // It interpolates, but doesn't go anywhere
+    public ReachInterpolationData(GrimPlayer player, SimpleCollisionBox location, PacketEntity entity, int steps) {
+        this.startingLocation = location;
+        this.earliestStart = location.min();
+        this.targetLocation = location;
         this.targetPosition = null;
         this.entity = entity;
         this.player = player;
+        this.sentNanos = 0;
+        this.interpolationSteps = steps;
+    }
+
+    // Only one of the possible locations, this doesn't mix two of them
+    public Vector3dm getEarliestLocation() {
+        if (targetPosition == null) return earliestStart.clone();
+        final Vector3dm movement = new Vector3dm(targetPosition.x, targetPosition.y, targetPosition.z).subtract(earliestStart);
+        return movement.multiply((double) interpolationStepsHighBound / getInterpolationSteps()).add(earliestStart);
     }
 
     public SimpleCollisionBox getTargetLocation() {
@@ -191,8 +217,58 @@ public class ReachInterpolationData {
      *
      * @return A SimpleCollisionBox containing all possible positions of the entity during interpolation
      */
+    /**
+     * Most ticks a client can have run since it could first have applied an update the server sent at {@code sent}:
+     * it can't apply it earlier, nor run ticks faster than one every 50 ms. {@code late} is how late a tick may run.
+     */
+    static long maxTicksSince(long sent, long now, long late) {
+        return (now - sent + late) / TICK_NANOS;
+    }
+
+    /**
+     * Fewest ticks a client has run since {@code confirmed}, when it answered a transaction, if it never went quiet for
+     * longer than {@code quiet} since: it was running frames, and every frame runs the ticks that have come due.
+     */
+    static long minTicksSince(long confirmed, long now, long quiet) {
+        return Math.max(0, (now - confirmed - quiet) / TICK_NANOS);
+    }
+
+    private boolean clocked() {
+        return sentNanos != 0 && !player.inVehicle() && player.canSkipTicks();
+    }
+
+    /**
+     * A 1.9-1.21.1 client can tick without telling us, so the bounds from the ticks we saw leave the entity anywhere
+     * from where those ticks put it to the end of the interpolation. The clock narrows both ends: at most
+     * {@link #maxTicksSince} ticks, taking a tick to run up to the longest the client went quiet since shortly before
+     * the update (a stalled frame, after which it runs the ticks it owes back to back), and once the update is
+     * confirmed at least {@link #minTicksSince}. This holds whatever the client sends: holding an attack back only
+     * lets the entity get as far as it really could have by then, and going quiet only gives up the lower bound.
+     */
+    private int effectiveHighBound(long now) {
+        if (!clocked()) return interpolationStepsHighBound;
+        long late = Math.max(TICK_NANOS, player.inboundSilence.longestSince(sentNanos - 5 * TICK_NANOS, now));
+        return (int) Math.max(interpolationStepsLowBound, Math.min(interpolationStepsHighBound, maxTicksSince(sentNanos, now, late)));
+    }
+
+    private int effectiveLowBound(long now, int highBound) {
+        if (!clocked() || confirmedNanos == 0) return interpolationStepsLowBound;
+        // A client the server slowed (/tick rate under 20) runs fewer ticks than the clock says, and frozen it doesn't
+        // move this entity at all. The high bound holds either way, a client tick is never shorter than 50 ms
+        if (player.clientTickRate.maySlowBetween(confirmedNanos, now)) return interpolationStepsLowBound;
+        long quiet = player.inboundSilence.longestSince(confirmedNanos, now);
+        return (int) Math.max(interpolationStepsLowBound, Math.min(highBound, minTicksSince(confirmedNanos, now, quiet)));
+    }
+
+    public void markConfirmed(long nanos) {
+        if (confirmedNanos == 0) confirmedNanos = nanos;
+    }
+
     public SimpleCollisionBox getPossibleLocationCombined() {
         int interpSteps = getInterpolationSteps();
+        long now = System.nanoTime();
+        int highBound = effectiveHighBound(now);
+        int lowBound = effectiveLowBound(now, highBound);
 
         double stepMinX = (targetLocation.minX - startingLocation.minX) / (double) interpSteps;
         double stepMaxX = (targetLocation.maxX - startingLocation.maxX) / (double) interpSteps;
@@ -206,19 +282,19 @@ public class ReachInterpolationData {
         // its extremes at the endpoints. So the axis-wise union of B(s) for all s in that range
         // equals the axis-wise union of just B(low) and B(high).
 
-        double loMinX = startingLocation.minX + interpolationStepsLowBound * stepMinX;
-        double loMinY = startingLocation.minY + interpolationStepsLowBound * stepMinY;
-        double loMinZ = startingLocation.minZ + interpolationStepsLowBound * stepMinZ;
-        double loMaxX = startingLocation.maxX + interpolationStepsLowBound * stepMaxX;
-        double loMaxY = startingLocation.maxY + interpolationStepsLowBound * stepMaxY;
-        double loMaxZ = startingLocation.maxZ + interpolationStepsLowBound * stepMaxZ;
+        double loMinX = startingLocation.minX + lowBound * stepMinX;
+        double loMinY = startingLocation.minY + lowBound * stepMinY;
+        double loMinZ = startingLocation.minZ + lowBound * stepMinZ;
+        double loMaxX = startingLocation.maxX + lowBound * stepMaxX;
+        double loMaxY = startingLocation.maxY + lowBound * stepMaxY;
+        double loMaxZ = startingLocation.maxZ + lowBound * stepMaxZ;
 
-        double hiMinX = startingLocation.minX + interpolationStepsHighBound * stepMinX;
-        double hiMinY = startingLocation.minY + interpolationStepsHighBound * stepMinY;
-        double hiMinZ = startingLocation.minZ + interpolationStepsHighBound * stepMinZ;
-        double hiMaxX = startingLocation.maxX + interpolationStepsHighBound * stepMaxX;
-        double hiMaxY = startingLocation.maxY + interpolationStepsHighBound * stepMaxY;
-        double hiMaxZ = startingLocation.maxZ + interpolationStepsHighBound * stepMaxZ;
+        double hiMinX = startingLocation.minX + highBound * stepMinX;
+        double hiMinY = startingLocation.minY + highBound * stepMinY;
+        double hiMinZ = startingLocation.minZ + highBound * stepMinZ;
+        double hiMaxX = startingLocation.maxX + highBound * stepMaxX;
+        double hiMaxY = startingLocation.maxY + highBound * stepMaxY;
+        double hiMaxZ = startingLocation.maxZ + highBound * stepMaxZ;
 
         return new SimpleCollisionBox(
                 Math.min(loMinX, hiMinX),

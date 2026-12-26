@@ -195,7 +195,8 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
 
         // Mini prediction engine - simulate collisions
         if (simulateNextTickPosition) {
-            Vector3dm collide = Collisions.collide(player, clientVel.getX(), clientVel.getY(), clientVel.getZ());
+            Vector3dm movement = Collisions.maybeBackOffFromEdge(clientVel, player, false);
+            Vector3dm collide = Collisions.collide(player, movement.getX(), movement.getY(), movement.getZ());
 
             position = position.withX(position.getX() + collide.getX());
             position = position.withY(position.getY() + collide.getY());
@@ -207,13 +208,13 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             }
             position = position.withZ(position.getZ() + collide.getZ());
 
-            if (clientVel.getX() != collide.getX()) {
+            if (movement.getX() != collide.getX()) {
                 clientVel.setX(BlockProperties.getVelocityAfterHorizontalCollision(player, clientVel.getX()));
             }
             if (clientVel.getY() != collide.getY()) {
                 clientVel.setY(BlockProperties.getVelocityAfterVerticalCollision(player, clientVel.getY(), collide.getY()));
             }
-            if (clientVel.getZ() != collide.getZ()) {
+            if (movement.getZ() != collide.getZ()) {
                 clientVel.setZ(BlockProperties.getVelocityAfterHorizontalCollision(player, clientVel.getZ()));
             }
 
@@ -398,7 +399,9 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             }
 
             Vector3d position = teleportPos.second();
-            if (position.getX() == x && position.getY() == y && position.getZ() == z) {
+            // 1.21.2+ clients stay where they are if it's this close
+            double maxDistance = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2) ? 1.0E-5F : 0;
+            if (position.distance(new Vector3d(x, y, z)) <= maxDistance) {
                 player.vehicleData.vehicleTeleports.poll();
 
                 return true;
