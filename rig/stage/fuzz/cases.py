@@ -1363,7 +1363,28 @@ def edge_tp(seed):
     return make
 
 
-for _n, _f in (('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
+def doorway(seed):
+    # 12-25, two scenarios of the nightly fuzz (6401000295, 6412000403): stand still with a bit of the body under a ceiling two blocks up, like in a door, and jump out from under
+    # it. The head hits in the first tick and they are out in the same one. Grim takes a start after ticks without a position with a box that is only 0.6 high
+    def make(client):
+        r = random.Random(36_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        ev = [(1, 'grab', 'on')]; t = 4
+        for n in range(5):
+            under = round(r.uniform(.002, .3), 4); sprint = r.random() < .7; long = r.random() < .5
+            ev += [(t, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.3 - under:.4f} 0 0')]
+            go = t + r.randint(16, 26)
+            ev += [(go, 'down', 'forward'), (go, 'down', 'jump')] + ([(go, 'down', 'sprint')] if sprint else [])
+            ev += [(go + (12 if long else 2), 'up', 'jump'), (go + 14, 'up', 'forward')] + ([(go + 14, 'up', 'sprint')] if sprint else [])
+            t = go + 20
+        ev += [(t + 2, 'grab', 'off')]
+        clean = [f'fill {ox - 3} {y + 1} {oz - 5} {ox + 3} {y + 6} {oz + 5} minecraft:air']
+        return {'build': [('fill', (-2, 3, -4, 2, 3, -1), 'stone')], 'effects': [], 'yaw': 0.0, 'ticks': t + 4, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _n, _f in (('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest player at an edge'} for k in range(48)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
