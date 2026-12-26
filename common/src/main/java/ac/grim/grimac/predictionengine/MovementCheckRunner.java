@@ -1,5 +1,6 @@
 package ac.grim.grimac.predictionengine;
 
+import ac.grim.grimac.events.packets.FlightRecorder;
 import ac.grim.grimac.api.config.ConfigManager;
 import ac.grim.grimac.checks.GrimProcessor;
 import ac.grim.grimac.checks.impl.prediction.Phase;
@@ -766,7 +767,12 @@ public class MovementCheckRunner extends GrimProcessor {
             player.uncertaintyHandler.lastPointThree.reset();
 
         // We shouldn't attempt to send this prediction analysis into checks if we didn't predict anything
+        final boolean showsMount = riding != null && player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(12);
+        if (showsMount) FlightRecorder.line(player.user, "M before offset " + offset + " tr " + player.lastTransactionReceived.get() + " likely " + (player.likelyKB == null ? null : player.likelyKB.transaction + "/" + player.likelyKB.offset + "/" + player.likelyKB.vector) + " first " + (player.firstBreadKB == null ? null : player.firstBreadKB.transaction + "/" + player.firstBreadKB.offset + "/" + player.firstBreadKB.vector)
+                + " am " + player.actualMovement + " from " + player.lastX + "," + player.lastY + "," + player.lastZ + " start " + player.startTickClientVel + " pv " + player.predictedVelocity.vector + " kb " + player.predictedVelocity.isKnockback() + "/" + player.predictedVelocity.isFirstBreadKb() + " hidden " + player.vehicleData.isMovementHidden + " teleport " + update.isTeleport() + " checked " + wasChecked
+                + " lerp " + (lerp == null ? null : lerp.steps + "/" + lerp.hiddenTicksLeft + "/" + lerp.position + "/" + lerp.target) + " ground " + player.vehicleData.onGround + "/" + player.lastOnGround + " thread " + Thread.currentThread().getName(), true);
         player.checkManager.onPredictionFinish(new PredictionComplete(offset, update, wasChecked));
+        if (showsMount && player.likelyKB != null) FlightRecorder.line(player.user, "M after likely " + player.likelyKB.transaction + "/" + player.likelyKB.offset, true);
 
         player.wasLastPredictionCompleteChecked = wasChecked;
 

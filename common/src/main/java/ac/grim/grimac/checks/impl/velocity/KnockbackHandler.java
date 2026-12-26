@@ -206,6 +206,7 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
 
         if (player.likelyKB != null) {
             if (player.likelyKB.offset > offsetToFlag) {
+                ac.grim.grimac.events.packets.FlightRecorder.line(player.user, "M FLAG " + player.likelyKB.entityID + " tr " + player.likelyKB.transaction + " off " + player.likelyKB.offset + " " + player.likelyKB.vector + " in vehicle " + player.inVehicle() + " offset " + offset + " am " + player.actualMovement + " pv " + player.predictedVelocity.vector + " from " + new Throwable().getStackTrace()[3], true);
                 threshold = Math.min(threshold + player.likelyKB.offset, ceiling);
                 if (player.likelyKB.isSetback) { // Don't increase violations if this velocity was setback, just teleport and resend them velocity.
                     if (!isNoSetbackPermission()) {
