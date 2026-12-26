@@ -741,6 +741,7 @@ public class MovementCheckRunner extends GrimProcessor {
         double offset = player.predictedVelocity.vector.distance(player.actualMovement);
         offset = player.uncertaintyHandler.reduceOffset(offset);
         if (player.vehicleData.isMovementHidden) offset = 0;
+        player.packetStateData.predictedLastSentPosition = wasChecked && offset < player.getMovementThreshold();
 
         if (player.packetStateData.tryingToRiptide != clientClaimsRiptide) {
             player.getSetbackTeleportUtil().executeForceResync(); // Could technically be lag due to packet timings.
