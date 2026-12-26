@@ -55,6 +55,7 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.world.states.defaulttags.BlockTags;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
+import com.github.retrooper.packetevents.util.Vector3d;
 import org.jetbrains.annotations.NotNull;
 
 public class MovementCheckRunner extends GrimProcessor {
@@ -339,13 +340,16 @@ public class MovementCheckRunner extends GrimProcessor {
             player.vehicleData.wasVehicleSwitch = false;
 
             if (riding != null) {
-                SimpleCollisionBox interTruePositions = riding.getPossibleCollisionBoxes();
+                // Up to 1.21.1 it stops the interpolation right there, we only know after it already did this tick for us
+                SimpleCollisionBox interTruePositions = player.vehicleData.lastBox != null && player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2)
+                        ? player.vehicleData.lastBox : riding.getPossibleCollisionBoxes();
+                player.vehicleData.lastBox = null;
 
                 // We shrink the expanded bounding box to what the packet positions can be, for a smaller box
                 final float scale = (float) riding.getAttributeValue(Attributes.SCALE);
                 float width = BoundingBoxSize.getWidth(player, riding) * scale;
                 float height = BoundingBoxSize.getHeight(player, riding) * scale;
-                interTruePositions.expand(-width, 0, -width);
+                interTruePositions.expand(-width / 2, 0, -width / 2);
                 interTruePositions.expandMax(0, -height, 0);
 
                 Vector3dm cutTo = VectorUtils.cutBoxToVector(player.x, player.y, player.z, interTruePositions);
@@ -411,6 +415,12 @@ public class MovementCheckRunner extends GrimProcessor {
         if (player.inVehicle()) {
             // Players are unable to take explosions in vehicles
             player.checkManager.getExplosionHandler().forceExempt();
+
+            // I'm disappointed in you mojang.  Please don't set the packet position as it desyncs it...
+            // But let's follow this flawed client-sided logic! It does that before the vehicle moves (1.21.2 finally fixed it)
+            if (player.forgetsServerPositionOfVehicle()) {
+                riding.trackedServerPosition.setPos(new Vector3d(player.lastX, player.lastY, player.lastZ));
+            }
 
             // When in control of the entity, the player sets the entity position to their current position
             riding.setPositionRaw(player, new SimpleCollisionBox(player.x, player.y, player.z, player.x, player.y, player.z));
