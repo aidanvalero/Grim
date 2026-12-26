@@ -2,6 +2,7 @@ package ac.grim.grimac.events.packets;
 
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.SneakingEstimator;
 import ac.grim.grimac.predictionengine.predictions.input.InputTransformer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.KnownInput;
@@ -82,7 +83,9 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
 
             // that's how mojang is dealing with sneaking from now on...
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_6)) {
+                boolean startedSneaking = !player.isSneaking && input.isShift();
                 player.isSneaking = input.isShift();
+                if (startedSneaking) player.checkManager.get(SneakingEstimator.class).lookForEdge();
             }
 
             player.packetStateData.knownInput = new KnownInput(input.isForward(), input.isBackward(), input.isLeft(), input.isRight(), input.isJump(), input.isShift(), input.isSprint());
