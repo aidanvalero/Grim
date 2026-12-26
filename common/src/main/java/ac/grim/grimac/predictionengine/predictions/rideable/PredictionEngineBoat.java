@@ -209,6 +209,10 @@ public class PredictionEngineBoat extends PredictionEngine {
     @Override
     public Set<VectorData> fetchPossibleStartTickVectors(GrimPlayer player) {
         Set<VectorData> vectors = player.getPossibleVelocities();
+        // Before 26.4 the server just sends the new velocity of the boat
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_4)) {
+            addExplosionToPossibilities(player, vectors);
+        }
         addFluidPushingToStartingVectors(player, vectors);
 
         for (VectorData data : vectors) {
