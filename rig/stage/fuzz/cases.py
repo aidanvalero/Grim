@@ -1292,7 +1292,7 @@ def ride_gear(seed, what):
         ox, oz = fuzz.origin(client)
         p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'rg{client}'
         horse = _runner('horse', tag, ox + 0.5, y + 1, oz + 0.5)
-        if what == 'wade': horse = horse.replace('minecraft:horse ', 'minecraft:camel ')      # wade: a camel in shallow water while its rider sprints, only the rider does. Grim took .9 for the water
+        if what == 'wade' or what == 'rod' and seed % 2: horse = horse.replace('minecraft:horse ', 'minecraft:camel ')      # rod: just a ride, the test branch sends the hook. wade: a camel in shallow water while its rider sprints, only the rider does. Grim took .9 for the water
         if what == 'depth': horse = horse.replace('equipment:{', 'equipment:{body:{id:"minecraft:diamond_horse_armor",count:1,components:{"minecraft:enchantments":{"minecraft:depth_strider":3}}},')
         ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 2.5} 0 0'), (3, 'press', 'hotbar 0'), (4, 'rcon', horse), (6, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
         # attr: the server gave the rider half the gravity and all the movement efficiency, the horse has neither. Soul sand with steps to fall off
@@ -1306,6 +1306,7 @@ def ride_gear(seed, what):
             t += n + rng.randint(4, 14); yaw += 180 + rng.uniform(-40, 40)
         ev += [(t, 'down', 'sneak'), (t + 4, 'up', 'sneak'), (t + 10, 'grab', 'off')]
         floor = [('fill', (-21, 0, -21, 21, 0, 21), 'soul_sand')] + [('fill', (-21, 0, z, 21, 0, z + 2), 'smooth_stone') for z in range(-20, 20, 8)] if what == 'soul' else [('fill', (-21, 1, -21, 21, 1, 21), 'water')]
+        if what == 'rod': floor = []
         if what == 'attr': floor = [('fill', (-21, 0, -21, 21, 0, 21), 'soul_sand')] + [('fill', (-21, 1, z, 21, 1, z + 3), 'smooth_stone') for z in range(-16, 18, 9)]
         clean = [f'kill @e[tag={tag}]', f'clear {p}'] + ([f'attribute {p} minecraft:gravity base reset', f'attribute {p} minecraft:movement_efficiency base reset'] if what == 'attr' else [])
         return {'build': _PEN + floor, 'effects': [], 'yaw': 0.0, 'ticks': t + 14, 'events': short_way(ev)}, clean, clean
@@ -1414,7 +1415,7 @@ BY_NAME.update({f'boat-boom-{k}': {'make': boat_boom(k), 'expect': 'nothing: an 
 BY_NAME.update({f'boat-boom-{k}-{v}': {'make': boat_boom(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.4', '1.21.8') for k in range(24)})
 BY_NAME.update({f'ride-fresh-{k}': {'make': ride_fresh(k), 'expect': 'nothing: an honest rider'} for k in range(24)})
 BY_NAME.update({f'ride-fresh-{k}-{v}': {'make': ride_fresh(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(24)})
-for _w in ('soul', 'depth', 'attr', 'wade'):
+for _w in ('soul', 'depth', 'attr', 'wade', 'rod'):
     BY_NAME.update({f'ride-{_w}-{k}': {'make': ride_gear(k, _w), 'expect': 'nothing: an honest rider'} for k in range(24)})
     BY_NAME.update({f'ride-{_w}-{k}-{v}': {'make': ride_gear(k, _w), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(24)})
 for _n, _f in (('hill-swap', stick_swap), ('hill-mount', run_mount)):
