@@ -88,6 +88,10 @@ public class MovementCheckRunner extends GrimProcessor {
             }
         }
 
+        // Whether this movement landed between one of the player's own speed updates and the transaction in
+        // front of it. A teleport accept isn't a client tick, the client sends it straight from the packet handler
+        if (!data.isTeleport()) player.updateSprintBonusWindows();
+
         long start = System.nanoTime();
         check(data);
         long length = System.nanoTime() - start;
@@ -465,6 +469,9 @@ public class MovementCheckRunner extends GrimProcessor {
 
         if (player.isSprinting != player.lastSprinting) {
             player.compensatedEntities.hasSprintingAttributeEnabled = player.isSprinting;
+            // The client sets its sprint speed bonus along with its sprint state here, whatever earlier speed updates did,
+            // unless one it may not have handled yet is still in flight
+            if (!player.insideSprintBonusWindow && !player.inVehicle()) player.sprintBonusAmbiguous = false;
         }
 
         player.lastJumping = player.isJumping;
@@ -514,9 +521,13 @@ public class MovementCheckRunner extends GrimProcessor {
         //
         // Sprinting status itself does not desync, only the attribute as mojang forgot that the server
         // can change the attribute
+        player.sprintBonusSlowSpeed = Float.NaN;
+        player.frictionSpeedSlow = Float.NaN;
         if (!player.inVehicle()) {
             double movementSpeed = player.speed;
             if (player.compensatedEntities.hasSprintingAttributeEnabled) {
+                // A speed update may have left the client without the bonus, so also try the speed without it
+                if (player.sprintBonusAmbiguous) player.sprintBonusSlowSpeed = (float) movementSpeed;
                 movementSpeed += movementSpeed * 0.3F;
             }
             player.speed = (float) movementSpeed;
@@ -743,6 +754,7 @@ public class MovementCheckRunner extends GrimProcessor {
         offset = player.uncertaintyHandler.reduceOffset(offset);
         if (player.vehicleData.isMovementHidden) offset = 0;
         player.packetStateData.predictedLastSentPosition = wasChecked && offset < player.getMovementThreshold();
+        resolveSprintBonus();
 
         if (player.packetStateData.tryingToRiptide != clientClaimsRiptide) {
             player.getSetbackTeleportUtil().executeForceResync(); // Could technically be lag due to packet timings.
@@ -866,6 +878,29 @@ public class MovementCheckRunner extends GrimProcessor {
         player.trigHandler.setOffset(offset);
         player.pointThreeEstimator.endOfTickTick();
         if (lerp != null) endVehicleLerpTick(lerp, wasChecked);
+    }
+
+    // Settles whether a speed update left the client without its sprint speed bonus, once a clean ground
+    // movement fits only one of the two speeds. Pushing, the 0.03 room and offset reductions can make both fit, and
+    // then this waits. It only ever settles on the slower speed, never on a bonus we don't already predict
+    private void resolveSprintBonus() {
+        if (!player.sprintBonusAmbiguous || Float.isNaN(player.frictionSpeedSlow)) return;
+        // The client may still handle the update after this movement
+        if (player.insideSprintBonusWindow) return;
+        // Nothing settles from a movement we don't trust either
+        if (player.getSetbackTeleportUtil().shouldBlockMovement()) return;
+
+        VectorData best = player.predictedVelocity;
+        if (best.isZeroPointZeroThree() || best.isKnockback() || best.isExplosion()) return;
+
+        double primary = Math.sqrt(player.sprintBonusExactPrimary);
+        double slow = Math.sqrt(player.sprintBonusExactSlow);
+        if (slow < GrimPlayer.SPRINT_BONUS_FIT && Math.sqrt(player.sprintBonusBoundPrimary) > slow + GrimPlayer.SPRINT_BONUS_MARGIN) {
+            player.compensatedEntities.hasSprintingAttributeEnabled = false;
+            player.sprintBonusAmbiguous = false;
+        } else if (primary < GrimPlayer.SPRINT_BONUS_FIT && Math.sqrt(player.sprintBonusBoundSlow) > primary + GrimPlayer.SPRINT_BONUS_MARGIN) {
+            player.sprintBonusAmbiguous = false;
+        }
     }
 
     /**
