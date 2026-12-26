@@ -1283,7 +1283,7 @@ for _n, _f in (('mixed-swap', stick_swap), ('mixed-mount', run_mount)):
 
 for _n, _f in (('boat-land', boat_land), ('boat-place', boat_place), ('stick-swap', stick_swap), ('run-mount', run_mount), ('ride-hurt', ride_hurt), ('ghast-hurt', ghast_hurt), ('ghast-ride', ghast_ride), ('nautilus-ride', nautilus_ride)):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest boat'} for k in range(96)})
-    BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(96)})
+    BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(96)})
 
 
 for _f in ('grass', 'water', 'ice', 'river'):
