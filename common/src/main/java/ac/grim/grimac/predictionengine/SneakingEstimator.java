@@ -7,7 +7,9 @@ import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.math.Vector3dm;
+import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import ac.grim.grimac.utils.nmsutil.Collisions;
+import com.github.retrooper.packetevents.util.Vector3d;
 import lombok.Getter;
 
 import java.util.ArrayList;
@@ -58,6 +60,7 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         if (player.wasTouchingWater) trueFriction = 0.96;
         // Gliding takes its drag before the move, so the speed the edge held back carries over as it is
         if (player.isGliding) trueFriction = 1;
+        trueFriction *= getBlockSpeedFactor();
 
         // START HACKERY
 
@@ -152,7 +155,12 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         // Both keys of a diagonal count in full, up to a length of 1
         double input = Math.min(1, 0.98 * Math.sqrt(2) * player.sneakingSpeedMultiplier);
         // Blue ice is at 0.9, attributes could take friction away completely
-        double friction = Math.min(0.91, player.friction);
+        double friction = Math.min(0.91, player.friction) * getBlockSpeedFactor();
         return speed * input * friction / (1 - friction);
+    }
+
+    // Soul sand and honey slow down the speed an edge holds back too
+    private float getBlockSpeedFactor() {
+        return BlockProperties.getBlockSpeedFactor(player, player.mainSupportingBlockData, new Vector3d(player.x, player.y, player.z));
     }
 }
