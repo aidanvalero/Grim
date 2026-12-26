@@ -69,6 +69,7 @@ public class PacketPingListener extends PacketListenerAbstract {
                 || !player.addTransactionResponse(shortId)) return;
 
         player.packetStateData.lastTransactionPacketWasValid = true;
+        player.inboundSilence.mark(System.nanoTime());
         boolean shouldCancel = !GrimAPI.INSTANCE.getConfigManager().isDisablePongCancelling();
         if (shouldCancel) {
             // Not needed for vanilla as vanilla ignores this packet, needed for packet limiters
@@ -87,6 +88,7 @@ public class PacketPingListener extends PacketListenerAbstract {
 
         player.packetStateData.lastServerTransWasValid = true;
         player.transactionsSent.add(new ShortToLongPair(shortId, System.nanoTime()));
+        player.lastTransSent = System.currentTimeMillis();
         if (player.getLastTransactionSent() == 0) {
             player.getPlayerClockAtLeast(); // update clock
         }

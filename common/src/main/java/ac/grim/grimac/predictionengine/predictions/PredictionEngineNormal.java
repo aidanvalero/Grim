@@ -34,7 +34,7 @@ public class PredictionEngineNormal extends PredictionEngine {
             // Reset fall distance with levitation
             player.fallDistance = 0;
         } else if (player.hasGravity) {
-            double gravity = player.compensatedEntities.self.getAttributeValue(Attributes.GRAVITY);
+            double gravity = player.compensatedEntities.getEntityInControl().getAttributeValue(Attributes.GRAVITY);
             if (fallingY <= 0 && player.compensatedEntities.getSlowFallingAmplifier().isPresent()) {
                 gravity = player.getClientVersion().isOlderThan(ClientVersion.V_1_20_5) ? 0.01 : Math.min(gravity, 0.01);
             }
