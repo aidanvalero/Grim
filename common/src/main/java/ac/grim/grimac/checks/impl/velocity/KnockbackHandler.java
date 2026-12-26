@@ -175,17 +175,10 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         double offset = predictionComplete.getOffset();
-        // We can't see that movement, so it most likely took this one there and can't take it again in the next tick
-        if (player.vehicleData.isMovementHidden && predictionComplete.isChecked() && predictionComplete.getData().isTeleport()
-                && player.predictedVelocity.isFirstBreadKb()) {
-            firstBreadOnlyKnockback = null;
-            firstBreadMap.poll();
-        }
-
         if (!predictionComplete.isChecked() || predictionComplete.getData().isTeleport()) {
-            forceExempt();
-            // The first tick in a vehicle has room for everything, so it always fits there
+            // The first tick in a vehicle has room for everything, but they could still take an unsure one after it
             if (predictionComplete.isChecked()) dontRequireTwice();
+            forceExempt();
             return;
         }
 
@@ -196,8 +189,8 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
             return;
         }
 
-        // Everything fits right after a vehicle switch, so there they could still take it in the next tick
-        if (player.predictedVelocity.isFirstBreadKb() && !player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(1)) {
+        // Everything fits right after a vehicle switch and in a hidden tick, so there they could still take it in the next one
+        if (player.predictedVelocity.isFirstBreadKb() && !player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(1) && !player.vehicleData.isMovementHidden) {
             firstBreadOnlyKnockback = null;
             firstBreadMap.poll(); // Remove from map so we don't pull it again
         } else {
@@ -248,7 +241,7 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
     }
 
     // If the movement fits the unsure knockback they could have taken it already, the server sends it twice when an entity gets hurt
-    private void dontRequireTwice() {
+    public void dontRequireTwice() {
         final VelocityData next = firstBreadMap.peek();
         if (next != null && player.firstBreadKB != null && next.transaction == player.firstBreadKB.transaction && player.firstBreadKB.offset <= offsetToFlag) {
             next.offset = 0;
