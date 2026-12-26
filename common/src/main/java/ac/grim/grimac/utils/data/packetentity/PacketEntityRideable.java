@@ -4,6 +4,7 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.data.attribute.ValuedAttribute;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 
 import java.util.UUID;
 
@@ -16,6 +17,7 @@ public class PacketEntityRideable extends PacketEntity {
     public PacketEntityRideable(GrimPlayer player, UUID uuid, EntityType type, double x, double y, double z) {
         super(player, uuid, type, x, y, z);
         setAttribute(Attributes.STEP_HEIGHT, 1.0f);
-        trackAttribute(Attributes.MOVEMENT_SPEED, ValuedAttribute.ranged(0.1f, 0, 1024));
+        // The server doesn't always send it right away
+        trackAttribute(Attributes.MOVEMENT_SPEED, ValuedAttribute.ranged(type == EntityTypes.PIG ? 0.25 : 0.175f, 0, 1024));
     }
 }
