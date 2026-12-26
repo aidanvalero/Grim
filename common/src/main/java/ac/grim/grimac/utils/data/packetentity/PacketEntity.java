@@ -53,6 +53,8 @@ import java.util.UUID;
 public class PacketEntity extends TypedPacketEntity {
 
     public final TrackedPosition trackedServerPosition;
+    // when the server sent the update being applied now (0 when there is none, e.g. the spawn); for ReachInterpolationData
+    public long pendingUpdateSentNanos;
     // What the server said, or what the client had when it last controlled this
     public boolean onGround;
     // Whether the client was interpolating it in the last tick
