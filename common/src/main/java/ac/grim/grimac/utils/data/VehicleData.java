@@ -1,5 +1,6 @@
 package ac.grim.grimac.utils.data;
 
+import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.packetentity.JumpableEntity;
 import ac.grim.grimac.utils.enums.BoatEntityStatus;
 import com.github.retrooper.packetevents.util.Vector3d;
@@ -23,6 +24,8 @@ public class VehicleData {
     public float vehicleHorizontal = 0f;
     public float vehicleForward = 0f;
     public boolean lastDummy = false;
+    // Where the vehicle could be before the interpolation of this tick
+    public @Nullable SimpleCollisionBox lastLocation;
     public boolean wasVehicleSwitch = false;
     public boolean wasInterpolated;
     public @Nullable VehicleLerp lerp;

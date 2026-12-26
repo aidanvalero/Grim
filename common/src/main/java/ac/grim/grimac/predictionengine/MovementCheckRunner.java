@@ -37,7 +37,6 @@ import ac.grim.grimac.utils.math.Location;
 import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.math.VectorUtils;
 import ac.grim.grimac.utils.nmsutil.BlockProperties;
-import ac.grim.grimac.utils.nmsutil.BoundingBoxSize;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import ac.grim.grimac.utils.nmsutil.MainSupportingBlockPosFinder;
@@ -55,6 +54,7 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.world.states.defaulttags.BlockTags;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
+import com.github.retrooper.packetevents.util.Vector3d;
 import org.jetbrains.annotations.NotNull;
 
 public class MovementCheckRunner extends GrimProcessor {
@@ -334,20 +334,14 @@ public class MovementCheckRunner extends GrimProcessor {
                         GetBoundingBox.getCollisionBoxForPlayer(player, position.getX(), position.getY(), position.getZ()), player.lastOnGround);
             }
 
+            // Up to 1.21.1 it stops the interpolation right there, we only know after it already did this tick for us
+            final SimpleCollisionBox location = riding != null && player.vehicleData.lastDummy && player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2)
+                    ? player.vehicleData.lastLocation : riding == null ? null : riding.getPossibleLocationBoxes();
             player.vehicleData.lastDummy = false;
             player.vehicleData.wasVehicleSwitch = false;
 
             if (riding != null) {
-                SimpleCollisionBox interTruePositions = riding.getPossibleCollisionBoxes();
-
-                // We shrink the expanded bounding box to what the packet positions can be, for a smaller box
-                final float scale = (float) riding.getAttributeValue(Attributes.SCALE);
-                float width = BoundingBoxSize.getWidth(player, riding) * scale;
-                float height = BoundingBoxSize.getHeight(player, riding) * scale;
-                interTruePositions.expand(-width, 0, -width);
-                interTruePositions.expandMax(0, -height, 0);
-
-                Vector3dm cutTo = VectorUtils.cutBoxToVector(player.x, player.y, player.z, interTruePositions);
+                Vector3dm cutTo = VectorUtils.cutBoxToVector(player.x, player.y, player.z, location);
 
                 // Now we need to simulate a tick starting at the most optimal position
                 // The start position is never sent, so we assume the most optimal start position
@@ -410,6 +404,12 @@ public class MovementCheckRunner extends GrimProcessor {
         if (player.inVehicle()) {
             // Players are unable to take explosions in vehicles
             player.checkManager.getExplosionHandler().forceExempt();
+
+            // I'm disappointed in you mojang.  Please don't set the packet position as it desyncs it...
+            // But let's follow this flawed client-sided logic! It does that before the vehicle moves (1.21.2 finally fixed it)
+            if (player.forgetsServerPositionOfVehicle()) {
+                riding.trackedServerPosition.setPos(new Vector3d(player.lastX, player.lastY, player.lastZ));
+            }
 
             // When in control of the entity, the player sets the entity position to their current position
             riding.setPositionRaw(player, new SimpleCollisionBox(player.x, player.y, player.z, player.x, player.y, player.z));
