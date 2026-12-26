@@ -129,6 +129,7 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
         while (data != null) {
             if (data.transaction == transactionID) { // First bread knockback
                 firstBreadOnlyKnockback = new VelocityData(data.entityID, data.transaction, data.isSetback, data.vector);
+                firstBreadOnlyKnockback.offset = data.offset;
                 //firstBreadMap.poll();
                 break; // All knockback after this will have not been applied
             } else if (data.transaction < transactionID) { // This kb has 100% arrived to the player
@@ -195,7 +196,8 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
             return;
         }
 
-        if (player.predictedVelocity.isFirstBreadKb()) {
+        // Everything fits right after a vehicle switch, so there they could still take it in the next tick
+        if (player.predictedVelocity.isFirstBreadKb() && !player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(1)) {
             firstBreadOnlyKnockback = null;
             firstBreadMap.poll(); // Remove from map so we don't pull it again
         } else {
@@ -246,7 +248,7 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
     }
 
     // If the movement fits the unsure knockback they could have taken it already, the server sends it twice when an entity gets hurt
-    private void dontRequireTwice() {
+    public void dontRequireTwice() {
         final VelocityData next = firstBreadMap.peek();
         if (next != null && player.firstBreadKB != null && next.transaction == player.firstBreadKB.transaction && player.firstBreadKB.offset <= offsetToFlag) {
             next.offset = 0;
