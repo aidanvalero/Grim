@@ -564,10 +564,12 @@ public class PredictionEngine {
             bScore -= 1;
 
         // If the player is on the ground but the vector leads the player off the ground
-        if ((player.inVehicle() ? player.clientControlledVerticalCollision : player.onGround) && a.vector.getY() >= 0)
+        // Knockbacks can do that in a hidden tick, the packet only has the spot it's gliding to
+        boolean isOnGround = player.inVehicle() ? player.clientControlledVerticalCollision : player.onGround;
+        if (isOnGround && a.vector.getY() >= 0 && !(player.vehicleData.isMovementHidden && a.isKnockback()))
             aScore += 2;
 
-        if ((player.inVehicle() ? player.clientControlledVerticalCollision : player.onGround) && b.vector.getY() >= 0)
+        if (isOnGround && b.vector.getY() >= 0 && !(player.vehicleData.isMovementHidden && b.isKnockback()))
             bScore += 2;
 
         if (aScore != bScore)
