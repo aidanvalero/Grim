@@ -98,6 +98,7 @@ public final class GrimACBukkitLoaderPlugin extends JavaPlugin implements Platfo
     @Override
     public void onEnable() {
         GrimAPI.INSTANCE.start();
+        CommandTest.start(this);
     }
 
     @Override
