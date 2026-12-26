@@ -19,18 +19,20 @@ public final class EntityMovementTransaction implements Runnable {
     private final boolean hasPos;
     private final double x, y, z;
     private final boolean positionSync;
+    private final boolean onGround;
     private final int transaction;
     private boolean started;
+    private PacketEntity receiver;
 
     @Override
     public void run() {
-        PacketEntity receiver = player.compensatedEntities.getEntity(entityId);
         if (started) {
             if (receiver != null) receiver.onSecondTransaction(transaction);
             return;
         }
 
         started = true;
+        receiver = player.compensatedEntities.getEntity(entityId);
         if (receiver == null) {
             return;
         }
@@ -40,6 +42,7 @@ public final class EntityMovementTransaction implements Runnable {
             rotation.steps = receiver.isBoat && player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2) ? 10 : 3;
         }
 
+        receiver.onGround = onGround;
         receiver.onFirstTransaction(relative, hasPos, x, y, z, yaw, pitch, player, path, positionSync, transaction);
     }
 }

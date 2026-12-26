@@ -7,6 +7,7 @@ import ac.grim.grimac.utils.data.ReachInterpolationData;
 import ac.grim.grimac.utils.data.interpolation.stepped.SteppedInterpolationUtils;
 import com.github.retrooper.packetevents.util.Vector3d;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
+import ac.grim.grimac.utils.math.Vector3dm;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import org.jetbrains.annotations.Nullable;
 
@@ -90,13 +91,16 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
             this.newPacketLocation = new ReachInterpolationData(
                     player,
                     oldPacketLocation.getPossibleLocationCombined(),
-                    entity
+                    entity,
+                    3
             );
         } else {
             // Standard Interpolation (Start = Box, Target = ServerPos)
             // This naturally fixes the "Slowdown"/Interpolation Reset in 1.20.2-1.21.4 and 1.21.9+ resetting the lerp timer
             this.newPacketLocation = new ReachInterpolationData(player, oldPacketLocation.getPossibleLocationCombined(), entity.trackedServerPosition, entity);
         }
+
+        newPacketLocation.earliestStart = oldPacketLocation.getEarliestLocation();
 
         // 1.21.2+ snaps a teleport or position sync of more than 64 blocks instead of interpolating it, a sync
         // measured from where the entity is and a teleport from where it is interpolating to
@@ -130,7 +134,8 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
 
     // If the old and new packet location are split, we need to combine bounding boxes
     @Override
-    public void tick(boolean tickingReliably) {
+    public boolean tick(boolean tickingReliably) {
+        final boolean wasInterpolating = newPacketLocation.hasActiveInterpolation();
         newPacketLocation.tickMovement(oldPacketLocation == null, tickingReliably);
 
         // Handle uncertainty of second transaction spanning over multiple ticks
@@ -138,6 +143,19 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
             oldPacketLocation.tickMovement(true, tickingReliably);
             newPacketLocation.updatePossibleStartingLocation(oldPacketLocation.getPossibleLocationCombined());
         }
+        return wasInterpolating;
+    }
+
+    @Override
+    public boolean tickUncertain() {
+        // Keep the low bound where it is, as the entity may not have moved
+        newPacketLocation.tickMovement(false, false);
+
+        if (oldPacketLocation != null) {
+            oldPacketLocation.tickMovement(false, false);
+            newPacketLocation.updatePossibleStartingLocation(oldPacketLocation.getPossibleLocationCombined());
+        }
+        return true;
     }
 
     // This is for handling riding and entities attached to one another.
@@ -145,6 +163,11 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
     public void reset(SimpleCollisionBox box) {
         // This disables interpolation
         this.newPacketLocation = new ReachInterpolationData(player, box, entity);
+    }
+
+    @Override
+    public Vector3dm earliestPosition() {
+        return newPacketLocation.getEarliestLocation();
     }
 
     @Override
