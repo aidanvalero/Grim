@@ -250,6 +250,13 @@ public class PacketEntity extends TypedPacketEntity {
         return interpolation.position();
     }
 
+    // 26.3+ looks at this after the step and not before it, so it's already done in the tick it gets there
+    public boolean isInterpolating() {
+        if (!wasInterpolated || player.getClientVersion().isOlderThan(ClientVersion.V_26_3)) return wasInterpolated;
+        final Vector3d target = trackedServerPosition.getPos();
+        return getPossibleLocationBoxes().distance(new SimpleCollisionBox(target, target)) > 1e-5;
+    }
+
     // The client has control of this now, but it still finishes the interpolation
     public VehicleLerp takeControl(boolean tickedAlready) {
         final Vector3dm earliest = interpolation.earliestPosition();
