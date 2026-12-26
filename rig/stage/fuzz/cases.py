@@ -1186,6 +1186,30 @@ def hit_takeover(seed, boom=False):
     return make
 
 
+def ride_hit(seed, sword=False):
+    # 12-26: hit something while riding. The client slows the player down by 40% for that and stops their sprint, never the animal, Grim slowed the animal down. That's any hit from a
+    # sprinting camel and, up to 1.20.6, any with a Knockback sword from a horse (sword). A minecart counts like another player here (hurtClient), so one client is enough
+    def make(client):
+        rng = random.Random(43_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag, cart = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'hi{client}', f'hic{client}'
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 2.5} 0 0'), (3, 'press', 'hotbar 0'),
+              (4, 'rcon', _runner('horse' if sword else 'camel', tag, ox + 0.5, y + 1, oz + 0.5)), (6, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+        if sword: ev.append((2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:diamond_sword[minecraft:enchantments={{"minecraft:knockback":2}}]'))
+        t, yaw = 26, rng.uniform(-180, 180)
+        for _ in range(6):                                          # there and back, one or two hits each way
+            ev += [(t - 6, 'flick', f'{yaw:.1f} 0.0'), (t, 'down', 'forward')] + ([] if sword else [(t + 1, 'down', 'sprint')])
+            h = t + rng.randint(9, 16)
+            while h < t + 32:
+                ev += [(h - 4, 'rcon', f'execute as {p} at @s anchored eyes positioned ^ ^ ^3.3 run summon minecraft:minecart ~ ~-0.35 ~ {{NoGravity:1b,Silent:1b,Tags:["{cart}"]}}'),
+                       (h, 'down', 'attack'), (h + 2, 'up', 'attack'), (h + 2, 'rcon', f'kill @e[tag={cart}]')]; h += rng.randint(15, 19)
+            ev += [(t + 34, 'up', 'forward')] + ([] if sword else [(t + 34, 'up', 'sprint')]); t += 46; yaw += 180 + rng.uniform(-20, 20)
+        ev += [(t, 'down', 'sneak'), (t + 4, 'up', 'sneak'), (t + 10, 'grab', 'off')]
+        clean = [f'kill @e[tag={tag}]', f'kill @e[tag={cart}]', f'clear {p}']
+        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': t + 14, 'events': short_way(ev)}, clean, clean
+    return make
+
+
 def ride_hurt(seed):
     # 12-25: a mob hits the animal you ride. The server sends its velocity twice in that tick, once from the tracker and once because it got hurt, and when the client
     # ticks before it answers the last ping Grim wants the same knockback again a tick later. seed % 4 as in run_mount
@@ -1281,6 +1305,9 @@ BY_NAME.update({f'hit-takeover-{k}': {'make': hit_takeover(k), 'expect': 'nothin
 BY_NAME.update({f'hit-takeover-{k}-{v}': {'make': hit_takeover(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 BY_NAME.update({f'boom-takeover-{k}': {'make': hit_takeover(k, True), 'expect': 'nothing: an honest rider'} for k in range(24)})
 BY_NAME.update({f'boom-takeover-{k}-{v}': {'make': hit_takeover(k, True), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.4', '1.21.8', '1.21.11') for k in range(24)})
+BY_NAME.update({f'ride-hit-{k}': {'make': ride_hit(k), 'expect': 'nothing: an honest hit'} for k in range(24)})
+BY_NAME.update({f'ride-hit-{k}-{v}': {'make': ride_hit(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
+BY_NAME.update({f'ride-knock-{k}-{v}': {'make': ride_hit(k, True), 'version': v, 'expect': 'nothing: an honest hit'} for v in ('1.14.4', '1.18.1', '1.21.1') for k in range(24)})
 for _n, _f in (('mixed-swap', stick_swap), ('mixed-mount', run_mount)):
     BY_NAME.update({f'{_n}-{k}': {'make': mixed_floor(_f(k)), 'expect': 'nothing: an honest rider'} for k in range(24)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': mixed_floor(_f(k)), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.4', '1.21.8', '1.21.11') for k in range(24)})
