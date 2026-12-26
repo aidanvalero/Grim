@@ -118,7 +118,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 player.vehicleData.wasInterpolated = false;
             } else {
                 entity.onMovement(isTickingReliably);
-                if (entity == playerVehicle) player.vehicleData.wasInterpolated = entity.wasInterpolated;
+                if (entity == playerVehicle) player.vehicleData.wasInterpolated = entity.isInterpolating();
             }
         }
 
