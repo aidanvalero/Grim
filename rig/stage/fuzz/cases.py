@@ -1210,6 +1210,29 @@ def ride_hit(seed, sword=False):
     return make
 
 
+def ride_gear(seed, what):
+    # 12-26: whose gear counts while somebody rides. soul: the rider wears Soul Speed 3, the horse runs over soul sand and has nothing (Grim gave it the rider's boots up to 1.20.6).
+    # depth: issue 1397, Depth Strider on the horse armor and water one block deep, the clients up to 1.20.4 look at every armor slot for it
+    def make(client):
+        rng = random.Random(44_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'rg{client}'
+        horse = _runner('horse', tag, ox + 0.5, y + 1, oz + 0.5)
+        if what == 'depth': horse = horse.replace('equipment:{', 'equipment:{body:{id:"minecraft:diamond_horse_armor",count:1,components:{"minecraft:enchantments":{"minecraft:depth_strider":3}}},')
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 2.5} 0 0'), (3, 'press', 'hotbar 0'), (4, 'rcon', horse), (6, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+        if what == 'soul': ev.append((2, 'rcon', f'item replace entity {p} armor.feet with minecraft:netherite_boots[minecraft:enchantments={{"minecraft:soul_speed":3}}]'))
+        t, yaw = 26, rng.uniform(-180, 180)
+        for _ in range(5):
+            side = rng.choice(('left', 'right')); n = rng.randint(24, 44)
+            ev += [(t - 6, 'flick', f'{yaw:.1f} 0.0'), (t, 'down', 'forward'), (t + 10, 'down', side), (t + 10 + rng.randint(4, 10), 'up', side), (t + n, 'up', 'forward')]
+            t += n + rng.randint(4, 14); yaw += 180 + rng.uniform(-40, 40)
+        ev += [(t, 'down', 'sneak'), (t + 4, 'up', 'sneak'), (t + 10, 'grab', 'off')]
+        floor = [('fill', (-21, 0, -21, 21, 0, 21), 'soul_sand')] + [('fill', (-21, 0, z, 21, 0, z + 2), 'smooth_stone') for z in range(-20, 20, 8)] if what == 'soul' else [('fill', (-21, 1, -21, 21, 1, 21), 'water')]
+        clean = [f'kill @e[tag={tag}]', f'clear {p}']
+        return {'build': _PEN + floor, 'effects': [], 'yaw': 0.0, 'ticks': t + 14, 'events': short_way(ev)}, clean, clean
+    return make
+
+
 def ride_hurt(seed):
     # 12-25: a mob hits the animal you ride. The server sends its velocity twice in that tick, once from the tracker and once because it got hurt, and when the client
     # ticks before it answers the last ping Grim wants the same knockback again a tick later. seed % 4 as in run_mount
@@ -1308,6 +1331,9 @@ BY_NAME.update({f'boom-takeover-{k}-{v}': {'make': hit_takeover(k, True), 'versi
 BY_NAME.update({f'ride-hit-{k}': {'make': ride_hit(k), 'expect': 'nothing: an honest hit'} for k in range(24)})
 BY_NAME.update({f'ride-hit-{k}-{v}': {'make': ride_hit(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 BY_NAME.update({f'ride-knock-{k}-{v}': {'make': ride_hit(k, True), 'version': v, 'expect': 'nothing: an honest hit'} for v in ('1.14.4', '1.18.1', '1.21.1') for k in range(24)})
+for _w in ('soul', 'depth'):
+    BY_NAME.update({f'ride-{_w}-{k}': {'make': ride_gear(k, _w), 'expect': 'nothing: an honest rider'} for k in range(24)})
+    BY_NAME.update({f'ride-{_w}-{k}-{v}': {'make': ride_gear(k, _w), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(24)})
 for _n, _f in (('mixed-swap', stick_swap), ('mixed-mount', run_mount)):
     BY_NAME.update({f'{_n}-{k}': {'make': mixed_floor(_f(k)), 'expect': 'nothing: an honest rider'} for k in range(24)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': mixed_floor(_f(k)), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.4', '1.21.8', '1.21.11') for k in range(24)})
