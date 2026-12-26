@@ -207,15 +207,20 @@ public class PredictionEngine {
         return beforeCollisionMovement;
     }
 
+    private double getWallEpsilon(double movement) {
+        // The client doesn't look for walls below this, a yaw of exactly 180 leaves something like that and it'd be enough to step up
+        return Math.abs(movement) < SimpleCollisionBox.COLLISION_EPSILON ? 0 : Math.signum(movement) * SimpleCollisionBox.COLLISION_EPSILON;
+    }
+
     private Triple<Vector3dm, Vector3dm, Vector3dm> doSeekingWallCollisions(GrimPlayer player, Vector3dm primaryPushMovement, Vector3dm originalClientVel, VectorData clientVelAfterInput) {
         boolean vehicleKB = player.inVehicle() && clientVelAfterInput.isKnockback() && clientVelAfterInput.vector.getY() == 0;
         // Extra collision epsilon required for vehicles to be accurate
-        double xAdditional = Math.signum(primaryPushMovement.getX()) * SimpleCollisionBox.COLLISION_EPSILON;
+        double xAdditional = getWallEpsilon(primaryPushMovement.getX());
         // The server likes sending y=0 kb "lifting" the player off the ground.
         // The client doesn't send the vehicles onGround status, so we can't check for ground like normal.
         double yAdditional = vehicleKB ? 0 : (player.inVehicle() ? Math.signum(primaryPushMovement.getY()) : (primaryPushMovement.getY() > 0 ? 1 : -1))
                 * SimpleCollisionBox.COLLISION_EPSILON;
-        double zAdditional = Math.signum(primaryPushMovement.getZ()) * SimpleCollisionBox.COLLISION_EPSILON;
+        double zAdditional = getWallEpsilon(primaryPushMovement.getZ());
 
         // Expand by the collision epsilon to test if the player collided with a block (as this resets the velocity in that direction)
         double testX = primaryPushMovement.getX() + xAdditional;
