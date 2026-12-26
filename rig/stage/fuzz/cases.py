@@ -1330,8 +1330,8 @@ def edge_jump(seed):
         for n in range(4):
             sneak_after, walk = r.randint(2, 9), r.randint(3, 9)           # no sprinting: versions differ in when sneaking ends it, that moves the landing by .05
             far, landed = _jump(walk, sneak_after); gap = r.uniform(.0005, .05); start = round(6 + .3 - gap - far, 5)      # the strip ends at 6, the edge holds the middle of them at 6.3
-            ev += [(t, 'rcon', f'fill {ox - 1} {y + 3} {oz - 9} {ox + 1} {y + 3} {oz + 9} minecraft:air'), (t, 'rcon', f'fill {ox - 1} {y + 3} {oz - 9} {ox + 1} {y + 3} {oz + 5} minecraft:stone'),
-                   (t + 1, 'rcon', f'tp {p} {ox + 0.5} {y + 4} {oz + start:.5f} 0 0')]
+            # first back to where they start, then the blocks at the end go. Taking the floor away under somebody flags GroundSpoof on every build
+            ev += [(t, 'rcon', f'tp {p} {ox + 0.5} {y + 4} {oz + start:.5f} 0 0'), (t + 7, 'rcon', f'fill {ox - 1} {y + 3} {oz + 6} {ox + 1} {y + 3} {oz + 9} minecraft:air')]
             go = t + 14; down = go + landed; hold = r.randint(3, 12)
             ev += [(go, 'down', 'forward'), (go + walk, 'down', 'jump'), (go + walk + 1, 'up', 'jump'), (go + walk + sneak_after, 'down', 'sneak')]
             ev += [(down + hold, 'rcon', f'fill {ox - 1} {y + 3} {oz + 6} {ox + 1} {y + 3} {oz + 7} minecraft:stone')]
@@ -1352,7 +1352,7 @@ def edge_tp(seed):
         ev = [(1, 'grab', 'on')]; t = 4
         for n in range(5):
             gap = r.uniform(.0005, .05); hold = r.randint(4, 14)
-            ev += [(t, 'rcon', f'fill {ox - 1} {y + 3} {oz + 6} {ox + 1} {y + 3} {oz + 9} minecraft:air'), (t + 1, 'rcon', f'tp {p} {ox + 0.5} {y + 4} {oz - 4.5:.4f} 0 0'),
+            ev += [(t, 'rcon', f'tp {p} {ox + 0.5} {y + 4} {oz - 4.5:.4f} 0 0'), (t + 7, 'rcon', f'fill {ox - 1} {y + 3} {oz + 6} {ox + 1} {y + 3} {oz + 9} minecraft:air'),
                    (t + 8, 'down', 'sneak'), (t + 10, 'down', 'forward'), (t + 16, 'rcon', f'tp {p} {ox + 0.5} {y + 4} {oz + 6.3 - gap:.5f} 0 0'),
                    (t + 18 + hold, 'rcon', f'fill {ox - 1} {y + 3} {oz + 6} {ox + 1} {y + 3} {oz + 7} minecraft:stone')]
             off = t + 18 + hold + r.randint(1, 9)
