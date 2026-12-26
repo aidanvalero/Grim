@@ -6,7 +6,9 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.VectorData;
+import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.BlockProperties;
+import ac.grim.grimac.utils.nmsutil.Collisions;
 import com.github.retrooper.packetevents.util.Vector3d;
 import lombok.Getter;
 
@@ -68,18 +70,21 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
             return;
         }
 
+        // What the edge already held back comes on top of this tick's speed, only what they moved towards it is gone
+        final SimpleCollisionBox held = sneakingPotentialHiddenVelocity.copy();
+        final double movedX = player.actualMovement.getX(), movedZ = player.actualMovement.getZ();
         for (VectorData data : possible) {
             // Don't let the player always get jumping bonus, for example
             if (data.isJump() == player.predictedVelocity.isJump() && data.isKnockback() == player.predictedVelocity.isKnockback() && data.isExplosion() == player.predictedVelocity.isExplosion()) {
                 // Fuck, we are compounding this which is very dangerous. After light testing seems fine... can we do better?
                 if (player.uncertaintyHandler.lastStuckWest.hasOccurredSince(0) || player.uncertaintyHandler.lastStuckNorth.hasOccurredSince(0)) {
-                    sneakingPotentialHiddenVelocity.minX = Math.min(sneakingPotentialHiddenVelocity.minX, data.vector.getX());
-                    sneakingPotentialHiddenVelocity.minZ = Math.min(sneakingPotentialHiddenVelocity.minZ, data.vector.getZ());
+                    sneakingPotentialHiddenVelocity.minX = Math.min(sneakingPotentialHiddenVelocity.minX, held.minX + data.vector.getX() - Math.min(0, movedX));
+                    sneakingPotentialHiddenVelocity.minZ = Math.min(sneakingPotentialHiddenVelocity.minZ, held.minZ + data.vector.getZ() - Math.min(0, movedZ));
                 }
 
                 if (player.uncertaintyHandler.lastStuckEast.hasOccurredSince(0) || player.uncertaintyHandler.lastStuckSouth.hasOccurredSince(0)) {
-                    sneakingPotentialHiddenVelocity.maxX = Math.max(sneakingPotentialHiddenVelocity.maxX, data.vector.getX());
-                    sneakingPotentialHiddenVelocity.maxZ = Math.max(sneakingPotentialHiddenVelocity.maxZ, data.vector.getZ());
+                    sneakingPotentialHiddenVelocity.maxX = Math.max(sneakingPotentialHiddenVelocity.maxX, held.maxX + data.vector.getX() - Math.max(0, movedX));
+                    sneakingPotentialHiddenVelocity.maxZ = Math.max(sneakingPotentialHiddenVelocity.maxZ, held.maxZ + data.vector.getZ() - Math.max(0, movedZ));
                 }
             }
         }
@@ -110,6 +115,36 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         if (!player.uncertaintyHandler.lastStuckSouth.hasOccurredSince(0)) {
             sneakingPotentialHiddenVelocity.maxZ = 0;
         }
+    }
+
+    /**
+     * An edge can hold them completely still as soon as they sneak, land or get teleported next to it.
+     * They don't send a position then, and there could already be a block by the next one
+     */
+    public void lookForEdge() {
+        // The gap between a fence and a wall is only 0.025 wide
+        final double[] distances = {-0.05, -0.025, 0.025, 0.05};
+        boolean isEast = false, isWest = false, isSouth = false, isNorth = false;
+        for (double x : distances) {
+            for (double z : distances) {
+                final Vector3dm movement = Collisions.maybeBackOffFromEdge(new Vector3dm(x, 0, z), player, true);
+                isEast |= x > 0 && movement.getX() != x;
+                isWest |= x < 0 && movement.getX() != x;
+                isSouth |= z > 0 && movement.getZ() != z;
+                isNorth |= z < 0 && movement.getZ() != z;
+            }
+        }
+        if (!isEast && !isWest && !isSouth && !isNorth) return;
+
+        final double heldSpeed = Math.max(0.15, getMaxHeldSpeed());
+        if (isEast) sneakingPotentialHiddenVelocity.maxX = Math.max(heldSpeed, sneakingPotentialHiddenVelocity.maxX);
+        if (isWest) sneakingPotentialHiddenVelocity.minX = Math.min(-heldSpeed, sneakingPotentialHiddenVelocity.minX);
+        if (isSouth) sneakingPotentialHiddenVelocity.maxZ = Math.max(heldSpeed, sneakingPotentialHiddenVelocity.maxZ);
+        if (isNorth) sneakingPotentialHiddenVelocity.minZ = Math.min(-heldSpeed, sneakingPotentialHiddenVelocity.minZ);
+
+        // Only for the next position
+        player.uncertaintyHandler.stuckOnEdge.reset();
+        player.uncertaintyHandler.stuckOnEdge.tick();
     }
 
     // Pressing into an edge builds up speed until friction takes as much as the keys add.

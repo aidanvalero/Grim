@@ -158,6 +158,8 @@ public class MovementCheckRunner extends GrimProcessor {
 
         player.uncertaintyHandler.lastHorizontalOffset = 0;
         player.uncertaintyHandler.lastVerticalOffset = 0;
+
+        if (!player.inVehicle()) player.checkManager.get(SneakingEstimator.class).lookForEdge();
     }
 
     private boolean isEdge(double x, double z) {
@@ -690,6 +692,7 @@ public class MovementCheckRunner extends GrimProcessor {
             player.checkManager.getKnockbackHandler().forceExempt();
         }
 
+        final boolean landed = player.onGround && !player.lastOnGround;
         player.lastOnGround = player.onGround;
         player.lastSprinting = player.isSprinting;
         player.lastSprintingForSpeed = player.isSprinting;
@@ -746,6 +749,8 @@ public class MovementCheckRunner extends GrimProcessor {
         player.firstBreadKB = null;
         player.firstBreadExplosion = null;
         player.likelyExplosions = null;
+
+        if (landed && !player.inVehicle()) player.checkManager.get(SneakingEstimator.class).lookForEdge();
 
         player.trigHandler.setOffset(offset);
         player.pointThreeEstimator.endOfTickTick();
