@@ -1155,7 +1155,7 @@ def running_takeover(seed):
     return make
 
 
-def hit_takeover(seed):
+def hit_takeover(seed, boom=False):
     # 12-26: a real hit (knockback, not just damage) right when somebody takes the animal over. The server moves it until then and the client slows the knockback down by 2% in every tick
     # without control, Grim did that before it handed the knockback over. seed % 4: pig, strider (the stick goes away for 2 to 5 ticks), horse, camel (getting on). An armor stand is the one who hits
     def make(client):
@@ -1165,6 +1165,8 @@ def hit_takeover(seed):
         what = ('pig', 'strider', 'horse', 'camel')[seed % 4]
         stick = {'pig': 'carrot_on_a_stick', 'strider': 'warped_fungus_on_a_stick'}.get(what)
         hit = f'damage @e[tag={tag},limit=1] 1 minecraft:mob_attack by @e[tag={mob},limit=1]'
+        # boom: a breeze's wind charge next to it instead, no damage and no broken blocks. The explosion packet has the push for the rider, only the velocity after it is the animal's
+        if boom: hit = f'execute at @e[tag={tag},limit=1] run summon minecraft:breeze_wind_charge ~{rng.uniform(1, 2.5) * rng.choice((-1, 1)):.2f} ~0.7 ~{rng.uniform(1, 2.5) * rng.choice((-1, 1)):.2f} {{Motion:[0.0d,-0.9d,0.0d]}}'
         ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.5} 0 0'), (3, 'press', 'hotbar 0'), (4, 'rcon', _runner(what, tag, ox + 0.5, y + 1, oz + 0.5)),
               (4, 'rcon', f'summon minecraft:armor_stand {ox + rng.choice((-12.5, 12.5))} {y + 1} {oz + rng.choice((-12.5, 12.5))} {{Silent:1b,Invulnerable:1b,NoGravity:1b,Tags:["{mob}"]}}')]
         if stick:
@@ -1277,6 +1279,8 @@ BY_NAME.update({f'mixed-run-{k}': {'make': running_takeover(k), 'expect': 'nothi
 BY_NAME.update({f'mixed-run-{k}-{v}': {'make': running_takeover(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 BY_NAME.update({f'hit-takeover-{k}': {'make': hit_takeover(k), 'expect': 'nothing: an honest rider'} for k in range(24)})
 BY_NAME.update({f'hit-takeover-{k}-{v}': {'make': hit_takeover(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.4', '1.21.8', '1.21.11') for k in range(24)})
+BY_NAME.update({f'boom-takeover-{k}': {'make': hit_takeover(k, True), 'expect': 'nothing: an honest rider'} for k in range(24)})
+BY_NAME.update({f'boom-takeover-{k}-{v}': {'make': hit_takeover(k, True), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 for _n, _f in (('mixed-swap', stick_swap), ('mixed-mount', run_mount)):
     BY_NAME.update({f'{_n}-{k}': {'make': mixed_floor(_f(k)), 'expect': 'nothing: an honest rider'} for k in range(24)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': mixed_floor(_f(k)), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.4', '1.21.8', '1.21.11') for k in range(24)})
