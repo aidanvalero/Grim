@@ -1144,6 +1144,47 @@ def mixed_floor(make_one):
     return make
 
 
+def hilly(make_one, seed):
+    # 12-26: every ride so far was on flat ground. Patches of 4 by 4 with slabs, full blocks and some walls nobody gets over, so the animal steps up, falls off a ledge or stands
+    # pressed against something when the stick comes out. In the simulator 3 of 160 rides were off by a full block and 9 had Phase
+    def make(client):
+        rng = random.Random(45_224_000 + seed)
+        sc, before, after = make_one(client)
+        floor = []
+        for i in range(-4, 4):
+            for j in range(-4, 4):
+                h = rng.random()
+                if h < .5 or -1 <= i <= 0 and -1 <= j <= 0: continue
+                floor.append(('fill', (4 * i, 1, 4 * j, 4 * i + 3, 2 if h > .9 else 1, 4 * j + 3), 'smooth_stone_slab[type=bottom]' if h < .75 else 'smooth_stone'))
+        return dict(sc, build=_PEN + floor), before, after
+    return make
+
+
+def ride_past(seed):
+    # 12-26: ride past three boats next to the way, a strider past other striders. Within a block of something solid Grim gives extra room, and on the last of those ticks it took the
+    # animal for airborne. In the simulator every ride past a boat flags. seed % 4 as in run_mount, nothing touches
+    def make(client):
+        rng = random.Random(46_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag, by = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'rp{client}', f'rpb{client}'
+        what = ('horse', 'pig', 'strider', 'camel')[seed % 4]
+        stick = {'pig': 'carrot_on_a_stick', 'strider': 'warped_fungus_on_a_stick'}.get(what)
+        half = {'horse': .7, 'camel': .85}.get(what, .45) + (.45 if what == 'strider' else .69) + rng.uniform(.45, .75); yaw = rng.choice((-1, 1)) * rng.uniform(.1, .3)      # exactly 0 or 180 has its own bug
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 19.5} {yaw:.2f} 0'), (3, 'press', 'hotbar 0')]
+        if stick: ev.append((2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:{stick}'))
+        for n, z in enumerate((-8, 0, 8) if what == 'horse' else (-14, -10, -6)):
+            ev.append((4, 'rcon', f'summon minecraft:{"strider" if what == "strider" else "oak_boat"} {ox + 0.5 + (half if n % 2 else -half):.3f} {y + 1} {oz + z + rng.uniform(0, 1):.3f} {{NoAI:1b,Silent:1b,Tags:["{by}"]}}'))
+        ev += [(5, 'rcon', _runner(what, tag, ox + 0.5, y + 1, oz - 17.5)), (6, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+        n = 66 if what == 'horse' else 150
+        ev += [(26, 'down', 'forward'), (26 + n, 'up', 'forward')]
+        t = 26 + n + 10
+        if what == 'horse': ev += [(t, 'flick', f'{180 + yaw:.2f} 0.0'), (t + 6, 'down', 'forward'), (t + 6 + n, 'up', 'forward')]; t += n + 16
+        ev += [(t, 'down', 'sneak'), (t + 4, 'up', 'sneak'), (t + 10, 'grab', 'off')]
+        clean = [f'kill @e[tag={tag}]', f'kill @e[tag={by}]', f'clear {p}']
+        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': t + 14, 'events': short_way(ev)}, clean, clean
+    return make
+
+
 def running_takeover(seed):
     # 12-26: mixed-swap gave the stick back after 2 to 14 ticks, the animal was standing still by then and only 4 of 284 hidden ticks ended on another block. Here it gets hurt, runs for
     # 16 to 30 ticks, and then the stick comes out. Stone and ice under the carpets keep it fast, one stripe of soul sand. Pig (even) or strider (odd), about ten takeovers per flight
@@ -1353,6 +1394,11 @@ BY_NAME.update({f'boat-boom-{k}-{v}': {'make': boat_boom(k), 'version': v, 'expe
 for _w in ('soul', 'depth', 'attr'):
     BY_NAME.update({f'ride-{_w}-{k}': {'make': ride_gear(k, _w), 'expect': 'nothing: an honest rider'} for k in range(24)})
     BY_NAME.update({f'ride-{_w}-{k}-{v}': {'make': ride_gear(k, _w), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(24)})
+for _n, _f in (('hill-swap', stick_swap), ('hill-mount', run_mount)):
+    BY_NAME.update({f'{_n}-{k}': {'make': hilly(_f(k), k), 'expect': 'nothing: an honest rider'} for k in range(48)})
+    BY_NAME.update({f'{_n}-{k}-{v}': {'make': hilly(_f(k), k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
+BY_NAME.update({f'ride-past-{k}': {'make': ride_past(k), 'expect': 'nothing: an honest rider'} for k in range(48)})
+BY_NAME.update({f'ride-past-{k}-{v}': {'make': ride_past(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 for _n, _f in (('mixed-swap', stick_swap), ('mixed-mount', run_mount)):
     BY_NAME.update({f'{_n}-{k}': {'make': mixed_floor(_f(k)), 'expect': 'nothing: an honest rider'} for k in range(24)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': mixed_floor(_f(k)), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.4', '1.21.8', '1.21.11') for k in range(24)})
