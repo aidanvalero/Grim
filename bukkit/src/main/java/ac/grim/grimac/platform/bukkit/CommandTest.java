@@ -8,12 +8,13 @@ import org.bukkit.plugin.Plugin;
 
 // Test only: once two players are on, one of them and the console run every command that takes a player
 public final class CommandTest {
-    private static int step = -1;
+    private static int step = -1, waited;
 
     public static void start(Plugin plugin) {
         Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             Player one = Bukkit.getPlayerExact("AidanFuzz1"), two = Bukkit.getPlayerExact("AidanFuzz2");
-            if (one == null || two == null || step > 12) return;
+            // The rig sets everybody to survival right after they join
+            if (one == null || two == null || step > 12 || waited++ < 40) return;
             CommandSender console = Bukkit.getConsoleSender();
             say(plugin, "step " + ++step + " AidanFuzz1 is in " + one.getGameMode() + ", " + Math.round(one.getLocation().distance(two.getLocation())) + " blocks from AidanFuzz2");
             switch (step) {
