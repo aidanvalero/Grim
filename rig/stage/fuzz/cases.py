@@ -1384,7 +1384,32 @@ def doorway(seed):
     return make
 
 
-for _n, _f in (('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
+def exact_corner(seed):
+    # 12-25: facing exactly 180 or 90 the sine table leaves about 1e-16 sideways. 1.13+ clients drop that, Grim added its 1e-7 to it and stepped them up onto whatever low block they stand
+    # flush against. With a wall in front as well that leftover is the only movement they have
+    def make(client):
+        r = random.Random(36_225_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, h = f'AidanFuzz{client}', fuzz.FLOOR_Y, .30000001192092896
+        north, wall = seed % 2 == 0, seed // 2 % 2 == 0
+        side = ('stone_slab[type=bottom]', 'snow[layers=3]', 'white_carpet')[seed // 4 % 3]
+        if north: build = [('fill', (-1, 1, -7, -1, 1, 3), side)] + ([('fill', (0, 1, -1, 1, 2, -1), 'stone')] if wall else [])
+        else: build = [('fill', (-7, 1, 1, 3, 1, 1), side)] + ([('fill', (-1, 1, -1, -1, 2, 0), 'stone')] if wall else [])
+        ev = [(1, 'grab', 'on')]; t = 4
+        for n in range(5):
+            away = 0 if n % 2 == 0 else round(r.uniform(.1, .6), 3); up = (0, 0, .6, 1.2, .3)[n]; hop = n == 1 or r.random() < .3
+            x, z = (ox + h, oz + h + away) if north else (ox + h + away, oz + 1 - h)
+            ev += [(t, 'rcon', f'tp {p} {x!r} {y + 1 + up} {z!r} {180 if north else 90} 0')]
+            go = t + (r.randint(12, 20) if up == 0 else r.randint(2, 6))
+            ev += [(go, 'down', 'forward')] + ([(go + 3, 'down', 'jump'), (go + 5, 'up', 'jump')] if hop else []) + [(go + 20, 'up', 'forward')]
+            t = go + 26
+        ev += [(t + 2, 'grab', 'off')]
+        clean = [f'fill {ox - 8} {y + 1} {oz - 8} {ox + 4} {y + 6} {oz + 4} minecraft:air']
+        return {'build': build, 'effects': [], 'yaw': 180.0 if north else 90.0, 'ticks': t + 4, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _n, _f in (('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest player at an edge'} for k in range(48)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
