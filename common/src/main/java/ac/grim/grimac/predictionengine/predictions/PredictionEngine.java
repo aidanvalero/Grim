@@ -720,7 +720,10 @@ public class PredictionEngine {
         if (player.uncertaintyHandler.influencedByBouncyBlock() && !(player.inVehicle() && player.compensatedEntities.self.getRiding().isLivingEntity)) {
             if (player.uncertaintyHandler.thisTickSlimeBlockUncertainty != 0 && !vector.isJump()) { // jumping overrides slime block
                 if (player.uncertaintyHandler.thisTickSlimeBlockUncertainty > maxVector.getY()) {
-                    maxVector.setY(player.uncertaintyHandler.thisTickSlimeBlockUncertainty);
+                    // A step up can look like a bounce, but then we'd think they're in the air
+                    boolean isStep = vector.vector.getY() < 0 && targetVec.getY() > 0
+                            && Math.abs(Collisions.collide(player, targetVec.getX(), vector.vector.getY(), targetVec.getZ()).getY() - targetVec.getY()) < 1e-6;
+                    maxVector.setY(isStep ? 0 : player.uncertaintyHandler.thisTickSlimeBlockUncertainty);
                 }
                 if (minVector.getY() > 0) minVector.setY(0);
             }
@@ -976,12 +979,13 @@ public class PredictionEngine {
     }
 
     private void addStuckSpeedResult(GrimPlayer player, List<VectorData> returnVectors, VectorData result, IndexedVector3d stuckSpeedMultiplier, boolean flipUsingItem) {
+        // The client limits the climbing speed before a cobweb slows it down
+        result = result.returnNewModified(handleOnClimbable(result.vector.clone(), player), VectorData.VectorType.Climbable);
+
         if (stuckSpeedMultiplier != null) {
             result = result.returnNewModified(result.vector.clone().multiply(stuckSpeedMultiplier), VectorData.VectorType.StuckMultiplier);
         }
         result.stuckSpeedMultiplier = stuckSpeedMultiplier == null ? StuckSpeed.NONE : stuckSpeedMultiplier;
-
-        result = result.returnNewModified(handleOnClimbable(result.vector.clone(), player), VectorData.VectorType.Climbable);
         if (flipUsingItem)
             result = result.returnNewModified(VectorData.VectorType.Flip_Use_Item);
         returnVectors.add(result);
