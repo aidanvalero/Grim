@@ -820,6 +820,11 @@ public class GrimPlayer implements GrimUser {
         return vehicle.isBoat || vehicle instanceof JumpableEntity jumpable && jumpable.hasSaddle();
     }
 
+    // 1.15 to 1.21.1 clients ignore where the server says a vehicle is while they steer it, and go by their own position after
+    public boolean forgetsServerPositionOfVehicle() {
+        return getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_15) && getClientVersion().isOlderThan(ClientVersion.V_1_21_2);
+    }
+
     public void handleMountVehicle(int vehicleID) {
         compensatedEntities.serverPlayerVehicle = vehicleID;
         TrackerData data = compensatedEntities.getTrackedEntity(vehicleID);
