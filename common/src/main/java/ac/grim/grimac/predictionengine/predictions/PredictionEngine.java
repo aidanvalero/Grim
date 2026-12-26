@@ -332,7 +332,7 @@ public class PredictionEngine {
         // Packet stuff is done first
         addExplosionToPossibilities(player, velocities);
 
-        if (player.packetStateData.tryingToRiptide) {
+        if (player.packetStateData.tryingToRiptide && !player.inVehicle()) {
             Vector3dm riptideAddition = Riptide.getRiptideVelocity(player);
             velocities.add(new VectorData(player.clientVelocity.clone().add(riptideAddition), VectorData.VectorType.Trident));
         }
