@@ -143,7 +143,8 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             if (player.firstBreadKB != null) {
                 player.clientVelocity = player.firstBreadKB.vector;
             }
-            if (player.likelyKB != null) {
+            // Not if they could have taken it in the last tick
+            if (player.likelyKB != null && player.likelyKB.offset != 0) {
                 player.clientVelocity = player.likelyKB.vector;
             }
 
