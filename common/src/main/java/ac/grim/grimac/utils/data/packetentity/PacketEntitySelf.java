@@ -120,8 +120,6 @@ public class PacketEntitySelf extends PacketEntity {
                     return value;
                 })
                 .requiredVersion(player, ClientVersion.V_1_21));
-        trackAttribute(Attributes.MOVEMENT_EFFICIENCY, ValuedAttribute.ranged(0, 0, 1)
-                .requiredVersion(player, ClientVersion.V_1_21));
         trackAttribute(Attributes.SNEAKING_SPEED, ValuedAttribute.ranged(0.3, 0, 1)
                 .withGetRewriter(value -> {
                     if (player.getClientVersion().isOlderThan(ClientVersion.V_1_19)) {
