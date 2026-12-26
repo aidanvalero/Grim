@@ -4,6 +4,8 @@ import ac.grim.grimac.utils.math.Location;
 import ac.grim.grimac.utils.math.Vector3dm;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 /**
  * Since 1.21.2 the client finishes interpolating a vehicle to its last position from the server after it took control
  * of it. These are the client's own values for that.
@@ -21,18 +23,23 @@ public final class VehicleLerp {
     public float yaw;
     public int yawSteps;
     public final boolean onGround;
+    // 26.3+ living entities go through every point they got from the server, these are relative to the target
+    private final @Nullable List<Vector3dm> path;
 
-    public VehicleLerp(Vector3dm position, Vector3dm target, int steps, boolean onGround) {
+    public VehicleLerp(Vector3dm position, Vector3dm target, int steps, boolean onGround, @Nullable List<Vector3dm> path) {
         this.position = position;
         this.target = target;
         this.steps = steps;
         this.hiddenTicksLeft = Math.max(steps, 3);
         this.onGround = onGround;
+        this.path = path;
     }
 
     public void step() {
         if (steps <= 0) return;
-        position = position.clone().add(target.clone().subtract(position).multiply(1D / steps));
+        position = path != null && steps <= path.size()
+                ? target.clone().add(path.get(path.size() - steps))
+                : position.clone().add(target.clone().subtract(position).multiply(1D / steps));
         steps--;
     }
 
