@@ -314,10 +314,16 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 PacketEntity hook = player.compensatedEntities.getEntity(status.getEntityId());
                 if (!(hook instanceof PacketEntityHook hookEntity)) return;
 
-                if (hookEntity.attached == player.entityID) {
+                // 26.3+ clients pull what they steer too
+                final Integer vehicle = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3) ? player.compensatedEntities.serverPlayerVehicle : null;
+                final boolean pullsVehicle = vehicle != null && hookEntity.attached == vehicle;
+                if (hookEntity.attached == player.entityID || pullsVehicle) {
                     player.sendTransaction();
                     // We don't transaction sandwich this, it's too rare to be a real problem.
-                    player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> player.uncertaintyHandler.fishingRodPulls.add(hookEntity.owner));
+                    player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
+                        // Pulling the player doesn't move what they ride
+                        if (player.inVehicle() == pullsVehicle) player.uncertaintyHandler.fishingRodPulls.add(hookEntity.owner);
+                    });
                 }
             }
 
