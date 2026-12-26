@@ -23,7 +23,7 @@ import java.util.Deque;
 import java.util.LinkedList;
 
 // We are making a velocity sandwich between two pieces of transaction packets (bread)
-@CheckData(name = "AntiKB", stableKey = "grim.velocity.anti_knockback", alternativeName = "AntiKnockback", configName = "Knockback", description = "Did not take the expected entity knockback", setback = 10, decay = 0.025)
+@CheckData(name = "AntiKB", stableKey = "grim.velocity.anti_knockback", alternativeName = "AntiKnockback", configName = "Knockback", description = "Did not take the expected entity knockback", setback = 10, decay = 0.025f)
 public class KnockbackHandler extends Check implements PacketSendListener, PostPredictionListener {
     private static final Verbose V = Verbose.of("[ignored knockback|o: {offset}]");
 
@@ -33,9 +33,6 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
     private VelocityData firstBreadOnlyKnockback = null;
     @Getter
     private boolean knockbackPointThree = false;
-    // What the first bread knockback itself was met with this tick. Its offset is also lowered by the vector of the
-    // knockback before it, and that one being met says nothing about this one
-    private double firstBreadMet = Integer.MAX_VALUE;
 
     private double offsetToFlag;
     private double maxAdv, immediate, ceiling, multiplier;
@@ -136,10 +133,7 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
                 break; // All knockback after this will have not been applied
             } else if (data.transaction < transactionID) { // This kb has 100% arrived to the player
                 VelocityData velocityData = new VelocityData(data.entityID, data.transaction, data.isSetback, data.vector);
-
-                // Don't require kb twice: if it was met as first bread, this is the offset it was met with
-                velocityData.offset = data.offset;
-
+                velocityData.offset = data.offset; // Don't require kb twice
                 lastKnockbackKnownTaken.add(velocityData);
 
                 // Knockback has been applied and is now required, remove it from first bread
@@ -167,12 +161,8 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
         knockbackPointThree = knockbackPointThree || isPointThree;
     }
 
-    public void handlePredictionAnalysis(double offset, boolean firstBread) {
-        if (firstBread) {
-            firstBreadMet = Math.min(firstBreadMet, offset);
-        }
-
-        if (player.firstBreadKB != null) {
+    public void handlePredictionAnalysis(double offset, boolean isFirstBread) {
+        if (isFirstBread && player.firstBreadKB != null) {
             player.firstBreadKB.offset = Math.min(player.firstBreadKB.offset, offset);
         }
 
@@ -184,11 +174,17 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         double offset = predictionComplete.getOffset();
-        double firstBreadMet = this.firstBreadMet;
-        this.firstBreadMet = Integer.MAX_VALUE;
+        // We can't see that movement, so it most likely took this one there and can't take it again in the next tick
+        if (player.vehicleData.isMovementHidden && predictionComplete.isChecked() && predictionComplete.getData().isTeleport()
+                && player.predictedVelocity.isFirstBreadKb()) {
+            firstBreadOnlyKnockback = null;
+            firstBreadMap.poll();
+        }
 
         if (!predictionComplete.isChecked() || predictionComplete.getData().isTeleport()) {
             forceExempt();
+            // The first tick in a vehicle has room for everything, so it always fits there
+            if (predictionComplete.isChecked()) dontRequireTwice();
             return;
         }
 
@@ -199,35 +195,23 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
             return;
         }
 
-        if (player.predictedVelocity.isFirstBreadKb()) {
-            firstBreadOnlyKnockback = null;
-            firstBreadMap.poll(); // Remove from map so we don't pull it again
-        }
-
-        if (wasZero || player.predictedVelocity.isKnockback()) {
-            // Unsure knockback was taken
-            if (player.firstBreadKB != null) {
-                player.firstBreadKB.offset = Math.min(player.firstBreadKB.offset, offset);
-            }
-
-            // 100% known kb was taken
-            if (player.likelyKB != null) {
-                player.likelyKB.offset = Math.min(player.likelyKB.offset, offset);
-            }
-        }
-
         // A knockback small enough to hide in a tick is met by that tick. With no other knockback this tick, the one
         // hiding is the first bread one
         if (wasZero && player.likelyKB == null) {
-            firstBreadMet = Math.min(firstBreadMet, offset);
+            player.firstBreadKB.offset = Math.min(player.firstBreadKB.offset, offset);
         }
 
-        // Knockback met as first bread stays queued unless its vector was the one picked. A knockback of about zero is
-        // met by the tick it hides in, which picks another vector, and the tick after is already past it
-        if (player.firstBreadKB != null && firstBreadMet <= offsetToFlag) {
-            VelocityData queued = firstBreadMap.peek();
-            if (queued != null && queued.transaction == player.firstBreadKB.transaction) {
-                queued.offset = firstBreadMet;
+        if (player.predictedVelocity.isFirstBreadKb()) {
+            firstBreadOnlyKnockback = null;
+            firstBreadMap.poll(); // Remove from map so we don't pull it again
+        } else {
+            dontRequireTwice();
+        }
+
+        if (wasZero || player.predictedVelocity.isKnockback()) {
+            // 100% known kb was taken
+            if (player.likelyKB != null) {
+                player.likelyKB.offset = Math.min(player.likelyKB.offset, offset);
             }
         }
 
@@ -251,6 +235,27 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
             } else if (threshold > 0.05) {
                 threshold *= multiplier;
             }
+        }
+    }
+
+    // A vehicle keeps its velocity when it gets teleported, and the client answers that before the vehicle's next tick
+    public void onVehicleTeleport() {
+        final VelocityData knockback = player.likelyKB;
+        if (knockback == null) return;
+
+        player.likelyKB = null;
+        if (knockback.offset == 0) {
+            lastKnockbackKnownTaken.add(knockback); // They could have taken it in the tick before
+        } else {
+            player.clientVelocity = knockback.vector.clone();
+        }
+    }
+
+    // If the movement fits the unsure knockback they could have taken it already, the server sends it twice when an entity gets hurt
+    private void dontRequireTwice() {
+        final VelocityData next = firstBreadMap.peek();
+        if (next != null && player.firstBreadKB != null && next.transaction == player.firstBreadKB.transaction && player.firstBreadKB.offset <= offsetToFlag) {
+            next.offset = 0;
         }
     }
 

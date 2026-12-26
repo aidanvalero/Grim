@@ -7,6 +7,7 @@ import ac.grim.grimac.utils.collisions.CollisionData;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.IndexedVector3d;
 import ac.grim.grimac.utils.data.VectorData;
+import ac.grim.grimac.utils.data.VehicleLerp;
 import ac.grim.grimac.utils.enums.BoatEntityStatus;
 import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.math.Vector3dm;
@@ -14,6 +15,7 @@ import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
@@ -32,6 +34,20 @@ public class PredictionEngineBoat extends PredictionEngine {
         // This does stuff like getting the boat's movement on the water
         player.vehicleData.oldStatus = player.vehicleData.status;
         player.vehicleData.status = getStatus(player);
+    }
+
+    /**
+     * Up to 26.2 the client looks for water before it interpolates the boat, so it's one more step behind
+     */
+    public static void initStatus(GrimPlayer player, VehicleLerp lerp) {
+        final Vector3dm position = lerp.position.clone();
+        if (lerp.steps > 0 && lerp.steps < 3 && player.getClientVersion().isOlderThan(ClientVersion.V_26_3)) {
+            position.subtract(lerp.target.clone().subtract(lerp.position).multiply(1D / lerp.steps));
+        }
+        final SimpleCollisionBox box = player.boundingBox;
+        player.boundingBox = GetBoundingBox.getCollisionBoxForPlayer(player, position.getX(), position.getY(), position.getZ());
+        player.vehicleData.status = getStatus(player);
+        player.boundingBox = box;
     }
 
     private static BoatEntityStatus getStatus(GrimPlayer player) {
@@ -154,7 +170,7 @@ public class PredictionEngineBoat extends PredictionEngine {
             // Boats ignore forward steering, using raw inputs instead,
             // so if a player tries to move in both directions, a packet will
             // show that the player is staying, but the boat will move anyway
-            if (player.vehicleData.vehicleForward == 0) {
+            if (player.vehicleData.vehicleForward == 0 && !player.vehicleData.isMovementHidden) {
                 Vector3dm vector = data.vector.clone();
                 controlBoat(player, vector, true);
                 VectorData result = data.returnNewModified(vector, VectorData.VectorType.InputResult);
@@ -222,9 +238,9 @@ public class PredictionEngineBoat extends PredictionEngine {
         super.endOfTick(player, d);
         Collisions.handleInsideBlocks(player);
 
-        // yes, this is how mojank does it
+        // yes, this is how mojank does it, only the first one counts the fall
         Collisions.applyEffectsFromBlocks(player);
-        Collisions.applyEffectsFromBlocks(player);
+        Collisions.applyEffectsFromBlocks(player, false);
         PotentSulfurGeyser.launchEntityTicker(player, player.clientVelocity, true);
     }
 
@@ -234,7 +250,8 @@ public class PredictionEngineBoat extends PredictionEngine {
     }
 
     private void floatBoat(GrimPlayer player, Vector3dm vector) {
-        double d1 = player.hasGravity ? -0.04f : 0;
+        double gravity = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20_5) ? 0.04 : 0.04F;
+        double d1 = player.hasGravity ? -gravity : 0;
         double d2 = 0.0D;
         float invFriction = 0.05F;
 
@@ -262,7 +279,6 @@ public class PredictionEngineBoat extends PredictionEngine {
                 invFriction = 0.9F;
             } else if (player.vehicleData.status == BoatEntityStatus.ON_LAND) {
                 invFriction = player.vehicleData.landFriction;
-                player.vehicleData.landFriction /= 2.0F;
             }
 
             vector.setX(vector.getX() * invFriction);
