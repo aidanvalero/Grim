@@ -1816,7 +1816,34 @@ def boat_exit(seed):
     return make
 
 
-for _n, _f in (('boat-exit', boat_exit), ('shulker-roof', shulker_roof), ('web-hop', web_hop), ('scaf-jump', scaf_jump), ('slime-step', slime_step), ('web-climb', web_climb), ('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
+def slime_rows(seed):
+    # 12-26, t974 on 1.21.1: rows of slime in the floor with something a bit higher between them, there and back walking, sprinting and jumping. slime-step only has blocks that lie on slime, and missed a mistake
+    # in the first fix because of that
+    def make(client):
+        r = random.Random(52_226_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        kinds = ['smooth_stone_slab[type=bottom]', 'white_carpet', 'snow[layers=2]', 'snow[layers=3]', 'stone_stairs[facing=south,half=bottom]', 'repeater', 'dirt_path', 'oak_trapdoor[half=bottom,open=false]']
+        build, z = [], 1
+        while z < 9:
+            a = r.randint(1, 2); build.append(('fill', (-3, 0, z, 3, 0, z + a - 1), 'slime_block')); z += a
+            if r.random() < .85: b = r.randint(1, 2); build.append(('fill', (-3, 1, z, 3, 1, z + b - 1), kinds[seed % 8] if r.random() < .7 else r.choice(kinds))); z += b
+            else: z += 1
+        ev = [(1, 'grab', 'on')]
+        t = 14
+        for n in range(5):
+            ev += [(t, 'flick', f'{(0 if n % 2 == 0 else 180) + r.uniform(-12, 12):.2f} 0')]
+            go = t + 3; run = r.random() < .6; end = go + (r.randint(34, 46) if run else r.randint(46, 60))
+            ev += [(go, 'down', 'forward'), (end, 'up', 'forward')]
+            if run: ev += [(go, 'down', 'sprint'), (end, 'up', 'sprint')]
+            for k in range(r.choice((0, 0, 1, 3))): j = r.randint(go + 3, end - 6); ev += [(j, 'down', 'jump'), (j + r.randint(1, 3), 'up', 'jump')]
+            t = end + r.randint(4, 9)
+        ev += [(t + 1, 'grab', 'off')]
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': t + 5, 'events': short_way(sorted(ev, key=lambda e: e[0]))}, [], []
+    return make
+
+
+for _n, _f in (('slime-rows', slime_rows), ('boat-exit', boat_exit), ('shulker-roof', shulker_roof), ('web-hop', web_hop), ('scaf-jump', scaf_jump), ('slime-step', slime_step), ('web-climb', web_climb), ('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest player at an edge'} for k in range(48)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
