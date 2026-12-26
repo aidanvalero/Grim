@@ -1768,7 +1768,28 @@ for _n, _sc in OLD_ISSUES.items():
     BY_NAME[_n] = {'make': plain(_sc), 'expect': 'nothing, issue ' + _n[1:].split('-')[0]}
     for _v in ('1.8.9', '1.14.4', '1.18.1', '1.21.1', '1.21.8'): BY_NAME[f'{_n}-{_v}'] = {'make': plain(_sc), 'version': _v, 'expect': 'the same'}
 BY_NAME.update({f'web-hop-{k}-{v}': {'make': web_hop(k), 'version': v, 'expect': 'nothing, issue 522'} for v in ('1.8.9', '1.14.4') for k in range(24)})
-for _n, _f in (('web-hop', web_hop), ('scaf-jump', scaf_jump), ('slime-step', slime_step), ('web-climb', web_climb), ('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
+def shulker_roof(seed):
+    # 12-26, issue 2431: a shulker box next to a chest, a roof two blocks above them, stand on both and open the shulker. The lid pushes them up against the roof, Phase flags on and on. Seeds with a higher
+    # roof are the control
+    def make(client):
+        import math
+        r = random.Random(50_226_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        px, roof = (1.0, .8, 1.15, .5)[seed % 4], 4 if seed % 8 < 6 else 5
+        build = [('set', (0, 1, 0), 'shulker_box'), ('set', (1, 1, 0), 'chest'), ('fill', (-2, roof, -2, 3, roof, 2), 'stone')]
+        aim = min(px - .2, .75); yaw, pitch = 90.0, math.degrees(math.atan2(1.62, px - aim))
+        ev = [(1, 'grab', 'on'), (3, 'rcon', f'tp {p} {ox + px} {y + 2} {oz + 0.5} 90 0'), (14, 'flick', f'{yaw:.1f} {pitch:.1f}')]
+        t = 26
+        for n in range(5):
+            w = r.randint(12, 34); ev += [(t, 'press', 'use'), (t + w, 'close', '')]; t += w + r.randint(14, 28)
+        ev += [(t, 'grab', 'off')]
+        clean = [f'fill {ox - 3} {y + 1} {oz - 3} {ox + 4} {y + 6} {oz + 3} minecraft:air']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': t + 6, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _n, _f in (('shulker-roof', shulker_roof), ('web-hop', web_hop), ('scaf-jump', scaf_jump), ('slime-step', slime_step), ('web-climb', web_climb), ('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest player at an edge'} for k in range(48)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
