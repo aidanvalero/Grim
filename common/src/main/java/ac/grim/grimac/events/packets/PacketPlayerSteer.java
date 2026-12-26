@@ -120,11 +120,6 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
                 return;
             }
 
-            // 1.21.2+ slows it down in every tick without control and interpolation, this is about the last one
-            if (!player.vehicleData.wasInterpolated && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
-                player.clientVelocity.multiply(0.98);
-            }
-
             // Tick update
             player.compensatedWorld.tickPlayerInPistonPushingArea();
             player.compensatedEntities.tick();
@@ -136,16 +131,23 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
 
             // Update knockback and explosions after getting the vehicle
             int controllingEntityId = player.inVehicle() ? player.getRidingVehicleId() : player.entityID;
-            player.firstBreadKB = player.checkManager.getKnockbackHandler().calculateFirstBreadKnockback(controllingEntityId, player.lastTransactionReceived.get());
-            player.likelyKB = player.checkManager.getKnockbackHandler().calculateRequiredKB(controllingEntityId, player.lastTransactionReceived.get(), false);
+            // This is about the last tick, what came in since then is for the next one
+            int transaction = player.packetStateData.lastSteerTransaction;
+            player.firstBreadKB = player.checkManager.getKnockbackHandler().calculateFirstBreadKnockback(controllingEntityId, transaction);
+            player.likelyKB = player.checkManager.getKnockbackHandler().calculateRequiredKB(controllingEntityId, transaction, false);
 
             // The player still applies kb even if they aren't in control of the vehicle, for some reason
-            // Not again if they could have taken it in the last tick
+            // Not again if they could have taken it in the last tick, and the unsure one is the newer one
+            if (player.likelyKB != null && player.likelyKB.offset != 0) {
+                player.clientVelocity = player.likelyKB.vector.clone();
+            }
             if (player.firstBreadKB != null && player.firstBreadKB.offset != 0) {
                 player.clientVelocity = player.firstBreadKB.vector.clone();
             }
-            if (player.likelyKB != null && player.likelyKB.offset != 0) {
-                player.clientVelocity = player.likelyKB.vector.clone();
+
+            // 1.21.2+ slows it down in every tick without control and interpolation, after it took the knockback
+            if (!player.vehicleData.wasInterpolated && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
+                player.clientVelocity.multiply(0.98);
             }
 
             player.firstBreadExplosion = player.checkManager.getExplosionHandler().getFirstBreadAddedExplosion(player.lastTransactionReceived.get());
@@ -154,6 +156,7 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             // Not responsible for applying knockback/explosions
             player.checkManager.getExplosionHandler().forceExempt();
             player.checkManager.getKnockbackHandler().forceExempt();
+            player.checkManager.getKnockbackHandler().dontRequireTwice();
 
             // Set position now to support "dummy" riding without control
             // Warning - on pigs and striders players, can turn into dummies independent of whether they have
@@ -181,6 +184,7 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
         }
 
         player.packetStateData.receivedSteerVehicle = true;
+        player.packetStateData.lastSteerTransaction = player.lastTransactionReceived.get();
     }
 
 }

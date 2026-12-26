@@ -28,6 +28,7 @@ public class PacketStateData {
     // The ping the server's last gliding change was applied on. It went out in front of that packet
     public int glidingChangeTransaction = Integer.MIN_VALUE;
     public boolean receivedSteerVehicle = false;
+    public int lastSteerTransaction;
     // This works on 1.8 only
     public boolean didLastLastMovementIncludePosition = false;
     public boolean didLastMovementIncludePosition = false;

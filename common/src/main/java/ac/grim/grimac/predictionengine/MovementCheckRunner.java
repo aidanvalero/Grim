@@ -316,6 +316,11 @@ public class MovementCheckRunner extends GrimProcessor {
         if (tookControl) {
             update.setTeleport(true);
 
+            // It came in after the last tick without control, and everything fits in this one
+            if (player.likelyKB != null && player.likelyKB.offset != 0) {
+                player.clientVelocity = player.likelyKB.vector.clone();
+            }
+
             // The server moved it until now
             if (riding != null && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
                 if (player.vehicleData.lerp == null) {
