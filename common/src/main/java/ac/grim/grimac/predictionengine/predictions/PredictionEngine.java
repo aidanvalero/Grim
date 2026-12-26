@@ -66,7 +66,8 @@ public class PredictionEngine {
         List<VectorData> possibleVelocities = applyInputsToVelocityPossibilities(player, init, speed);
 
         // If the player took knockback or explosions, we must do predictions to check their offset
-        if (player.couldSkipTick) {
+        // That can be left from when they were on foot, and nothing would rule it out in a hidden tick
+        if (player.couldSkipTick && !player.vehicleData.isMovementHidden) {
             addZeroPointThreeToPossibilities(speed, player, possibleVelocities);
         }
 
