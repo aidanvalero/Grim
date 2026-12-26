@@ -174,6 +174,13 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         double offset = predictionComplete.getOffset();
+        // We can't see that movement, so it most likely took this one there and can't take it again in the next tick
+        if (player.vehicleData.isMovementHidden && predictionComplete.isChecked() && predictionComplete.getData().isTeleport()
+                && player.predictedVelocity.isFirstBreadKb()) {
+            firstBreadOnlyKnockback = null;
+            firstBreadMap.poll();
+        }
+
         if (!predictionComplete.isChecked() || predictionComplete.getData().isTeleport()) {
             forceExempt();
             // The first tick in a vehicle has room for everything, so it always fits there
