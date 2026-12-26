@@ -1714,7 +1714,7 @@ def scaf_jump(seed):
         r = random.Random(48_226_000 + seed)
         ox, oz = fuzz.origin(client)
         p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
-        kind = ['smooth_stone_slab[type=bottom]', 'white_carpet', 'dirt_path', 'snow[layers=3]', 'stone_brick_stairs[facing=south,half=bottom]', 'mud', 'stone', 'smooth_stone_slab[type=bottom]'][seed % 8]
+        kind = ['smooth_stone_slab[type=bottom]', 'white_carpet', 'dirt_path', 'snow[layers=3]', 'stone_brick_stairs[facing=south,half=bottom]', 'mud', 'stone', 'composter', 'end_portal_frame', 'moss_carpet'][seed % 10]
         wipe = f'fill {ox - 3} {y + 2} {oz - 3} {ox + 3} {y + 6} {oz + 3} minecraft:air'
         ev = [(1, 'grab', 'on'), (2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:scaffolding 64'), (2, 'press', 'hotbar 0'), (3, 'rcon', f'tp {p} {ox + 0.5} {y + 2.1} {oz + 0.5} 0 0'),
               (12, 'flick', f'{r.uniform(-40, 40):.1f} {r.uniform(84, 90):.1f}')]
@@ -1731,7 +1731,38 @@ def scaf_jump(seed):
     return make
 
 
-for _n, _f in (('scaf-jump', scaf_jump), ('slime-step', slime_step), ('web-climb', web_climb), ('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
+def web_hop(seed):
+    # 12-26, issue 522 (May 2022): jump with a cobweb over the head and drop out of it, jump in one and get out sideways in the air, sprint jump through a few. Its videos have Simulation in multiples of .00392
+    # (one tick of falling in a web) and GroundSpoof
+    def make(client):
+        r = random.Random(49_226_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, k = f'AidanFuzz{client}', fuzz.FLOOR_Y, seed % 4
+        if k == 0: build = [('set', (0, 3, 0), 'cobweb')] + ([('set', (1, 3, 0), 'cobweb')] if r.random() < .5 else [])
+        elif k == 1: build = [('fill', (-1, 4, -1, 1, 4, 1), 'cobweb')] if r.random() < .5 else [('set', (0, 4, 0), 'cobweb')]
+        elif k == 2: build = [('fill', (0, 1, 0, 0, r.randint(1, 3), 0), 'cobweb')]
+        else: build = [('fill', (-1, h, z, 1, h, z), 'cobweb') for z, h in ((3, r.randint(1, 3)), (7, r.randint(1, 4)), (11, r.randint(2, 4)))]
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + (0.5 if k < 3 else -2.5)} 0 0')]
+        t = 22
+        for n in range(8 if k < 3 else 3):
+            if k < 3:
+                j = r.choice((2, 3, 12)); ev += [(t, 'down', 'jump'), (t + j, 'up', 'jump')]
+                if r.random() < .6 or k == 2:
+                    side = r.choice(('left', 'right', 'forward', 'back')); a = t + r.randint(2, 10); b = a + r.randint(2, 14)
+                    ev += [(a, 'down', side), (b, 'up', side)]
+                t += r.randint(22, 34); ev.append((t - 3, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} 0 0'))
+            else:
+                ev += [(t, 'down', 'forward'), (t + 1, 'down', 'sprint'), (t + r.randint(3, 6), 'down', 'jump')]; e = t + r.randint(40, 60)
+                ev += [(e, 'up', 'jump'), (e, 'up', 'sprint'), (e, 'up', 'forward')]; t = e + 12
+                ev.append((t - 4, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 2.5} 0 0'))
+        ev += [(t + 2, 'grab', 'off')]
+        clean = [f'fill {ox - 3} {y + 1} {oz - 3} {ox + 3} {y + 6} {oz + 14} minecraft:air']
+        return {'build': build, 'effects': [('speed', 1)] if r.random() < .3 else [], 'yaw': 0.0, 'ticks': t + 6, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+BY_NAME.update({f'web-hop-{k}-{v}': {'make': web_hop(k), 'version': v, 'expect': 'nothing, issue 522'} for v in ('1.8.9', '1.14.4') for k in range(24)})
+for _n, _f in (('web-hop', web_hop), ('scaf-jump', scaf_jump), ('slime-step', slime_step), ('web-climb', web_climb), ('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest player at an edge'} for k in range(48)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
