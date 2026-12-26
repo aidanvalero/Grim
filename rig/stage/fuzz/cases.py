@@ -998,6 +998,20 @@ def boat_keys(seed, floor='grass'):
     return make
 
 
+def boat_boom(seed):
+    # 12-26: a wind charge goes off next to the boat somebody drives. 26.4+ servers push it with ClientboundAddEntityMotionPacket and the boat engine never looked at that one,
+    # up to 26.3 it's a normal velocity. Water (even) or grass (odd)
+    def make(client):
+        rng = random.Random(45_224_000 + seed)
+        sc, before, after = boat_keys(seed, 'water' if seed % 2 == 0 else 'grass')(client)
+        ev, t = list(sc['events']), 34
+        while t < 146:
+            ev.append((t, 'rcon', f'execute at @e[tag=rk{client},limit=1] run summon minecraft:breeze_wind_charge ~{rng.uniform(1.1, 2.2) * rng.choice((-1, 1)):.2f} ~1.0 ~{rng.uniform(1.1, 2.2) * rng.choice((-1, 1)):.2f} {{Motion:[0.0d,-0.9d,0.0d]}}'))
+            t += rng.randint(18, 30)
+        return dict(sc, events=sorted(ev, key=lambda e: e[0])), before, after
+    return make
+
+
 def steer(rng, ev, t0, t1):
     # the movement keys at random, like boat_keys
     down = {}
@@ -1331,6 +1345,8 @@ BY_NAME.update({f'boom-takeover-{k}-{v}': {'make': hit_takeover(k, True), 'versi
 BY_NAME.update({f'ride-hit-{k}': {'make': ride_hit(k), 'expect': 'nothing: an honest hit'} for k in range(24)})
 BY_NAME.update({f'ride-hit-{k}-{v}': {'make': ride_hit(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 BY_NAME.update({f'ride-knock-{k}-{v}': {'make': ride_hit(k, True), 'version': v, 'expect': 'nothing: an honest hit'} for v in ('1.14.4', '1.18.1', '1.21.1') for k in range(24)})
+BY_NAME.update({f'boat-boom-{k}': {'make': boat_boom(k), 'expect': 'nothing: an honest boat'} for k in range(24)})
+BY_NAME.update({f'boat-boom-{k}-{v}': {'make': boat_boom(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.4', '1.21.8') for k in range(24)})
 for _w in ('soul', 'depth'):
     BY_NAME.update({f'ride-{_w}-{k}': {'make': ride_gear(k, _w), 'expect': 'nothing: an honest rider'} for k in range(24)})
     BY_NAME.update({f'ride-{_w}-{k}-{v}': {'make': ride_gear(k, _w), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for k in range(24)})
