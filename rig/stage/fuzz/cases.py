@@ -1251,7 +1251,7 @@ BY_NAME.update({f'soul-bridge-{k}': {'make': soul_bridge(k), 'expect': 'nothing,
 BY_NAME.update({f'soul-bridge-{k}-{v}': {'make': soul_bridge(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 
 
-def _bridger(r, start, edge, blocks):
+def _bridger(r, start, edge, blocks, boost=1.0):
     # The client's own ticks for somebody who walks backwards off a platform (yaw 0, so towards -z), LocalPlayer.aiStep and Player.maybeBackOffFromEdge. Returns the key
     # events and how often the first tick of sneaking already held them completely, then the client sends no position while the speed below fades
     def gone(z): return z + 0.3 <= edge + 1e-7
@@ -1266,7 +1266,7 @@ def _bridger(r, start, edge, blocks):
         if t == click:
             ev += [(t, 'down', 'use'), (t + 1, 'up', 'use')]; edge -= 1; blocks -= 1; click = -1; up = t + r.choice((0, 0, 1, 1, 2, 3, 5))
         if t == up: ev.append((t, 'up', 'sneak')); shift = False; up = -1
-        v = (vz if abs(vz) >= .003 else 0.0) - (0 if pause > 0 else .098 * (.3 if crouch else 1)); pause -= 1
+        v = (vz if abs(vz) >= .003 else 0.0) - (0 if pause > 0 else .098 * boost * (.3 if crouch else 1)); pause -= 1
         if pause == 0: ev.append((t + 1, 'down', 'back'))
         pressed = not shift and gone(z + v)
         if pressed: ev.append((t, 'down', 'sneak')); shift = True; click = t + r.randint(1, 5)
@@ -1278,7 +1278,7 @@ def _bridger(r, start, edge, blocks):
     return ev, t, full, blocks
 
 
-def speed_bridge(seed):
+def speed_bridge(seed, name='speed-bridge', amps=()):
     # 12-25: speed bridging, sneak goes down on the last tick before they would fall and up again once the block is there. When that tick ends right at the edge they don't
     # move at all, no position goes out, and Grim still counts on the speed from before (seen in a simulation first)
     def make(client):
@@ -1286,20 +1286,86 @@ def speed_bridge(seed):
         ox, oz = fuzz.origin(client)
         p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
         start = 5.5 + round(r.random() * .9, 4)
-        ev, end, full, left = _bridger(r, start, 4.0, 11)
+        amp = r.choice(amps) if amps else None                     # speed 3 to 5: 0.1 * (1 + 0.2 * level)
+        ev, end, full, left = _bridger(r, start, 4.0, 11, 1.0 if amp is None else 1 + .2 * (amp + 1))
         ev += [(1, 'grab', 'on'), (3, 'rcon', f'tp {p} {ox + 0.5} {y + 4} {oz + start:.4f} 0 0')] + [(2, 'rcon', f'item replace entity {p} hotbar.{h} with minecraft:stone 64') for h in range(9)]
         pitch = 0.0
         for t in range(8, 17):
             pitch = min(80.7, pitch + 9.0); ev.append((t, 'flick', f'0.0 {pitch:.1f}'))
         ev += [(end + 1, 'up', 'back'), (end + 1, 'down', 'sneak'), (end + 6, 'up', 'sneak'), (end + 7, 'grab', 'off'),
-               (end + 8, 'rcon', f'execute if block {ox} {y + 3} {oz - 7} minecraft:stone run say BRIDGE c{client} speed-bridge-{seed} all 11, held completely {full}')]
+               (end + 8, 'rcon', f'execute if block {ox} {y + 3} {oz - 7} minecraft:stone run say BRIDGE c{client} {name}-{seed} all 11, held completely {full}')]
         clean = [f'clear {p}', f'fill {ox - 3} {y + 1} {oz - 10} {ox + 3} {y + 6} {oz + 10} minecraft:air']
-        return {'build': [('fill', (-1, 3, 4, 1, 3, 8), 'stone')], 'effects': [], 'yaw': 0.0, 'ticks': end + 12, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+        return {'build': [('fill', (-1, 3, 4, 1, 3, 8), 'stone')], 'effects': [] if amp is None else [['speed', amp]], 'yaw': 0.0, 'ticks': end + 12, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
     return make
 
 
 BY_NAME.update({f'speed-bridge-{k}': {'make': speed_bridge(k), 'expect': 'nothing: an honest bridger'} for k in range(96)})
 BY_NAME.update({f'speed-bridge-{k}-{v}': {'make': speed_bridge(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(96)})
+
+
+
+def _jump(walk, sneak_after):
+    # The client's own ticks along +z from standing still: forward down at tick 0, jump down at tick <walk>, sneak <sneak_after> ticks later. Returns how far it got by the
+    # tick it lands and that tick. Sneak slows the keys down from the tick after, the edge only holds somebody who is on the ground already
+    z = vz = y = 0.0; vy = -.0784; ground = True; t = 0
+    while t < 80:
+        crouch = t > walk + sneak_after; vz = vz if abs(vz) >= .003 else 0.0; was = ground
+        if ground and t == walk: vy = .42
+        vz += .98 * (.3 if crouch else 1) * (.1 if was else .02)
+        z += vz; y += vy; ground = y <= 1e-9 and vy < 0
+        if ground: y = 0.0
+        vz *= .546 if was else .91; vy = -.0784 if ground else (vy - .08) * .98
+        if ground and t > walk: return z, t
+        t += 1
+
+
+def edge_jump(seed):
+    # 12-25, from a second review: jump, hold sneak in the air and come down right at the end of a block. The edge holds them completely still from the next tick on, so no
+    # position goes out, and the next block is there before they move again. 2.0 only looks for the edge when a position comes or sneak goes down
+    def make(client):
+        r = random.Random(34_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        ev = [(1, 'grab', 'on')]; t = 4
+        for n in range(4):
+            sneak_after, walk = r.randint(2, 9), r.randint(3, 9)           # no sprinting: versions differ in when sneaking ends it, that moves the landing by .05
+            far, landed = _jump(walk, sneak_after); gap = r.uniform(.0005, .05); start = round(6 + .3 - gap - far, 5)      # the strip ends at 6, the edge holds the middle of them at 6.3
+            ev += [(t, 'rcon', f'fill {ox - 1} {y + 3} {oz - 9} {ox + 1} {y + 3} {oz + 9} minecraft:air'), (t, 'rcon', f'fill {ox - 1} {y + 3} {oz - 9} {ox + 1} {y + 3} {oz + 5} minecraft:stone'),
+                   (t + 1, 'rcon', f'tp {p} {ox + 0.5} {y + 4} {oz + start:.5f} 0 0')]
+            go = t + 14; down = go + landed; hold = r.randint(3, 12)
+            ev += [(go, 'down', 'forward'), (go + walk, 'down', 'jump'), (go + walk + 1, 'up', 'jump'), (go + walk + sneak_after, 'down', 'sneak')]
+            ev += [(down + hold, 'rcon', f'fill {ox - 1} {y + 3} {oz + 6} {ox + 1} {y + 3} {oz + 7} minecraft:stone')]
+            off = down + hold + r.randint(1, 8)
+            ev += [(off, 'up', 'sneak'), (down + hold + 10, 'up', 'forward')]; t = down + hold + 14
+        ev += [(t + 2, 'grab', 'off')]
+        clean = [f'fill {ox - 3} {y + 1} {oz - 10} {ox + 3} {y + 6} {oz + 10} minecraft:air']
+        return {'build': [('fill', (-1, 3, -9, 1, 3, 5), 'stone')], 'effects': [], 'yaw': 0.0, 'ticks': t + 4, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+def edge_tp(seed):
+    # 12-25, from the same review: a plugin teleports somebody who sneaks and walks right to an edge, it holds them, and then there is a block
+    def make(client):
+        r = random.Random(35_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        ev = [(1, 'grab', 'on')]; t = 4
+        for n in range(5):
+            gap = r.uniform(.0005, .05); hold = r.randint(4, 14)
+            ev += [(t, 'rcon', f'fill {ox - 1} {y + 3} {oz + 6} {ox + 1} {y + 3} {oz + 9} minecraft:air'), (t + 1, 'rcon', f'tp {p} {ox + 0.5} {y + 4} {oz - 4.5:.4f} 0 0'),
+                   (t + 8, 'down', 'sneak'), (t + 10, 'down', 'forward'), (t + 16, 'rcon', f'tp {p} {ox + 0.5} {y + 4} {oz + 6.3 - gap:.5f} 0 0'),
+                   (t + 18 + hold, 'rcon', f'fill {ox - 1} {y + 3} {oz + 6} {ox + 1} {y + 3} {oz + 7} minecraft:stone')]
+            off = t + 18 + hold + r.randint(1, 9)
+            ev += [(off, 'up', 'sneak'), (t + 30 + hold, 'up', 'forward')]; t += 34 + hold
+        ev += [(t + 2, 'grab', 'off')]
+        clean = [f'fill {ox - 3} {y + 1} {oz - 10} {ox + 3} {y + 6} {oz + 10} minecraft:air']
+        return {'build': [('fill', (-1, 3, -9, 1, 3, 5), 'stone')], 'effects': [], 'yaw': 0.0, 'ticks': t + 4, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _n, _f in (('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
+    BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest player at an edge'} for k in range(48)})
+    BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
 
 def click_both(seed, gamemode='survival'):
