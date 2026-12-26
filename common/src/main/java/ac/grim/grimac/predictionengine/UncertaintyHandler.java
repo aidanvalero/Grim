@@ -169,19 +169,24 @@ public class UncertaintyHandler {
             entityBox.maxY -= height;
             entityBox.expand(-width / 2, 0, -width / 2);
 
+            PacketEntity riding = player.compensatedEntities.self.getRiding();
+            double hookY = player.lastY + 0.8 * (riding == null ? 1.8 : BoundingBoxSize.getHeight(player, riding) * riding.getAttributeValue(Attributes.SCALE));
+
             double minX = (entityBox.minX - player.lastX) * 0.1;
-            double minY = (entityBox.minY - (player.lastY + 0.8 * 1.8)) * 0.1;
+            double minY = (entityBox.minY - hookY) * 0.1;
             double minZ = (entityBox.minZ - player.lastZ) * 0.1;
             fishingRodPullBox.minX = Math.min(0, minX);
             fishingRodPullBox.minY = Math.min(0, minY);
             fishingRodPullBox.minZ = Math.min(0, minZ);
 
             double maxX = (entityBox.maxX - player.lastX) * 0.1;
-            double maxY = (entityBox.maxY - (player.lastY + 0.8 * 1.8)) * 0.1;
+            double maxY = (entityBox.maxY - hookY) * 0.1;
             double maxZ = (entityBox.maxZ - player.lastZ) * 0.1;
             fishingRodPullBox.maxX = Math.max(0, maxX);
             fishingRodPullBox.maxY = Math.max(0, maxY);
             fishingRodPullBox.maxZ = Math.max(0, maxZ);
+            // The client pulls before it drops tiny speeds, we already did that
+            fishingRodPullBox.expand(0.003, 0, 0.003);
         }
 
         fishingRodPulls.clear();
