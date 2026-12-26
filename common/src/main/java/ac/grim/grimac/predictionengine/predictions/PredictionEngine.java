@@ -794,7 +794,13 @@ public class PredictionEngine {
             minVector.setZ(Math.min(minVector.getZ() - pistonZ, pistonZ));
             maxVector.setZ(Math.max(maxVector.getZ() + pistonZ, pistonZ));
         }
-        return VectorUtils.cutBoxToVector(targetVec, minVector, maxVector);
+        final Vector3dm result = VectorUtils.cutBoxToVector(targetVec, minVector, maxVector);
+        // A step up from slime can look like a bounce too, but then we'd think they're in the air
+        if (player.uncertaintyHandler.influencedByBouncyBlock() && vector.vector.getY() < 0 && result.getY() > 0
+                && Math.abs(Collisions.collide(player, result.getX(), vector.vector.getY(), result.getZ()).getY() - targetVec.getY()) < 1e-6) {
+            result.setY(0);
+        }
+        return result;
     }
 
     public void endOfTick(GrimPlayer player, double d) {
@@ -899,12 +905,13 @@ public class PredictionEngine {
     }
 
     private void addStuckSpeedResult(GrimPlayer player, List<VectorData> returnVectors, VectorData result, IndexedVector3d stuckSpeedMultiplier, boolean flipUsingItem) {
+        // The client limits the climbing speed before a cobweb slows it down
+        result = result.returnNewModified(handleOnClimbable(result.vector.clone(), player), VectorData.VectorType.Climbable);
+
         if (stuckSpeedMultiplier != null) {
             result = result.returnNewModified(result.vector.clone().multiply(stuckSpeedMultiplier), VectorData.VectorType.StuckMultiplier);
         }
         result.stuckSpeedMultiplier = stuckSpeedMultiplier == null ? StuckSpeed.NONE : stuckSpeedMultiplier;
-
-        result = result.returnNewModified(handleOnClimbable(result.vector.clone(), player), VectorData.VectorType.Climbable);
         if (flipUsingItem)
             result = result.returnNewModified(VectorData.VectorType.Flip_Use_Item);
         returnVectors.add(result);
