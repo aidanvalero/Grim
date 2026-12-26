@@ -1663,7 +1663,51 @@ def tower(seed):
     return make
 
 
-for _n, _f in (('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
+def slime_step(seed):
+    # 12-26, fuzz find 6521000063: walk off slime onto something a bit higher. Standing on slime Grim allows a small bounce, up to .0784, and took the step up for one, so "in the air" and GroundSpoof
+    def make(client):
+        r = random.Random(46_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        kinds = ['white_carpet', 'smooth_stone_slab[type=bottom]', 'snow[layers=3]', 'oak_trapdoor[half=bottom,open=false]', 'repeater', 'stone_stairs[facing=south,half=bottom]', 'snow[layers=2]', 'heavy_weighted_pressure_plate']
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 1.5:.2f} 0 0')]
+        t = 22
+        for n in range(7):                                      # there and back, once in a while with sprint or a jump on the slime first
+            ev += [(t, 'flick', f'{(0 if n % 2 == 0 else 180) + r.uniform(-25, 25):.2f} 0')]
+            if r.random() < .3: ev += [(t + 1, 'down', 'jump'), (t + 3, 'up', 'jump')]
+            go = t + r.randint(3, 16); ev += [(go, 'down', 'forward')]
+            if r.random() < .4: ev += [(go + 1, 'down', 'sprint'), (go + 12, 'up', 'sprint')]
+            end = go + r.randint(18, 26); ev += [(end, 'up', 'forward')]; t = end + r.randint(4, 8)
+        ev += [(t + 2, 'grab', 'off')]
+        build = [('fill', (-4, 0, -5, 4, 0, 8), 'slime_block'), ('fill', (-4, 1, 1, 4, 1, 3), kinds[seed % len(kinds)])]
+        clean = [f'fill {ox - 5} {y + 1} {oz - 6} {ox + 5} {y + 4} {oz + 9} minecraft:air']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': t + 5, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+def web_climb(seed):
+    # 12-26, fuzz find 6542000304: climb scaffolding, a ladder or vines with a cobweb next to it and speed. The client limits climbing to .15 and then the web takes 75%, Grim did it the other way round
+    def make(client):
+        r = random.Random(47_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        kind = seed % 3
+        build = [('fill', (0, 1, 1, 0, 5, 1), ('scaffolding', 'ladder[facing=north]', 'vine[south=true]')[kind])]
+        if kind: build = [('fill', (-1, 1, 2, 1, 5, 2), 'stone')] + build
+        build += [('fill', (1, 1, 0, 1, 4, 1), 'cobweb')] if r.random() < .5 else [('fill', (-1, 1, 0, -1, 4, 1), 'cobweb'), ('set', (1, 2, 1), 'cobweb')]
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5:.2f} 0 0'), (16, 'down', 'forward')]
+        t = 20; side = r.choice(('left', 'right'))
+        while t < 130:
+            n = r.randint(6, 18); k = r.choice((side, side, 'left', 'right', 'jump', 'sprint'))
+            ev += [(t, 'down', k), (t + n, 'up', k)]; t += n + r.randint(1, 5)
+            if r.random() < .25: ev += [(t, 'flick', f'{r.uniform(-60, 60):.2f} 0')]
+        ev += [(t + 1, 'up', 'forward'), (t + 4, 'grab', 'off')]
+        clean = [f'fill {ox - 3} {y + 1} {oz - 2} {ox + 3} {y + 7} {oz + 4} minecraft:air']
+        return {'build': build, 'effects': [('speed', r.choice((1, 1, 2, 3)))], 'yaw': 0.0, 'ticks': t + 7, 'events': short_way(sorted(ev, key=lambda e: e[0]))}, clean, clean
+    return make
+
+
+for _n, _f in (('slime-step', slime_step), ('web-climb', web_climb), ('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest player at an edge'} for k in range(48)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
