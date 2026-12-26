@@ -197,6 +197,8 @@ public class MovementCheckRunner extends GrimProcessor {
         player.lastY = player.y;
         player.lastZ = player.z;
 
+        player.checkManager.get(SneakingEstimator.class).forgetHeldBackVelocity();
+
         // Reset velocities
         // Teleporting a vehicle does not reset its velocity
         //
@@ -255,6 +257,11 @@ public class MovementCheckRunner extends GrimProcessor {
 
         player.intersectedWithNetherPortal = false;
         player.onGround = update.isOnGround();
+
+        // Ticks without a position aren't predicted, the speed an edge held back could be anything after one
+        if (!player.packetStateData.didLastMovementIncludePosition) {
+            player.checkManager.get(SneakingEstimator.class).forgetHeldBackVelocity();
+        }
 
         // This is here to prevent abuse of sneaking
         // Without this, players could sneak on a flat plane to avoid velocity
