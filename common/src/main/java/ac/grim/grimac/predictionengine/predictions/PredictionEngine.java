@@ -66,7 +66,8 @@ public class PredictionEngine {
         List<VectorData> possibleVelocities = applyInputsToVelocityPossibilities(player, init, speed);
 
         // If the player took knockback or explosions, we must do predictions to check their offset
-        if (player.couldSkipTick) {
+        // That can be left from when they were on foot, and nothing would rule it out in a hidden tick
+        if (player.couldSkipTick && !player.vehicleData.isMovementHidden) {
             addZeroPointThreeToPossibilities(speed, player, possibleVelocities);
         }
 
@@ -416,8 +417,16 @@ public class PredictionEngine {
     private void addNonEffectiveAI(GrimPlayer player, Set<VectorData> data) {
         // For some reason on 1.21.5+ this no longer applies
         // Not while it's interpolated either
-        if (!player.inVehicle() || player.vehicleData.lerp != null || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5))
+        if (!player.inVehicle() || player.vehicleData.isMovementHidden || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5))
             return;
+
+        // The interpolation could be over already, a vehicle that stands still looks the same
+        if (player.vehicleData.lerp != null) {
+            for (VectorData vectorData : new HashSet<>(data)) {
+                data.add(vectorData.returnNewModified(vectorData.vector.clone().multiply(0.98), vectorData.vectorType));
+            }
+            return;
+        }
 
         for (VectorData vectorData : data) {
             vectorData.vector = vectorData.vector.clone().multiply(0.98);
@@ -488,6 +497,7 @@ public class PredictionEngine {
 
     public void addExplosionToPossibilities(GrimPlayer player, Set<VectorData> existingVelocities) {
         if (player.likelyExplosions == null && player.firstBreadExplosion == null) return;
+        if (player.inVehicle()) return; // Only the player gets pushed
         for (VectorData vector : new HashSet<>(existingVelocities)) {
             if (player.likelyExplosions != null) {
                 existingVelocities.add(new VectorData(vector.vector.clone().add(player.likelyExplosions.vector), vector, VectorData.VectorType.Explosion));
@@ -516,15 +526,16 @@ public class PredictionEngine {
 
         // They could have taken it already, so it's only for when nothing else fits
         int knockbackScore = player.likelyKB != null && player.likelyKB.offset == 0 ? 1 : -5;
+        int firstBreadKnockbackScore = player.firstBreadKB != null && player.firstBreadKB.offset == 0 ? 2 : -5;
 
         if (a.isKnockback())
-            aScore += a.isFirstBreadKb() ? -5 : knockbackScore;
+            aScore += a.isFirstBreadKb() ? firstBreadKnockbackScore : knockbackScore;
 
         if (b.isExplosion())
             bScore -= 5;
 
         if (b.isKnockback())
-            bScore += b.isFirstBreadKb() ? -5 : knockbackScore;
+            bScore += b.isFirstBreadKb() ? firstBreadKnockbackScore : knockbackScore;
 
         if (a.isFirstBreadExplosion())
             aScore += 1;
@@ -554,16 +565,24 @@ public class PredictionEngine {
             bScore -= 1;
 
         // If the player is on the ground but the vector leads the player off the ground
-        if ((player.inVehicle() ? player.clientControlledVerticalCollision : player.onGround) && a.vector.getY() >= 0)
+        // In a hidden tick only the spot it's gliding to is
+        boolean isOnGround = player.inVehicle() ? player.clientControlledVerticalCollision && !player.vehicleData.isMovementHidden : player.onGround;
+        if (isOnGround && a.vector.getY() >= 0)
             aScore += 2;
 
-        if ((player.inVehicle() ? player.clientControlledVerticalCollision : player.onGround) && b.vector.getY() >= 0)
+        if (isOnGround && b.vector.getY() >= 0)
             bScore += 2;
 
         if (aScore != bScore)
             return Integer.compare(aScore, bScore);
 
-        return Double.compare(a.vector.distanceSquared(player.actualMovement), b.vector.distanceSquared(player.actualMovement));
+        return Double.compare(distanceToExpected(player, a), distanceToExpected(player, b));
+    }
+
+    private static double distanceToExpected(GrimPlayer player, VectorData data) {
+        // Nothing gets compared in a hidden tick, the first one has to be what the vehicle does by itself
+        final Vector3dm carried = player.vehicleData.isMovementHidden ? carriedVelocity(data) : null;
+        return carried == null ? data.vector.distanceSquared(player.actualMovement) : carried.distanceSquared(player.clientVelocity);
     }
 
     private static Vector3dm carriedVelocity(VectorData data) {
