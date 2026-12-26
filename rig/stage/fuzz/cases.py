@@ -1244,7 +1244,7 @@ def ride_gear(seed, what):
             t += n + rng.randint(4, 14); yaw += 180 + rng.uniform(-40, 40)
         ev += [(t, 'down', 'sneak'), (t + 4, 'up', 'sneak'), (t + 10, 'grab', 'off')]
         floor = [('fill', (-21, 0, -21, 21, 0, 21), 'soul_sand')] + [('fill', (-21, 0, z, 21, 0, z + 2), 'smooth_stone') for z in range(-20, 20, 8)] if what == 'soul' else [('fill', (-21, 1, -21, 21, 1, 21), 'water')]
-        if what == 'attr': floor = [('fill', (-21, 0, -21, 21, 0, 21), 'soul_sand')] + [('fill', (-21, 1, z, 21, 1, z + 3), 'smooth_stone') for z in range(-19, 18, 9)]
+        if what == 'attr': floor = [('fill', (-21, 0, -21, 21, 0, 21), 'soul_sand')] + [('fill', (-21, 1, z, 21, 1, z + 3), 'smooth_stone') for z in range(-16, 18, 9)]
         clean = [f'kill @e[tag={tag}]', f'clear {p}'] + ([f'attribute {p} minecraft:gravity base reset', f'attribute {p} minecraft:movement_efficiency base reset'] if what == 'attr' else [])
         return {'build': _PEN + floor, 'effects': [], 'yaw': 0.0, 'ticks': t + 14, 'events': short_way(ev)}, clean, clean
     return make
