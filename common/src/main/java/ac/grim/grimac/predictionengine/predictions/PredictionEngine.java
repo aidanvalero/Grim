@@ -417,8 +417,16 @@ public class PredictionEngine {
     private void addNonEffectiveAI(GrimPlayer player, Set<VectorData> data) {
         // For some reason on 1.21.5+ this no longer applies
         // Not while it's interpolated either
-        if (!player.inVehicle() || player.vehicleData.lerp != null || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5))
+        if (!player.inVehicle() || player.vehicleData.isMovementHidden || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5))
             return;
+
+        // The interpolation could be over already, a vehicle that stands still looks the same
+        if (player.vehicleData.lerp != null) {
+            for (VectorData vectorData : new HashSet<>(data)) {
+                data.add(vectorData.returnNewModified(vectorData.vector.clone().multiply(0.98), vectorData.vectorType));
+            }
+            return;
+        }
 
         for (VectorData vectorData : data) {
             vectorData.vector = vectorData.vector.clone().multiply(0.98);
