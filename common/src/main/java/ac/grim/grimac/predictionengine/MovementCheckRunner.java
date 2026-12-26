@@ -158,6 +158,13 @@ public class MovementCheckRunner extends GrimProcessor {
 
         player.uncertaintyHandler.lastHorizontalOffset = 0;
         player.uncertaintyHandler.lastVerticalOffset = 0;
+
+        if (!player.inVehicle()) player.checkManager.get(SneakingEstimator.class).lookForEdge();
+    }
+
+    private boolean isEdge(double x, double z) {
+        Vector3dm movement = new Vector3dm(x, 0, z);
+        return !Collisions.maybeBackOffFromEdge(movement, player, true).equals(movement);
     }
 
     private void check(PositionUpdate update) {
@@ -191,10 +198,11 @@ public class MovementCheckRunner extends GrimProcessor {
             Vector3dm SE = Collisions.maybeBackOffFromEdge(new Vector3dm(posX, 0, posZ), player, true);
             Vector3dm SW = Collisions.maybeBackOffFromEdge(new Vector3dm(negX, 0, posZ), player, true);
 
-            boolean isEast = NE.getX() != posX || SE.getX() != posX;
-            boolean isWest = NW.getX() != negX || SW.getX() != negX;
-            boolean isNorth = NE.getZ() != negZ || NW.getZ() != negZ;
-            boolean isSouth = SE.getZ() != posZ || SW.getZ() != posZ;
+            // The gap between a fence and a wall is only 0.025 wide, 0.05 steps over it
+            boolean isEast = NE.getX() != posX || SE.getX() != posX || isEdge(posX - 0.025, 0);
+            boolean isWest = NW.getX() != negX || SW.getX() != negX || isEdge(negX + 0.025, 0);
+            boolean isNorth = NE.getZ() != negZ || NW.getZ() != negZ || isEdge(0, negZ + 0.025);
+            boolean isSouth = SE.getZ() != posZ || SW.getZ() != posZ || isEdge(0, posZ - 0.025);
 
             if (isEast) player.uncertaintyHandler.lastStuckEast.reset();
             if (isWest) player.uncertaintyHandler.lastStuckWest.reset();
@@ -684,6 +692,7 @@ public class MovementCheckRunner extends GrimProcessor {
             player.checkManager.getKnockbackHandler().forceExempt();
         }
 
+        final boolean landed = player.onGround && !player.lastOnGround;
         player.lastOnGround = player.onGround;
         player.lastSprinting = player.isSprinting;
         player.lastSprintingForSpeed = player.isSprinting;
@@ -740,6 +749,8 @@ public class MovementCheckRunner extends GrimProcessor {
         player.firstBreadKB = null;
         player.firstBreadExplosion = null;
         player.likelyExplosions = null;
+
+        if (landed && !player.inVehicle()) player.checkManager.get(SneakingEstimator.class).lookForEdge();
 
         player.trigHandler.setOffset(offset);
         player.pointThreeEstimator.endOfTickTick();
