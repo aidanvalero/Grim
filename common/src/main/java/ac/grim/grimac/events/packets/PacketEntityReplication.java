@@ -115,9 +115,10 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 // And it isn't a dummy position
                 entity.setPositionRaw(player, entity.getPossibleLocationBoxes());
                 entity.onGround = player.lastOnGround;
+                player.vehicleData.wasInterpolated = false;
             } else {
                 entity.onMovement(isTickingReliably);
-                if (entity == playerVehicle) player.vehicleData.wasInterpolated = entity.wasInterpolated;
+                if (entity == playerVehicle) player.vehicleData.wasInterpolated = entity.isInterpolating();
             }
         }
 

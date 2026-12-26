@@ -192,6 +192,13 @@ public class MovementTicker {
             player.onGround = calculatedOnGround;
         }
 
+        // The packet has the spot it's gliding to, this is where it really got to
+        if (player.vehicleData.isMovementHidden) {
+            player.x = player.lastX + collide.getX();
+            player.y = player.lastY + collide.getY();
+            player.z = player.lastZ + collide.getZ();
+        }
+
         // This is around the place where the new bounding box gets set
         player.boundingBox = GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z);
         // This is how the player checks for fall damage
