@@ -107,6 +107,8 @@ public class PredictionEngine {
         float stepUpHeight = player.getMaxUpStep();
         for (VectorData clientVelAfterInput : possibleVelocities) {
             Vector3dm primaryPushMovement = handleStartingVelocityUncertainty(player, clientVelAfterInput, player.actualMovement);
+            boolean isStoppedByCeiling = clientVelAfterInput.isZeroPointZeroThree() && isStoppedByCeiling(player, originalBB, clientVelAfterInput.vector.getY());
+            if (isStoppedByCeiling) primaryPushMovement.setY(clientVelAfterInput.vector.getY());
 
             Vector3dm bestTheoreticalCollisionResult = VectorUtils.cutBoxToVector(player.actualMovement, new SimpleCollisionBox(0, Math.min(0, primaryPushMovement.getY()), 0, primaryPushMovement.getX(), Math.max(stepUpHeight, primaryPushMovement.getY()), primaryPushMovement.getZ()).sort());
             // Check if this vector could ever possible beat the last vector in terms of accuracy
@@ -115,7 +117,7 @@ public class PredictionEngine {
                 continue;
             }
 
-            if (clientVelAfterInput.isZeroPointZeroThree()) {
+            if (clientVelAfterInput.isZeroPointZeroThree() && !isStoppedByCeiling) {
                 player.boundingBox = pointThreeThanksMojang;
             } else {
                 player.boundingBox = originalBB;
@@ -203,6 +205,14 @@ public class PredictionEngine {
         }
 
         return beforeCollisionMovement;
+    }
+
+    // We don't know their pose for sure here, but if they end up right where this one hits a ceiling it was the ceiling
+    private boolean isStoppedByCeiling(GrimPlayer player, SimpleCollisionBox box, double y) {
+        if (y <= 0 || player.actualMovement.getY() >= y) return false;
+
+        player.boundingBox = box;
+        return Math.abs(Collisions.collide(player, 0, y, 0).getY() - player.actualMovement.getY()) < 1e-6;
     }
 
     private Triple<Vector3dm, Vector3dm, Vector3dm> doSeekingWallCollisions(GrimPlayer player, Vector3dm primaryPushMovement, Vector3dm originalClientVel, VectorData clientVelAfterInput) {
