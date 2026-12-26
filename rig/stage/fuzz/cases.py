@@ -1707,7 +1707,31 @@ def web_climb(seed):
     return make
 
 
-for _n, _f in (('slime-step', slime_step), ('web-climb', web_climb), ('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
+def scaf_jump(seed):
+    # 12-26, issue 525 (May 2022): jump and place scaffolding under yourself on something that isn't a full block. Nothing holds it there (distance 7), so the client doesn't place it, Grim did and lets
+    # them land on the thin plate at its bottom. Mud and stone hold it, there it really gets placed
+    def make(client):
+        r = random.Random(48_226_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        kind = ['smooth_stone_slab[type=bottom]', 'white_carpet', 'dirt_path', 'snow[layers=3]', 'stone_brick_stairs[facing=south,half=bottom]', 'mud', 'stone', 'smooth_stone_slab[type=bottom]'][seed % 8]
+        wipe = f'fill {ox - 3} {y + 2} {oz - 3} {ox + 3} {y + 6} {oz + 3} minecraft:air'
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:scaffolding 64'), (2, 'press', 'hotbar 0'), (3, 'rcon', f'tp {p} {ox + 0.5} {y + 2.1} {oz + 0.5} 0 0'),
+              (12, 'flick', f'{r.uniform(-40, 40):.1f} {r.uniform(84, 90):.1f}')]
+        t = 24
+        for n in range(11):
+            ev += [(t, 'down', 'jump'), (t + 3, 'up', 'jump')]
+            u = t + r.randint(0, 9); k = r.randint(2, 9)
+            ev += [(u, 'down', 'use'), (u + k, 'up', 'use')]
+            t = max(t + r.randint(17, 23), u + k + 3)
+            ev.append((t - 2, 'rcon', wipe))
+        ev += [(t + 2, 'grab', 'off')]
+        clean = [f'clear {p}', f'fill {ox - 4} {y + 1} {oz - 4} {ox + 4} {y + 7} {oz + 4} minecraft:air', f'kill @e[type=minecraft:item,x={ox - 12},y={y - 3},z={oz - 12},dx=24,dy=14,dz=24]']
+        return {'build': [('fill', (-3, 1, -3, 3, 1, 3), kind)], 'effects': [], 'yaw': 0.0, 'ticks': t + 6, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _n, _f in (('scaf-jump', scaf_jump), ('slime-step', slime_step), ('web-climb', web_climb), ('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest player at an edge'} for k in range(48)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
