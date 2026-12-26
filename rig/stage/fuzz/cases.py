@@ -8,6 +8,7 @@
 #   pick('all' | 'old' | 'a,b' | 'shard:K/N') -> case names. shard:K/N is every Nth 26.3 case starting at K, old is
 #   every case that needs an older client
 import math
+import json, os
 import random
 
 import fuzz
@@ -1761,6 +1762,11 @@ def web_hop(seed):
     return make
 
 
+# 11-17 on the PC, 12-26 in here: the old "false positive" reports that could be put into keys, t<issue>-<what>, most of them after watching the report's video. On 8ec9b7d and a 26.3 client only 522 flagged
+OLD_ISSUES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'old_issues.json')))
+for _n, _sc in OLD_ISSUES.items():
+    BY_NAME[_n] = {'make': plain(_sc), 'expect': 'nothing, issue ' + _n[1:].split('-')[0]}
+    for _v in ('1.8.9', '1.14.4', '1.18.1', '1.21.1', '1.21.8'): BY_NAME[f'{_n}-{_v}'] = {'make': plain(_sc), 'version': _v, 'expect': 'the same'}
 BY_NAME.update({f'web-hop-{k}-{v}': {'make': web_hop(k), 'version': v, 'expect': 'nothing, issue 522'} for v in ('1.8.9', '1.14.4') for k in range(24)})
 for _n, _f in (('web-hop', web_hop), ('scaf-jump', scaf_jump), ('slime-step', slime_step), ('web-climb', web_climb), ('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest player at an edge'} for k in range(48)})
