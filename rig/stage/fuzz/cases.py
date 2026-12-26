@@ -1251,6 +1251,22 @@ BY_NAME.update({f'soul-bridge-{k}': {'make': soul_bridge(k), 'expect': 'nothing,
 BY_NAME.update({f'soul-bridge-{k}-{v}': {'make': soul_bridge(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 
 
+def slow_bridge(seed):
+    # 12-25, Cyramek on the sneaking PR: soul sand and honey slow down the speed an edge holds back too. Swift sneak 3 and speed 3 to 5 like swift-bridge, but on soul sand (even) or honey (odd)
+    # and no soul speed. The client builds up .06 at most there, so nothing may flag and Grim may not allow more than on stone
+    def make(client):
+        block = 'honey_block' if seed % 2 else 'soul_sand'
+        sc, before, after = soul_bridge(seed)(client)
+        ev = [(t, act, arg.replace('soul_sand', block) if act == 'rcon' else arg) for t, act, arg in sc['events'] if 'armor.feet' not in arg]
+        build = [(k, c, block if b == 'soul_sand' else b) for k, c, b in sc['build']]
+        return dict(sc, build=build, events=ev, effects=[['speed', random.Random(37_224_000 + seed).choice([2, 3, 4])]]), before, after
+    return make
+
+
+BY_NAME.update({f'slow-bridge-{k}': {'make': slow_bridge(k), 'expect': 'nothing'} for k in range(24)})
+BY_NAME.update({f'slow-bridge-{k}-{v}': {'make': slow_bridge(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
+
+
 def _bridger(r, start, edge, blocks, boost=1.0):
     # The client's own ticks for somebody who walks backwards off a platform (yaw 0, so towards -z), LocalPlayer.aiStep and Player.maybeBackOffFromEdge. Returns the key
     # events and how often the first tick of sneaking already held them completely, then the client sends no position while the speed below fades
