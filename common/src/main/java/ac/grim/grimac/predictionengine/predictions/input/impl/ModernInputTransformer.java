@@ -36,6 +36,11 @@ public class ModernInputTransformer extends DoubleInputTransformer { // 1.21.5+
         }
     }
 
+    // Using an item or sneaking doesn't slow anyone down while they ride
+    public Vec2 modifyRidingInput(Vec2 moveVector) {
+        return modifyInputSpeedForSquareMovement(moveVector.scale(0.98F));
+    }
+
     private Vec2 modifyInputSpeedForSquareMovement(Vec2 input) {
         float length = input.length();
         if (length <= 0.0F) {
