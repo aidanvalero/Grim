@@ -2,12 +2,14 @@ package ac.grim.grimac.predictionengine.movementtick;
 
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.predictionengine.PlayerBaseTick;
+import ac.grim.grimac.predictionengine.SneakingEstimator;
 import ac.grim.grimac.predictionengine.blockeffects.PotentSulfurGeyser;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngine;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineElytra;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
+import ac.grim.grimac.utils.data.packetentity.PacketEntityShulker;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityStrider;
 import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.enums.FluidTag;
@@ -63,12 +65,23 @@ public class MovementTicker {
             playerBox.encompass(GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.x, player.y, player.z, 0.6f, 1.8f).expand(player.getMovementThreshold()));
             playerBox.expand(0.2);
 
+            SimpleCollisionBox pushedBox = null;
+
             final TeamHandler teamHandler = player.checkManager.get(TeamHandler.class);
             final EntityTeam playerTeam = teamHandler != null ? teamHandler.getPlayerTeam() : null;
             for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
                 // TODO actually handle entity collisions instead of this awfulness
-                SimpleCollisionBox entityBox = entity.getPossibleCollisionBoxes();
-                if (!playerBox.isCollided(entityBox)) continue;
+                if (entity instanceof PacketEntityShulker shulker && shulker.isBox()) {
+                    // We know where this shulker's box can be, and it only pushes a player it is inside of
+                    if (pushedBox == null) {
+                        pushedBox = player.boundingBox.copy();
+                        pushedBox.encompass(GetBoundingBox.getPlayerBoundingBox(player, player.x, player.y, player.z));
+                        pushedBox.expand(player.getMovementThreshold());
+                    }
+                    if (!shulker.couldBeInside(pushedBox)) continue;
+                } else if (!playerBox.isCollided(entity.getPossibleCollisionBoxes())) {
+                    continue;
+                }
 
                 possibleRiptideEntities++;
 
@@ -141,6 +154,9 @@ public class MovementTicker {
     }
 
     public void move(Vector3dm inputVel, Vector3dm collide) {
+        double deltaX = player.clientVelocity.getX(), deltaY = player.clientVelocity.getY(), deltaZ = player.clientVelocity.getZ();
+        player.checkManager.get(SneakingEstimator.class).keepHeldBackVelocity(player.predictedVelocity.preUncertainty);
+
         if (player.stuckSpeedMultiplier.getX() < 0.99) {
             player.clientVelocity = new Vector3dm();
             player.uncertaintyHandler.lastStuckSpeedMultiplier.reset();
@@ -148,7 +164,6 @@ public class MovementTicker {
 
         player.resetStuckSpeedMultiplier();
 
-        double deltaX = player.clientVelocity.getX(), deltaY = player.clientVelocity.getY(), deltaZ = player.clientVelocity.getZ();
         final boolean xAxis;
         final boolean zAxis;
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_18_2)) {
@@ -163,6 +178,11 @@ public class MovementTicker {
             player.horizontalCollision = xAxis || zAxis;
         }
 
+        // Too close to call, so the player decides if the ground stopped them
+        if (!player.onGround && !player.inVehicle() && Collisions.barelyReachesGround(inputVel.getY(), collide.getY())) {
+            inputVel = inputVel.clone().setY(collide.getY());
+        }
+
         player.verticalCollision = inputVel.getY() != collide.getY();
 
         // Avoid order of collisions being wrong because 0.03 movements
@@ -171,15 +191,12 @@ public class MovementTicker {
         // and would require a huge rewrite to support this rare edge case
         boolean calculatedOnGround = (player.verticalCollision && inputVel.getY() < 0.0D);
 
-        // If the player is on the ground with a y velocity of 0, let the player decide (too close to call)
-        if (inputVel.getY() == -SimpleCollisionBox.COLLISION_EPSILON && collide.getY() > -SimpleCollisionBox.COLLISION_EPSILON && collide.getY() <= 0 && !player.inVehicle())
-            calculatedOnGround = player.onGround;
         player.clientClaimsLastOnGround = player.onGround;
 
         // Fix step movement inside of water
         // Swim hop into step is very unlikely, as step requires y < 0, while swim hop forces y = 0.3
         if (player.inVehicle() && player.clientControlledVerticalCollision && player.uncertaintyHandler.isStepMovement &&
-                (inputVel.getY() <= 0 || player.predictedVelocity.isSwimHop())) {
+                (inputVel.getY() < 0 || player.predictedVelocity.isSwimHop())) {
             calculatedOnGround = true;
         }
 
@@ -190,6 +207,13 @@ public class MovementTicker {
         // Trust the onGround status if the player is near the ground and they sent a ground packet
         if (player.inVehicle() || !player.exemptOnGround()) {
             player.onGround = calculatedOnGround;
+        }
+
+        // The packet has the spot it's gliding to, this is where it really got to
+        if (player.vehicleData.isMovementHidden) {
+            player.x = player.lastX + collide.getX();
+            player.y = player.lastY + collide.getY();
+            player.z = player.lastZ + collide.getZ();
         }
 
         // This is around the place where the new bounding box gets set
@@ -455,7 +479,8 @@ public class MovementTicker {
             // 0.8F seems hardcoded in
             // 1.13+ players on skeleton horses swim faster! Cool feature.
             boolean isSkeletonHorse = player.inVehicle() && player.compensatedEntities.self.getRiding().getType() == EntityTypes.SKELETON_HORSE && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13);
-            swimFriction = player.isSprinting && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13) ? 0.9F : (isSkeletonHorse ? 0.96F : 0.8F);
+            // Only the rider sprints on a camel
+            swimFriction = player.isSprinting && !player.inVehicle() && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13) ? 0.9F : (isSkeletonHorse ? 0.96F : 0.8F);
             float swimSpeed = 0.02F;
 
             if (player.getClientVersion().isOlderThan(ClientVersion.V_1_21) && player.depthStriderLevel > 3.0F) {
