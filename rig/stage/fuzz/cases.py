@@ -2466,6 +2466,36 @@ for _w in ('w-tap', 'fx-swap'):
     BY_NAME.update({f'{_w}-{k}-{v}': {'make': speed_echo(k, _w), 'version': v, 'expect': 'nothing: plain running'}
                     for v in ('1.8.9', '1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
+# 12-27: issue 2000. Walking in circles through a pile of sand while the two blocks in front get dug out all the time, so whats above falls on them
+def sand_pile(seed):
+    def make(client):
+        r = random.Random(f'sand-pile-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y, what = f'AidanFuzz{client}', fuzz.FLOOR_Y, r.choice(['sand', 'gravel', 'red_sand'])
+        side, yaw, wy = r.choice([-1, 1]), 0.0, 0.0
+        ev = [(2, 'rcon', f'effect give {p} minecraft:resistance infinite 4 true'), (4, 'rcon', f'execute at {p} run fill ~-5 ~ ~1 ~5 ~4 ~6 minecraft:{what}'),
+              (4, 'rcon', f'execute at {p} run fill ~-5 ~ ~-6 ~5 ~4 ~-1 minecraft:{what}'), (100, 'rcon', f'execute at {p} run fill ~-5 ~3 ~-5 ~5 ~4 ~5 minecraft:{what} replace air'), (8, 'down', 'forward')]
+        t = 14
+        while t < 206:
+            ev.append((t, 'rcon', f'execute at {p} rotated as {p} rotated ~ 0 positioned ^ ^ ^{r.choice((0.7, 0.9, 1.1))} run fill ~ ~ ~ ~ ~1 ~ minecraft:air')); t += r.randint(5, 11)
+        for t in range(10, 208):
+            if t % 9 == 0: wy += side * r.uniform(5, 65)
+            yaw += max(-14.0, min(14.0, wy - yaw)); ev.append((t, 'flick', f'{yaw:.4f} 0'))
+        t = 12
+        while t < 196:
+            k, n = r.choice(['sprint', 'left', 'right', 'sneak', 'jump', 'none']), r.randint(2, 12)
+            if k != 'none': ev += [(t, 'down', k), (t + n, 'up', k)]
+            t += n + r.randint(1, 10)
+        ev.append((210, 'up', 'forward'))
+        clean = [f'effect clear {p}', f'clear {p}', f'kill @e[type=!minecraft:player,x={ox - 12},y={y - 4},z={oz - 12},dx=24,dy=16,dz=24]']
+        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 214, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+BY_NAME.update({f'sand-pile-{k}': {'make': sand_pile(k), 'expect': 'nothing: sand falling on them'} for k in range(24)})
+BY_NAME.update({f'sand-pile-{k}-{v}': {'make': sand_pile(k), 'version': v, 'expect': 'nothing: sand falling on them'}
+                for v in ('1.8.9', '1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
+
 # 12-27: hits while sprinting, all the time (issue 838). Forward and sprint stay held, around a square of 12 blocks, and every 14 ticks a pig shows up
 # above the way a little ahead, high enough to run under it, and gets hit in passing. A 1.8 to 26.x server turns its own copy of the sprint off on
 # every one of those, so its answer (not sprinting, then the speed without the bonus) reaches a client that never let go of the key
