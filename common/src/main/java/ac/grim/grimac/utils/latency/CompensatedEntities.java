@@ -52,6 +52,8 @@ public class CompensatedEntities {
     public boolean hasSprintingAttributeEnabled = false;
     // Sprinting again right before an update without the bonus loses it, right after one keeps it, and we don't see which one it was
     private boolean isSprintingAttributeUnknown;
+    // Since their last movement
+    private boolean wasSpeedUpdated;
     // They can tick between a transaction and the update behind it, so until the next one they might still have one of these
     private final Set<Float> speedsBeforeUpdate = new HashSet<>();
     public TrackerData selfTrackedEntity;
@@ -126,9 +128,15 @@ public class CompensatedEntities {
         hasSprintingAttributeEnabled = enabled;
     }
 
-    // They keep what they had then, unless they did the same by themselves right before that
-    public void onServerSprintingChange() {
-        isSprintingAttributeUnknown |= hasSprintingAttributeEnabled != player.isSprinting;
+    public void tickSprintingAttribute() {
+        if (player.isSprinting != player.lastSprinting) {
+            setSprintingAttribute(player.isSprinting);
+        } else if (player.isSprinting != player.lastSprintingForSpeed) {
+            // The server did it, so they have what its update said or keep what they had
+            isSprintingAttributeUnknown |= hasSprintingAttributeEnabled != player.isSprinting;
+            isSprintingAttributeUnknown &= !wasSpeedUpdated;
+        }
+        wasSpeedUpdated = false;
     }
 
     public void confirmSpeedUpdate() {
@@ -168,7 +176,8 @@ public class CompensatedEntities {
                 // The server can set the player's sprinting attribute
                 speedsBeforeUpdate.addAll(getPossiblePlayerSpeeds());
                 hasSprintingAttributeEnabled = found;
-                isSprintingAttributeUnknown = found != player.lastSprinting;
+                isSprintingAttributeUnknown = found != player.isSprinting;
+                wasSpeedUpdated = true;
                 break;
             }
         }
