@@ -2,10 +2,11 @@
 # Two real 1.8.9 clients hitting each other on a plain Paper 1.8.8 server with nothing but Grim on it (issue 2866: does it still flag without the attack slowdown, so with an item
 # that has knockback -1, or without knockback and without sprinting). They stand on one line and always look at each other, so nobody has to aim: keys and clicks only, on the
 # client's own key bindings. Nothing here expects a flag.
-#   fight188.py <grim jar> <label> <rounds per mode>
+#   [MODES='sprint block-hit rod bow gapple ...'] [LAG='40 90 0.5'] fight188.py <grim jar> <label> <rounds per mode>
 import collections, json, os, random, re, shutil, signal, subprocess, sys, time, urllib.request
 JAR, LABEL, ROUNDS = sys.argv[1], sys.argv[2], int(sys.argv[3])
-MODES = ['sprint', 'walk', 'kb-1', 'water', 'water-walk']
+MODES = os.environ.get('MODES', 'sprint walk kb-1 water water-walk').split()
+LAG = os.environ.get('LAG', '')                          # '40 90 0.5' = every packet 40 to 90 ms on its way, steady (hold_join.py)
 OUT, V, UA, ACT = '/out', '1.8.9', {'User-Agent': 'grim-rig'}, 160
 N = {1: 'AidanFuzz1', 2: 'AidanFuzz2'}
 get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60).read()
@@ -31,9 +32,14 @@ until(r'Done \([\d.,]+ ?m?s\)', 240)
 subprocess.run(['/opt/pmc/bin/portablemc', '--main-dir', '/cache/mc', 'start', V, '--dry'], stdout=open(OUT + '/pmc.log', 'wb'), stderr=subprocess.STDOUT)
 subprocess.run(['cp', '-r', '/cache/mc', '/tmp/mc2'])                  # one install each: the launcher unpacks LWJGL again for every start, over the files the first game has open
 cl = {}
+ITEM = {'kb-1': 'stick 1 0 {ench:[{id:19s,lvl:-1s}]}', 'block-hit': 'iron_sword 1 0 {Unbreakable:1b}', 'rod': 'fishing_rod 1 0 {Unbreakable:1b}', 'bow': 'bow 1 0 {Unbreakable:1b}', 'gapple': 'golden_apple 64'}
+if LAG: open('/tmp/lag.txt', 'w').write(LAG + '\n')
 def start(k):
     shutil.rmtree(f'/mc/{k}', ignore_errors=True); os.makedirs(f'/mc/{k}'); shutil.copy('/stage/options.txt', f'/mc/{k}/options.txt')
-    cl[k] = subprocess.Popen(['/opt/pmc/bin/portablemc', '--main-dir', {1: '/cache/mc', 2: '/tmp/mc2'}[k], 'start', '--mc-dir', f'/mc/{k}', V, '-u', N[k], '--join-server', 'localhost', '--join-server-port', '25600',
+    if LAG:                                                       # 1.8 only connects once it has loaded, so the relay holds nothing back, it only adds the ping
+        subprocess.run(['pkill', '-f', f'hold_join.py {25610 + k} ']); time.sleep(1)
+        subprocess.Popen(['python3', '-I', '/probe2/hold_join.py', str(25610 + k), '25600', f'/mc/{k}/logs/latest.log', '0'], stdout=open(f'{OUT}/hold{k}.log', 'ab'), stderr=subprocess.STDOUT, env=dict(os.environ, HOLD_LAG_FILE='/tmp/lag.txt')); time.sleep(1)
+    cl[k] = subprocess.Popen(['/opt/pmc/bin/portablemc', '--main-dir', {1: '/cache/mc', 2: '/tmp/mc2'}[k], 'start', '--mc-dir', f'/mc/{k}', V, '-u', N[k], '--join-server', 'localhost', '--join-server-port', str(25610 + k if LAG else 25600),
                               '--jvm', '/opt/jre8/bin/java', '--resolution', '320x240'], stdout=open(f'{OUT}/client{k}.log', 'ab'), stderr=subprocess.STDOUT, start_new_session=True,
                              env=dict(os.environ, JAVA_TOOL_OPTIONS=f'-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:{5005 + k}'))
 for k in N:                                                     # one after the other, and again if it dies while it starts (the old LWJGL sometimes crashes there)
@@ -48,22 +54,28 @@ for k in N:                                                     # one after the 
     else: print(con()[-1500:]); sys.exit(1)
 time.sleep(12)
 for c in ('gamerule doDaylightCycle false', 'gamerule keepInventory true', 'fill 58 1 -60 62 1 60 stone', 'fill 58 2 -60 62 3 60 water') + tuple(
-        x for n in N.values() for x in (f'gamemode 0 {n}', f'effect {n} minecraft:regeneration 1000000 4 true', f'effect {n} minecraft:saturation 1000000 10 true')): cmd(c)
+        x for n in N.values() for x in (f'gamemode 0 {n}', f'effect {n} minecraft:regeneration 1000000 4 true', f'effect {n} minecraft:saturation 1000000 10 true', f'effect {n} minecraft:resistance 1000000 3 true')): cmd(c)
 time.sleep(2); print(con()[-1500:], flush=True)
 
 
 def plan(r, me, chaser, mode, marker):
     x, z, yaw = 60.5 if 'water' in mode else 0.5, -1.6 if me == 1 else 1.6, 0 if me == 1 else 180
-    sprint, t, held = 'walk' not in mode, 6, []
-    ev = [(0, f'rcon tp {N[me]} {x} 4 {z} {yaw} 0'), (1, f'sync {x} 4.0 {z}'), (2, f'rcon say FUZZ c{me} s{marker} start')]
+    sprint, t = 'walk' not in mode, 14
+    ev = [(0, f'rcon tp {N[me]} {x} 4 {z} {yaw} 0'), (10, f'rcon say FUZZ c{me} s{marker} start')]
     hold = lambda k, a, b: ev.extend([(a, f'down {k}'), (min(b, ACT), f'up {k}')])
-    if sprint: hold('sprint', 5, ACT)
+    if sprint: hold('sprint', 13, ACT)
     while t < ACT - 4:
         if chaser: n = r.randint(8, 16); hold('forward', t, t + n); t += n + r.randint(1, 3)                     # lets go for a moment now and then, like people do
         else: n = r.randint(6, 12); hold('back', t, t + n); t += n + 1; n = r.randint(4, 8); hold('forward', t, t + n) if t < ACT - 4 else None; t += n + 1
-    t = 8
+    t = 15
     while t < ACT: ev.append((t, 'lclick')); t += r.randint(2, 4)
-    t = 6
+    t = 20
+    while t < ACT - 14:                                          # a short step to the side and back again, so they stay in front of each other
+        n, a = r.randint(1, 3), r.choice([('left', 'right'), ('right', 'left')]); hold(a[0], t, t + n); hold(a[1], t + n + 1, t + 2 * n + 1); t += 2 * n + r.randint(6, 24)
+    t = 18
+    while mode in ITEM and mode != 'kb-1' and t < ACT - 4:
+        n, w = {'block-hit': (r.randint(2, 8), r.randint(4, 12)), 'rod': (1, r.randint(10, 18)), 'bow': (r.randint(8, 24), r.randint(3, 8)), 'gapple': (r.randint(33, 40), r.randint(6, 16))}[mode]; hold('use', t, t + n); t += n + w
+    t = 14
     while t < ACT - 4:
         if 'water' in mode: n = r.randint(6, 30); hold('jump', t, t + n); t += n + r.randint(1, 6)
         else: t += r.randint(8, 40); hold('jump', t, t + 2) if t < ACT - 4 else None; t += 3
@@ -75,7 +87,8 @@ for i in range(ROUNDS * len(MODES)):
     mode, r, marker = MODES[i % len(MODES)], random.Random(f'fight-{i}'), 830_000_000 + i
     for n in N.values():
         cmd(f'clear {n}')
-        if mode == 'kb-1': cmd(f'give {n} minecraft:stick 1 0 {{ench:[{{id:19s,lvl:-1s}}]}}')
+        if mode in ITEM: cmd(f'give {n} minecraft:{ITEM[mode]}')
+        if mode == 'bow': cmd(f'give {n} minecraft:arrow 64')
     time.sleep(.6); n0 = len(con()); P = []
     for k in N:
         open(f'/tmp/s{k}.txt', 'w').write(plan(r, k, (i // len(MODES) + k) % 2 == 0, mode, marker))
