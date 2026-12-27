@@ -2654,9 +2654,15 @@ def use_update(seed, what):
             ev += [(2, 'rcon', f'item replace entity {p} weapon.mainhand with minecraft:diamond_sword'), (2, 'rcon', f'item replace entity {p} weapon.offhand with minecraft:shield')]
         else:
             ev.append((2, 'rcon', f'item replace entity {p} weapon.mainhand with minecraft:golden_apple 16'))
-        if what == 'eat-ride':
+        if 'ride' in what:
             ev.append((4, 'rcon', f'summon minecraft:horse {ox + .5} {y} {oz + 3.5} {{Tame:1b,Silent:1b,Tags:["{tag}"],equipment:{{saddle:{{id:"minecraft:saddle",count:1}}}}}}'))
         t = 16
+        while t < 186 and what == 'sneak-ride':
+            # sneaks on foot, lets go, gets on a moment later with forward held all along, and off again with sneak or because the server says so
+            a = t + r.randint(3, 9); h = a + r.randint(1, 7); e = h + r.randint(10, 18)
+            ev += [(t, 'down', 'sneak'), (a, 'up', 'sneak'), (h, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+            ev += [(e, 'rcon', f'ride {p} dismount')] if r.random() < .5 else [(e, 'down', 'sneak'), (e + 2, 'up', 'sneak')]
+            t = e + r.randint(6, 12)
         while t < 186:
             e = min(208, t + r.randint(26, 46))
             ev += [(t, 'down', 'use'), (e, 'up', 'use')]
@@ -2675,16 +2681,16 @@ def use_update(seed, what):
                     ev += [(h, 'rcon', f'ride {p} dismount')] if r.random() < .5 else [(h, 'down', 'sneak'), (h + 2, 'up', 'sneak')]
                     h += r.randint(9, 16)
             t = e + r.randint(3, 8)
-        if what == 'eat-ride': ev.append((210, 'rcon', f'ride {p} dismount'))
+        if 'ride' in what: ev.append((210, 'rcon', f'ride {p} dismount'))
         ev += [(214, 'up', 'forward'), (216, 'grab', 'off')]
         clean = [f'kill @e[tag={tag}]', f'clear {p}', f'effect clear {p}', f'kill @e[type=!minecraft:player,x={ox - 14},y={y - 4},z={oz - 14},dx=28,dy=16,dz=28]']
         return {'build': [], 'effects': [], 'yaw': yaw, 'ticks': 220, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
     return make
 
 
-for _w in ('shield-hit', 'apple-pickup', 'eat-ride'):
+for _w in ('shield-hit', 'apple-pickup', 'eat-ride', 'sneak-ride'):
     BY_NAME.update({f'{_w}-{k}': {'make': use_update(k, _w), 'expect': 'nothing: plain item use'} for k in range(24)})
-    BY_NAME.update({f'{_w}-{k}-{v}': {'make': use_update(k, _w), 'version': v, 'expect': 'nothing: plain item use'} for v in ('1.8.9', '1.12.2', '1.14.4', '1.18.1', '1.21.8') for k in range(24)})
+    BY_NAME.update({f'{_w}-{k}-{v}': {'make': use_update(k, _w), 'version': v, 'expect': 'nothing: plain item use'} for v in ('1.8.9', '1.12.2', '1.14.4', '1.18.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 
 
 def build(name, client):
