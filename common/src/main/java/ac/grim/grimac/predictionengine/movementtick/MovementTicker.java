@@ -179,7 +179,7 @@ public class MovementTicker {
         // Fix step movement inside of water
         // Swim hop into step is very unlikely, as step requires y < 0, while swim hop forces y = 0.3
         if (player.inVehicle() && player.clientControlledVerticalCollision && player.uncertaintyHandler.isStepMovement &&
-                (inputVel.getY() <= 0 || player.predictedVelocity.isSwimHop())) {
+                (inputVel.getY() < 0 || player.predictedVelocity.isSwimHop())) {
             calculatedOnGround = true;
         }
 
@@ -190,6 +190,13 @@ public class MovementTicker {
         // Trust the onGround status if the player is near the ground and they sent a ground packet
         if (player.inVehicle() || !player.exemptOnGround()) {
             player.onGround = calculatedOnGround;
+        }
+
+        // The packet has the spot it's gliding to, this is where it really got to
+        if (player.vehicleData.isMovementHidden) {
+            player.x = player.lastX + collide.getX();
+            player.y = player.lastY + collide.getY();
+            player.z = player.lastZ + collide.getZ();
         }
 
         // This is around the place where the new bounding box gets set
@@ -455,7 +462,8 @@ public class MovementTicker {
             // 0.8F seems hardcoded in
             // 1.13+ players on skeleton horses swim faster! Cool feature.
             boolean isSkeletonHorse = player.inVehicle() && player.compensatedEntities.self.getRiding().getType() == EntityTypes.SKELETON_HORSE && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13);
-            swimFriction = player.isSprinting && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13) ? 0.9F : (isSkeletonHorse ? 0.96F : 0.8F);
+            // Only the rider sprints on a camel
+            swimFriction = player.isSprinting && !player.inVehicle() && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13) ? 0.9F : (isSkeletonHorse ? 0.96F : 0.8F);
             float swimSpeed = 0.02F;
 
             if (player.getClientVersion().isOlderThan(ClientVersion.V_1_21) && player.depthStriderLevel > 3.0F) {

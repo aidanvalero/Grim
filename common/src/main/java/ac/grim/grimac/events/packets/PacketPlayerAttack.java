@@ -3,6 +3,7 @@ package ac.grim.grimac.events.packets;
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.checks.impl.combat.InvalidInteractTarget;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.data.SprintingState;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityHorse;
 import com.github.retrooper.packetevents.PacketEvents;
@@ -116,7 +117,12 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
             // 1.9+ players who are packet sprinting might not, based on attack cooldown
             // Players with knockback enchantments always get slowed
 
-            if (player.lastSprinting && !hasNegativeKB && sufficientCooldownProgress || knockbackLevel > 0) {
+            if (player.inVehicle()) {
+                // That's only the player, not what they ride. They stop sprinting before a camel moves though and tell us after it
+                if (player.vehicleData.camelSprintingState == SprintingState.STARTED && !hasNegativeKB && (sufficientCooldownProgress || knockbackLevel > 0)) {
+                    player.vehicleData.camelSprintingState = SprintingState.STOPPING;
+                }
+            } else if (player.lastSprinting && !hasNegativeKB && sufficientCooldownProgress || knockbackLevel > 0) {
                 if (player.minAttackSlow != Byte.MAX_VALUE) player.minAttackSlow++;
                 if (player.maxAttackSlow != Byte.MAX_VALUE) player.maxAttackSlow++;
 
