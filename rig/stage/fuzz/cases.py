@@ -2640,6 +2640,54 @@ BY_NAME.update({f'old-{v}-{s}': {'make': lambda client, s=s: (fuzz.scenario(s), 
                 for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8') for s in SNEAK + SLIME})
 
 
+# 12-27: since bc298f8b0 NoSlow flags after one tick at full speed while something is in use. Up to 1.12.2 the client compares the stack it uses by object, so any update of that slot stops
+# it for one tick and the held key starts it again. shield-hit: walking with the shield up while a mob hits it, so it wears down. apple-pickup: eating while more apples get picked up.
+# eat-ride: eating while getting on and off a horse, nobody is slowed while they ride
+def use_update(seed, what):
+    def make(client):
+        r = random.Random(f'{what}-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, tag, y = f'AidanFuzz{client}', f'uu{client}', fuzz.FLOOR_Y + 1
+        yaw, turn = r.uniform(-180, 180), r.choice([-1, 1]) * r.uniform(7, 11)
+        ev = [(1, 'grab', 'on'), (8, 'down', 'forward')] + [(t, 'flick', f'{yaw + turn * t:.4f} 0') for t in range(4, 214)]
+        mob = f'{{NoAI:1b,NoGravity:1b,Silent:1b,DeathLootTable:"minecraft:empty",Tags:["{tag}"]}}'
+        if what == 'shield-hit':
+            ev += [(2, 'rcon', f'item replace entity {p} weapon.mainhand with minecraft:diamond_sword'), (2, 'rcon', f'item replace entity {p} weapon.offhand with minecraft:shield')]
+        else:
+            ev.append((2, 'rcon', f'item replace entity {p} weapon.mainhand with minecraft:golden_apple 16'))
+        if what == 'eat-ride':
+            ev.append((4, 'rcon', f'summon minecraft:horse {ox + .5} {y} {oz + 3.5} {{Tame:1b,Silent:1b,Tags:["{tag}"],equipment:{{saddle:{{id:"minecraft:saddle",count:1}}}}}}'))
+        t = 16
+        while t < 186:
+            e = min(208, t + r.randint(26, 46))
+            ev += [(t, 'down', 'use'), (e, 'up', 'use')]
+            h = t + r.randint(9, 14)
+            while h < e + 2:
+                if what == 'shield-hit':
+                    ev += [(h - 2, 'rcon', f'execute at {p} rotated as {p} rotated ~ 0 positioned ^ ^ ^2.6 run summon minecraft:zombie ~ ~ ~ {mob}'),
+                           (h, 'rcon', f'damage {p} {r.randint(4, 8)} minecraft:mob_attack by @e[tag={tag},limit=1]'), (h + 2, 'rcon', f'kill @e[tag={tag}]')]
+                    h += r.randint(12, 16)
+                elif what == 'apple-pickup':
+                    ev.append((h, 'rcon', f'execute at {p} run summon minecraft:item ~ ~ ~ {{Item:{{id:"minecraft:golden_apple",count:1}},PickupDelay:0s}}'))
+                    h += r.randint(9, 16)
+                else:
+                    ev += [(h, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+                    h += r.randint(9, 16)
+                    ev += [(h, 'rcon', f'ride {p} dismount')] if r.random() < .5 else [(h, 'down', 'sneak'), (h + 2, 'up', 'sneak')]
+                    h += r.randint(9, 16)
+            t = e + r.randint(3, 8)
+        if what == 'eat-ride': ev.append((210, 'rcon', f'ride {p} dismount'))
+        ev += [(214, 'up', 'forward'), (216, 'grab', 'off')]
+        clean = [f'kill @e[tag={tag}]', f'clear {p}', f'effect clear {p}', f'kill @e[type=!minecraft:player,x={ox - 14},y={y - 4},z={oz - 14},dx=28,dy=16,dz=28]']
+        return {'build': [], 'effects': [], 'yaw': yaw, 'ticks': 220, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _w in ('shield-hit', 'apple-pickup', 'eat-ride'):
+    BY_NAME.update({f'{_w}-{k}': {'make': use_update(k, _w), 'expect': 'nothing: plain item use'} for k in range(24)})
+    BY_NAME.update({f'{_w}-{k}-{v}': {'make': use_update(k, _w), 'version': v, 'expect': 'nothing: plain item use'} for v in ('1.8.9', '1.12.2', '1.14.4', '1.18.1', '1.21.8') for k in range(24)})
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
