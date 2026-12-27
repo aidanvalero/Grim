@@ -1868,6 +1868,7 @@ def shulker_old(seed):
 for _n, _f in (('shulker-old', shulker_old), ('slime-rows', slime_rows), ('boat-exit', boat_exit), ('shulker-roof', shulker_roof), ('web-hop', web_hop), ('scaf-jump', scaf_jump), ('slime-step', slime_step), ('web-climb', web_climb), ('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest player at an edge'} for k in range(48)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
+BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'nothing, slime under their middle bounces them up to 1.19.4'} for _n, _f in (('slime-rows', slime_rows), ('slime-step', slime_step)) for v in ('1.8.9', '1.14.4') for k in range(24)})
 
 
 def click_both(seed, gamemode='survival'):
