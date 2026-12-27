@@ -40,7 +40,7 @@ public class PacketStateData {
     public Vector3d lastSentPosition = Vector3d.zero();
     // Where the last teleport put the client, until it sends a position
     private Vector3d teleportedTo = null;
-    // Where a teleport had put the client when lastSentPosition was the first position it sent from there
+    // Where the tick that ended on lastSentPosition began, the position sent before it or where a teleport had put the client
     private Vector3d sentOneTickFrom = null;
     // Whether the tick that ended on lastSentPosition moved the way we predicted
     public boolean predictedLastSentPosition = false;
@@ -60,7 +60,7 @@ public class PacketStateData {
     }
 
     public void onSentPosition(Vector3d position) {
-        sentOneTickFrom = teleportedTo;
+        sentOneTickFrom = teleportedTo != null ? teleportedTo : lastSentPosition;
         teleportedTo = null;
         lastSentPosition = position;
         predictedLastSentPosition = false;
