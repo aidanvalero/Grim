@@ -124,9 +124,11 @@ public class PredictionEngine {
         for (VectorData clientVelAfterInput : possibleVelocities) {
             Vector3dm primaryPushMovement = handleStartingVelocityUncertainty(player, clientVelAfterInput, player.actualMovement);
             // A step up from slime can look like a bounce, but then we'd think they're in the air
-            if (player.uncertaintyHandler.influencedByBouncyBlock() && clientVelAfterInput.vector.getY() < 0 && primaryPushMovement.getY() > 0
-                    && Math.abs(Collisions.collide(player, primaryPushMovement.getX(), clientVelAfterInput.vector.getY(), primaryPushMovement.getZ()).getY() - player.actualMovement.getY()) < 1e-6) {
-                primaryPushMovement.setY(0);
+            double startY = clientVelAfterInput.vector.getY();
+            if (player.uncertaintyHandler.influencedByBouncyBlock() && startY <= 0 && primaryPushMovement.getY() > 0
+                    && Math.abs(Collisions.collide(player, primaryPushMovement.getX(), startY, primaryPushMovement.getZ()).getY() - player.actualMovement.getY()) < 1e-6) {
+                // Off the ground they only step up while falling
+                primaryPushMovement.setY(player.lastOnGround ? 0 : startY);
             }
 
             Vector3dm bestTheoreticalCollisionResult = VectorUtils.cutBoxToVector(player.actualMovement, new SimpleCollisionBox(0, Math.min(0, primaryPushMovement.getY()), 0, primaryPushMovement.getX(), Math.max(stepUpHeight, primaryPushMovement.getY()), primaryPushMovement.getZ()).sort());
