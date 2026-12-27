@@ -311,16 +311,15 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             boolean directlyAffecting = isDirectlyAffectingPlayer(player, entityID);
             if (directlyAffecting) player.sendTransaction();
 
-            player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(),
-                    () -> player.compensatedEntities.updateAttributes(entityID, attributes.getProperties()));
-
             // The player's own movement speed. Without the sprinting modifier while the client says it's sprinting, the
             // client can re-sprint just before handling it and lose its sprint speed bonus
             // Any other speed update only needs a window while a doubt is armed, to clear it once the client has it
             if (sprintModifier != null && directlyAffecting) {
-                boolean stripsBonus = !sprintModifier;
-                if (stripsBonus || player.sprintBonusAmbiguous) player.trackSprintBonusWindow(event, stripsBonus);
+                player.trackSprintBonusWindow(event, !sprintModifier);
             }
+
+            player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(),
+                    () -> player.compensatedEntities.updateAttributes(entityID, attributes.getProperties()));
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_STATUS) {
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
             // This hasn't changed from 1.7.2 to 1.17

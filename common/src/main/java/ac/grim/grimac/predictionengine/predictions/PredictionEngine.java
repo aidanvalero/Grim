@@ -115,7 +115,7 @@ public class PredictionEngine {
         // While the speed without the sprint bonus is tried too, keep the best result of each speed apart.
         // When the two speeds are too close for any movement to tell them apart (ice, cobwebs), don't bother
         final boolean sprintBonusFamilies = !Float.isNaN(player.frictionSpeedSlow)
-                && player.frictionSpeedPrimary - player.frictionSpeedSlow >= GrimPlayer.SPRINT_BONUS_FIT + GrimPlayer.SPRINT_BONUS_MARGIN;
+                && Math.abs(player.frictionSpeedPrimary - player.frictionSpeedSlow) >= GrimPlayer.SPRINT_BONUS_FIT + GrimPlayer.SPRINT_BONUS_MARGIN;
         final double sprintBonusClose = (GrimPlayer.SPRINT_BONUS_FIT + GrimPlayer.SPRINT_BONUS_MARGIN) * (GrimPlayer.SPRINT_BONUS_FIT + GrimPlayer.SPRINT_BONUS_MARGIN);
         player.sprintBonusExactPrimary = player.sprintBonusExactSlow = Double.MAX_VALUE;
         player.sprintBonusBoundPrimary = player.sprintBonusBoundSlow = Double.MAX_VALUE;

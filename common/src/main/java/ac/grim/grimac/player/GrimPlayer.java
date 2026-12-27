@@ -195,6 +195,7 @@ public class GrimPlayer implements GrimUser {
     public final Deque<SprintBonusWindow> sprintBonusWindows = new ConcurrentLinkedDeque<>();
     public boolean sprintBonusAmbiguous;
     public boolean insideSprintBonusWindow;
+    public double speedBeforeUpdate = Double.NaN;
     public float sprintBonusSlowSpeed = Float.NaN;
     public float frictionSpeedPrimary = Float.NaN;
     public float frictionSpeedSlow = Float.NaN;
@@ -587,6 +588,10 @@ public class GrimPlayer implements GrimUser {
     public void trackSprintBonusWindow(PacketSendEvent event, boolean stripsBonus) {
         SprintBonusWindow window = new SprintBonusWindow(lastTransactionSent.get(), stripsBonus);
         sprintBonusWindows.add(window);
+        latencyUtils.addRealTimeTask(window.transaction, () -> {
+            double speed = compensatedEntities.self.getAttributeValue(Attributes.MOVEMENT_SPEED);
+            window.speedBefore = compensatedEntities.hasSprintingAttributeEnabled ? speed + speed * 0.3F : speed;
+        });
         event.getTasksAfterSend().add(() -> {
             sendTransaction();
             int sent = lastTransactionSent.get();
@@ -601,6 +606,7 @@ public class GrimPlayer implements GrimUser {
     public void updateSprintBonusWindows() {
         int answered = lastTransactionReceived.get();
         insideSprintBonusWindow = false;
+        speedBeforeUpdate = Double.NaN;
         for (Iterator<SprintBonusWindow> it = sprintBonusWindows.iterator(); it.hasNext(); ) {
             SprintBonusWindow window = it.next();
             if (window.transaction > answered) break; // the client hasn't reached this update yet
@@ -608,6 +614,7 @@ public class GrimPlayer implements GrimUser {
             if (answered < window.closingTransaction && answered - window.transaction <= SPRINT_BONUS_WINDOW_LIMIT) {
                 // The client answered the transaction in front of the update but not the one behind it, so it may or
                 // may not have handled the update before this tick
+                if (!insideSprintBonusWindow) speedBeforeUpdate = window.speedBefore;
                 insideSprintBonusWindow = true;
                 window.tickInside = true;
                 if (window.stripsBonus) sprintBonusAmbiguous = true;
@@ -629,6 +636,8 @@ public class GrimPlayer implements GrimUser {
     public static final class SprintBonusWindow {
         private final int transaction;
         private final boolean stripsBonus;
+        // What the client had before this update, with the sprint bonus
+        private double speedBefore = Double.NaN;
         private boolean tickInside;
         private int closingTransaction = Integer.MAX_VALUE;
 

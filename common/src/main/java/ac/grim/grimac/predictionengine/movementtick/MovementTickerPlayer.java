@@ -37,7 +37,7 @@ public class MovementTickerPlayer extends MovementTicker {
             player.speed = player.sprintBonusSlowSpeed;
             float slow = BlockProperties.getFrictionInfluencedSpeed(blockFriction, player);
             player.speed = primarySpeed;
-            if (slow < speed) player.frictionSpeedSlow = slow;
+            if (slow != speed) player.frictionSpeedSlow = slow;
         }
         new PredictionEngineNormal().guessBestMovement(speed, player);
     }

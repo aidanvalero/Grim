@@ -526,9 +526,11 @@ public class MovementCheckRunner extends GrimProcessor {
         player.frictionSpeedSlow = Float.NaN;
         if (!player.inVehicle()) {
             double movementSpeed = player.speed;
+            // They may not have the last speed update yet
+            if (!Double.isNaN(player.speedBeforeUpdate)) player.sprintBonusSlowSpeed = (float) player.speedBeforeUpdate;
             if (player.compensatedEntities.hasSprintingAttributeEnabled) {
                 // A speed update may have left the client without the bonus, so also try the speed without it
-                if (player.sprintBonusAmbiguous) player.sprintBonusSlowSpeed = (float) movementSpeed;
+                if (player.sprintBonusAmbiguous && !player.insideSprintBonusWindow) player.sprintBonusSlowSpeed = (float) movementSpeed;
                 movementSpeed += movementSpeed * 0.3F;
             }
             player.speed = (float) movementSpeed;
