@@ -117,10 +117,13 @@ public class CompensatedEntities {
         return self.getRiding() != null ? self.getRiding() : self;
     }
 
-    // The client changed it by itself, or the server did before their tick, or it still will
+    // The client only sets this if it changes sprinting by itself, not if the server did right before that
     public void setSprintingAttribute(boolean enabled) {
+        final boolean isChange = isSprintingAttributeUnknown || hasSprintingAttributeEnabled != enabled;
+        final boolean didServerChangeSprinting = player.lastSprinting != player.lastSprintingForSpeed;
+        // An update that's still on its way can overwrite it too
+        isSprintingAttributeUnknown = isChange && didServerChangeSprinting || !speedsBeforeUpdate.isEmpty();
         hasSprintingAttributeEnabled = enabled;
-        isSprintingAttributeUnknown = !speedsBeforeUpdate.isEmpty() || player.lastSprinting != player.lastSprintingForSpeed;
     }
 
     public void confirmSpeedUpdate() {
