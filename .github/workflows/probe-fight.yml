@@ -1,0 +1,32 @@
+name: probe-fight
+# Two 1.8.9 clients fighting on a plain Paper 1.8.8 server, issue 2866: 2.0 and the small sprint speed fix, both with the packet recorder
+on:
+  push:
+    branches: ['probe/fight']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: {fail-fast: false, matrix: {build: [stock, pr]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: jars, run-id: 52114410605, github-token: '${{ github.token }}'}
+      - uses: actions/cache/restore@v4
+        with: {path: mc-cache-old, key: mc-1.14.4-1.21.8-1.18.1-portablemc-5.0.6-v1}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha}
+      - name: fight
+        run: |
+          mkdir -p mc-cache-old out
+          docker run --rm -e PYTHONUNBUFFERED=1 -v "$PWD/probe:/probe2:ro" -v "$PWD/jars:/jars:ro" -v "$PWD/rig/stage/cobweb:/stage/cobweb:ro" -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" \
+            -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci bash -c \
+            'export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null; Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 & sleep 1; mkdir -p /tmp/kd && /opt/jdk/bin/javac -d /tmp/kd /stage/cobweb/KeyDriver.java && python3 -I /probe2/fight188.py /jars/${{ matrix.build }}.jar ${{ matrix.build }} 8' | tee out/said.txt
+          cat out/result.md; cat out/result.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'fight-${{ matrix.build }}', path: out/}
