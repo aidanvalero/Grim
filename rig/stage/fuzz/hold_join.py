@@ -9,6 +9,9 @@
 # HOLD_LAG_FILE=<path> (11-30): ping for this client. The file holds "<min ms> <max ms>", the one-way delay every chunk
 # gets in each direction, picked evenly in that range (so the round trip is twice that). It is read again a few times a
 # second, so a routine can change the ping between rounds. Chunks never overtake each other. No file, or 0 0: no delay
+# A third number (12-27), "<min ms> <max ms> <spread ms>", makes it like a real connection: the delay stays the same for a second or so and
+# then moves on, and every chunk only gets <spread> ms on top on average. Without it two packets sent right after each other can arrive up to
+# max - min apart, that's a stress test for everything that counts on them coming together, not a rate anyone would see
 import os, queue, random, re, socket, sys, threading, time
 
 LISTEN, SERVER, LOG = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
@@ -56,33 +59,37 @@ def loaded():
 
 
 LAG_FILE = os.environ.get('HOLD_LAG_FILE')
-lag_range, lag_read = (0.0, 0.0), 0.0
+lag_range, lag_read, lag_spread = (0.0, 0.0), 0.0, None
 
 
-def lag():
-    global lag_range, lag_read
+def lag(state):
+    global lag_range, lag_read, lag_spread
     now = time.monotonic()
     if now - lag_read > 0.2:
         lag_read = now
         try:
-            lo, hi = (float(v) for v in open(LAG_FILE).read().split()[:2])
-            lag_range = (lo, hi)
-        except (OSError, ValueError):
-            lag_range = (0.0, 0.0)
-    return random.uniform(*lag_range) / 1000
+            v = [float(x) for x in open(LAG_FILE).read().split()[:3]]
+            lag_range, lag_spread = (v[0], v[1]), v[2] if len(v) > 2 else None
+        except (OSError, ValueError, IndexError):
+            lag_range, lag_spread = (0.0, 0.0), None
+    if lag_spread is None:
+        return random.uniform(*lag_range) / 1000
+    if now >= state.get('until', 0):
+        state['base'], state['until'] = random.uniform(*lag_range), now + random.uniform(0.5, 2)
+    return (state['base'] + (random.expovariate(1 / lag_spread) if lag_spread else 0)) / 1000
 
 
 def lagged_pipe(src, dst):
     chunks = queue.Queue()
 
     def read():
-        due = 0.0
+        due, state = 0.0, {}
         try:
             while True:
                 b = src.recv(65536)
                 if not b:
                     break
-                due = max(time.monotonic() + lag(), due)       # in order, whatever the delay does
+                due = max(time.monotonic() + lag(state), due)  # in order, whatever the delay does
                 chunks.put((due, b))
         except OSError:
             pass
