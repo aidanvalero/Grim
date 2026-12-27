@@ -2433,6 +2433,39 @@ def edge_mix(seed):
 BY_NAME.update({f'edge-mix-{k}': {'make': edge_mix(k), 'expect': '0 with the edge simulated'} for k in range(200)})
 BY_NAME.update({f'edge-mix-{k}-{v}': {'make': edge_mix(k), 'version': v, 'expect': '0 with the edge simulated'} for v in ('1.21.4', '1.21.8') for k in range(200)})
 
+# 12-27: what the server changes about a player's own speed lands a client tick after the ping in front of it once in a while. w-tap: sprint
+# held, forward let go of for 1 to 3 ticks every few ticks, so the server's answer to each stop (speed without the bonus) reaches a client
+# that sprints again (issues 838, 1013, 2040). fx-swap: speed, slowness and jump boost given and taken away all the time while running. Both in circles
+def speed_echo(seed, what):
+    def make(client):
+        r = random.Random(f'{what}-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        yaw, turn = r.uniform(-180, 180), r.choice([-1, 1]) * r.uniform(7, 11)
+        ev = [(4, 'down', 'sprint'), (4, 'down', 'forward')] + [(t, 'flick', f'{yaw + turn * t:.4f} 0') for t in range(4, 226)]
+        t = 14
+        while t < 215:
+            if what == 'w-tap':
+                off = r.choice([1, 1, 2, 3])
+                ev += [(t, 'up', 'forward'), (t + off, 'down', 'forward')]
+                t += off + r.randint(2, 9)
+            else:
+                e = r.choice(['speed', 'speed', 'slowness', 'slowness', 'jump_boost'])
+                ev.append((t, 'rcon', f'effect give {p} minecraft:{e} 30 {r.randint(0, 2)} true' if r.random() < .6 else f'effect clear {p}'))
+                if r.random() < .2:
+                    ev += [(t + 1, 'down', 'jump'), (t + 3, 'up', 'jump')]
+                t += r.randint(5, 12)
+        ev += [(226, 'up', 'forward'), (226, 'up', 'sprint'), (226, 'up', 'jump')]
+        clean = [f'effect clear {p}']
+        return {'build': [], 'effects': [], 'yaw': yaw, 'ticks': 232, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _w in ('w-tap', 'fx-swap'):
+    BY_NAME.update({f'{_w}-{k}': {'make': speed_echo(k, _w), 'expect': 'nothing: plain running'} for k in range(48)})
+    BY_NAME.update({f'{_w}-{k}-{v}': {'make': speed_echo(k, _w), 'version': v, 'expect': 'nothing: plain running'}
+                    for v in ('1.8.9', '1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
+
 # 12-23: the scenario of a fuzz seed on an older client, old-<version>-<seed>. Finds with slow falling, sneaking near an
 # edge (SNEAK) and walking off slime (SLIME)
 SNEAK = [6231000320, 6252000441, 6171000318, 6002000395, 6062000037, 6091000315, 5931000181, 5931000211, 5941000480, 5951000589,
