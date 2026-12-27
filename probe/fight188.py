@@ -29,13 +29,23 @@ def until(rx, s):
     raise SystemExit(f'waited for {rx}\n' + con()[-3000:])
 until(r'Done \([\d.,]+ ?m?s\)', 240)
 subprocess.run(['/opt/pmc/bin/portablemc', '--main-dir', '/cache/mc', 'start', V, '--dry'], stdout=open(OUT + '/pmc.log', 'wb'), stderr=subprocess.STDOUT)
-cl = []
-for k, name in N.items():
-    os.makedirs(f'/mc/{k}'); shutil.copy('/stage/options.txt', f'/mc/{k}/options.txt')
-    cl.append(subprocess.Popen(['/opt/pmc/bin/portablemc', '--main-dir', '/cache/mc', 'start', '--mc-dir', f'/mc/{k}', V, '-u', name, '--join-server', 'localhost', '--join-server-port', '25600',
-                                '--jvm', '/opt/jre8/bin/java', '--resolution', '320x240'], stdout=open(f'{OUT}/client{k}.log', 'wb'), stderr=subprocess.STDOUT, start_new_session=True,
-                               env=dict(os.environ, JAVA_TOOL_OPTIONS=f'-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:{5005 + k}'))); time.sleep(3)
-for name in N.values(): until(name + r' ?\[.*logged in with entity id', 240)
+subprocess.run(['cp', '-r', '/cache/mc', '/tmp/mc2'])                  # one install each: the launcher unpacks LWJGL again for every start, over the files the first game has open
+cl = {}
+def start(k):
+    shutil.rmtree(f'/mc/{k}', ignore_errors=True); os.makedirs(f'/mc/{k}'); shutil.copy('/stage/options.txt', f'/mc/{k}/options.txt')
+    cl[k] = subprocess.Popen(['/opt/pmc/bin/portablemc', '--main-dir', {1: '/cache/mc', 2: '/tmp/mc2'}[k], 'start', '--mc-dir', f'/mc/{k}', V, '-u', N[k], '--join-server', 'localhost', '--join-server-port', '25600',
+                              '--jvm', '/opt/jre8/bin/java', '--resolution', '320x240'], stdout=open(f'{OUT}/client{k}.log', 'ab'), stderr=subprocess.STDOUT, start_new_session=True,
+                             env=dict(os.environ, JAVA_TOOL_OPTIONS=f'-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:{5005 + k}'))
+for k in N:                                                     # one after the other, and again if it dies while it starts (the old LWJGL sometimes crashes there)
+    for n in range(4):
+        start(k); end = time.time() + 150
+        while time.time() < end and cl[k].poll() is None and not re.search(N[k] + r' ?\[.*logged in with entity id', con()): time.sleep(.5)
+        if re.search(N[k] + r' ?\[.*logged in with entity id', con()): break
+        print(f'client {k} did not get in, try {n + 1}', flush=True)
+        try: os.killpg(cl[k].pid, signal.SIGKILL)
+        except OSError: pass
+        time.sleep(3)
+    else: print(con()[-1500:]); sys.exit(1)
 time.sleep(12)
 for c in ('gamerule doDaylightCycle false', 'gamerule keepInventory true', 'fill 58 1 -60 62 1 60 stone', 'fill 58 2 -60 62 3 60 water') + tuple(
         x for n in N.values() for x in (f'gamemode 0 {n}', f'effect {n} minecraft:regeneration 1000000 4 true', f'effect {n} minecraft:saturation 1000000 10 true')): cmd(c)
@@ -84,7 +94,7 @@ with open(OUT + '/result.md', 'w') as f:
     for m in MODES:
         R = [x for x in rows if x['mode'] == m]; c = collections.Counter(k[1] for x in R for k in x['flags'])
         f.write(f'| {m} | {len(R)} | {sum(bool(x["flags"]) for x in R)} | {", ".join(f"{a} {b}" for a, b in c.most_common()) or "none"} |\n')
-for c in cl:
+for c in cl.values():
     try: os.killpg(c.pid, signal.SIGKILL)
     except OSError: pass
 cmd('stop'); time.sleep(6); shutil.copy(d + '/console.log', OUT + '/console.log')
