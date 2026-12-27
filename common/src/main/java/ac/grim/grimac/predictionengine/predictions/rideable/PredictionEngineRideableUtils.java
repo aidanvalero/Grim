@@ -52,6 +52,8 @@ public final class PredictionEngineRideableUtils {
             result.input = new Vector3dm(player.vehicleData.vehicleForward, 0, player.vehicleData.vehicleHorizontal);
             addStuckSpeedResults(player, returnVectors, result);
 
+            if (player.vehicleData.isMovementHidden) continue;
+
             // This is the laziest way to reduce false positives such as horse rearing
             // No bypasses can ever be derived from this, so why not?
             result = new VectorData(possibleLastTickOutput.vector.clone(), possibleLastTickOutput, VectorData.VectorType.InputResult);
@@ -88,12 +90,12 @@ public final class PredictionEngineRideableUtils {
     }
 
     private static void addStuckSpeedResult(GrimPlayer player, List<VectorData> returnVectors, VectorData result, IndexedVector3d stuckSpeedMultiplier) {
+        result = result.returnNewModified(new PredictionEngineNormal().handleOnClimbable(result.vector.clone(), player), VectorData.VectorType.Climbable);
+
         if (stuckSpeedMultiplier != null) {
             result = result.returnNewModified(result.vector.clone().multiply(stuckSpeedMultiplier), VectorData.VectorType.StuckMultiplier);
         }
         result.stuckSpeedMultiplier = stuckSpeedMultiplier == null ? StuckSpeed.NONE : stuckSpeedMultiplier;
-
-        result = result.returnNewModified(new PredictionEngineNormal().handleOnClimbable(result.vector.clone(), player), VectorData.VectorType.Climbable);
         returnVectors.add(result);
     }
 

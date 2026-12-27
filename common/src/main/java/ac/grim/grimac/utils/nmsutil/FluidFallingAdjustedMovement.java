@@ -14,7 +14,8 @@ public class FluidFallingAdjustedMovement {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(velocity, "velocity");
 
-        if (!player.hasGravity || player.isSprinting) return velocity;
+        // Only the rider sprints on a camel
+        if (!player.hasGravity || player.isSprinting && !player.inVehicle()) return velocity;
         isFalling = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14) ? isFalling : velocity.getY() < 0;
         double newY = isFalling && Math.abs(velocity.getY() - 0.005) >= 0.003 && Math.abs(velocity.getY() - gravity / 16.0) < 0.003 ? -0.003 : velocity.getY() - gravity / 16.0;
         return new Vector3dm(velocity.getX(), newY, velocity.getZ());

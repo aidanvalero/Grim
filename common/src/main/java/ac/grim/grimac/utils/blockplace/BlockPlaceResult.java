@@ -911,7 +911,8 @@ public enum BlockPlaceResult {
             WrappedBlockState ccwState = place.getDirectionalState(ccw);
             CollisionBox ccwBox = CollisionData.getData(ccwState.getType()).getMovementCollisionBox(player, player.getClientVersion(), ccwState);
 
-            Vector3dm aboveCCWPos = place.getClickedLocation().add(ccw.getModX(), ccw.getModY(), ccw.getModZ()).add(0, 1, 0);
+            Vector3i placedPos = place.getPlacedBlockPos();
+            Vector3i aboveCCWPos = placedPos.add(ccw.getModX(), 1, ccw.getModZ());
             WrappedBlockState aboveCCWState = player.compensatedWorld.getBlock(aboveCCWPos);
             CollisionBox aboveCCWBox = CollisionData.getData(aboveCCWState.getType()).getMovementCollisionBox(player, player.getClientVersion(), aboveCCWState);
 
@@ -919,7 +920,7 @@ public enum BlockPlaceResult {
             WrappedBlockState cwState = place.getDirectionalState(cw);
             CollisionBox cwBox = CollisionData.getData(cwState.getType()).getMovementCollisionBox(player, player.getClientVersion(), cwState);
 
-            Vector3dm aboveCWPos = place.getClickedLocation().add(cw.getModX(), cw.getModY(), cw.getModZ()).add(0, 1, 0);
+            Vector3i aboveCWPos = placedPos.add(cw.getModX(), 1, cw.getModZ());
             WrappedBlockState aboveCWState = player.compensatedWorld.getBlock(aboveCWPos);
             CollisionBox aboveCWBox = CollisionData.getData(aboveCWState.getType()).getMovementCollisionBox(player, player.getClientVersion(), aboveCWState);
 
@@ -931,7 +932,7 @@ public enum BlockPlaceResult {
 
             boolean isCWLower = false;
             if (BlockTags.DOORS.contains(cwState.getType()))
-                isCWLower = ccwState.getHalf() == Half.LOWER;
+                isCWLower = cwState.getHalf() == Half.LOWER;
 
             Hinge hinge;
             if ((!isCCWLower || isCWLower) && i <= 0) {
@@ -939,8 +940,8 @@ public enum BlockPlaceResult {
                     int j = playerFacing.getModX();
                     int k = playerFacing.getModZ();
                     Vector3dm vec3 = place.getClickedLocation();
-                    double d0 = vec3.getX();
-                    double d1 = vec3.getY();
+                    double d0 = vec3.getX() + place.position.getX() - placedPos.getX();
+                    double d1 = vec3.getZ() + place.position.getZ() - placedPos.getZ();
                     hinge = (j >= 0 || d1 >= 0.5D) && (j <= 0 || d1 <= 0.5D) && (k >= 0 || d0 <= 0.5D) && (k <= 0 || d0 >= 0.5D) ? Hinge.LEFT : Hinge.RIGHT;
                 } else {
                     hinge = Hinge.LEFT;
@@ -959,7 +960,8 @@ public enum BlockPlaceResult {
             }
 
             door.setHalf(Half.LOWER);
-            place.set(door);
+            // The client only looks for entities in the way of the bottom half, and if that one can't go in neither does the top
+            if (!place.set(placedPos, door)) return;
 
             if (PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_13)) { // Only works on 1.13+
                 door.setHalf(Half.UPPER);
@@ -1017,17 +1019,14 @@ public enum BlockPlaceResult {
                 }
             }
             if (i == 7) return; // Cancel block place
-        } // else, cancel if the scaffolding is exactly 7 away, grim doesn't handle this edge case yet.
+        } else if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14) && getScaffoldingDistance(place) == 7) {
+            return; // Nothing holds it there, the client doesn't place it
+        }
 
-
-        // A scaffolding has a distance of 0 IFF it is placed above a sturdy face
-        // Else it has a distance greater than 0
-        boolean sturdyBelow = place.isFullFace(BlockFace.DOWN);
-        boolean isBelowScaffolding = place.getBelowMaterial() == StateTypes.SCAFFOLDING;
-        boolean isBottom = !sturdyBelow && !isBelowScaffolding;
-
+        final int distance = getScaffoldingDistance(place);
         WrappedBlockState scaffolding = StateTypes.SCAFFOLDING.createBlockState(CompensatedWorld.blockVersion);
-        scaffolding.setBottom(isBottom);
+        scaffolding.setDistance(distance);
+        scaffolding.setBottom(distance > 0 && place.getBelowMaterial() != StateTypes.SCAFFOLDING);
 
         place.set(scaffolding);
     }, ItemTypes.SCAFFOLDING),
@@ -1152,6 +1151,25 @@ public enum BlockPlaceResult {
 
         this.data = data;
         this.materials = types.toArray(new ItemType[0]);
+    }
+
+    // How far it is from something that holds it up. It's 0 IFF it's above a sturdy face, and 7 is too far
+    private static int getScaffoldingDistance(BlockPlace place) {
+        final WrappedBlockState below = place.getBelowState();
+        int distance = 7;
+        if (below.getType() == StateTypes.SCAFFOLDING) {
+            distance = below.getDistance();
+        } else if (place.isFullFace(BlockFace.DOWN)) {
+            return 0;
+        }
+
+        for (BlockFace face : BlockPlace.BY_2D) {
+            final WrappedBlockState side = place.getDirectionalState(face);
+            if (side.getType() == StateTypes.SCAFFOLDING) {
+                distance = Math.min(distance, side.getDistance() + 1);
+            }
+        }
+        return distance;
     }
 
     public static BlockPlaceFactory getMaterialData(ItemType placed) {

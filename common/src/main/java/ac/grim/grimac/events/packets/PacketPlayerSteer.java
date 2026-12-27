@@ -2,6 +2,7 @@ package ac.grim.grimac.events.packets;
 
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.SneakingEstimator;
 import ac.grim.grimac.predictionengine.predictions.input.InputTransformer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.KnownInput;
@@ -82,7 +83,9 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
 
             // that's how mojang is dealing with sneaking from now on...
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_6)) {
+                boolean startedSneaking = !player.isSneaking && input.isShift();
                 player.isSneaking = input.isShift();
+                if (startedSneaking) player.checkManager.get(SneakingEstimator.class).lookForEdge();
             }
 
             player.packetStateData.knownInput = new KnownInput(input.isForward(), input.isBackward(), input.isLeft(), input.isRight(), input.isJump(), input.isShift(), input.isSprint());
@@ -92,6 +95,12 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
 
             // player_input is not sent every tick, so we need to stick to this packet
             tickPlayerWorld(player);
+        } else if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END) {
+            GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
+            if (player == null) return;
+
+            // They could be about to take the vehicle over from somebody else
+            player.vehicleData.takeNextInput();
         }
     }
 
@@ -114,6 +123,11 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
                 return;
             }
 
+            // 1.21.2+ slows it down in every tick without control and interpolation, this is about the last one
+            if (!player.vehicleData.wasInterpolated && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
+                player.clientVelocity.multiply(0.98);
+            }
+
             // Tick update
             player.compensatedWorld.tickPlayerInPistonPushingArea();
             player.compensatedEntities.tick();
@@ -121,6 +135,7 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
 
             // Note for the movement check
             player.vehicleData.lastDummy = true;
+            player.vehicleData.lerp = null; // They could have lost control before it was done
 
             // Update knockback and explosions after getting the vehicle
             int controllingEntityId = player.inVehicle() ? player.getRidingVehicleId() : player.entityID;
@@ -128,11 +143,12 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             player.likelyKB = player.checkManager.getKnockbackHandler().calculateRequiredKB(controllingEntityId, player.lastTransactionReceived.get(), false);
 
             // The player still applies kb even if they aren't in control of the vehicle, for some reason
-            if (player.firstBreadKB != null) {
-                player.clientVelocity = player.firstBreadKB.vector;
+            // Not again if they could have taken it in the last tick
+            if (player.firstBreadKB != null && player.firstBreadKB.offset != 0) {
+                player.clientVelocity = player.firstBreadKB.vector.clone();
             }
-            if (player.likelyKB != null) {
-                player.clientVelocity = player.likelyKB.vector;
+            if (player.likelyKB != null && player.likelyKB.offset != 0) {
+                player.clientVelocity = player.likelyKB.vector.clone();
             }
 
             player.firstBreadExplosion = player.checkManager.getExplosionHandler().getFirstBreadAddedExplosion(player.lastTransactionReceived.get());
@@ -164,6 +180,10 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             // 1.21.5+ sprint desync
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)) {
                 player.compensatedEntities.hasSprintingAttributeEnabled = false;
+                player.sprintBonusAmbiguous = false; // set outright, so no doubt from before carries on
+                // The client stops sprinting here and sends nothing, so if it starts again by itself once it's off, the sync
+                // in MovementCheckRunner turns the speed back on
+                player.lastSprinting = false;
             }
         }
 
