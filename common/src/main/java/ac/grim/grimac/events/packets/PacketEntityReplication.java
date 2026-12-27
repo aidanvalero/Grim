@@ -344,6 +344,11 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 };
 
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), task);
+                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
+                    if (slot.getSlot() == (player.packetStateData.isUsingItemInOffHand() ? 45 : player.packetStateData.lastSlotSelected + 36)) {
+                        handleItemInUseUpdate(player);
+                    }
+                });
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, task);
             }
         } else if (event.getPacketType() == PacketType.Play.Server.WINDOW_ITEMS) {
@@ -380,6 +385,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 };
 
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), task);
+                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> handleItemInUseUpdate(player));
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, task);
             }
         }
@@ -465,6 +471,16 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                     }
                 }, maxFireworkBoostPing);
             }
+        }
+    }
+
+    // Up to 1.14.3 the client stops using an item if its slot gets updated, even if its still the same item.
+    // It starts again by itself while they hold right click and the server keeps using it all along.
+    // That can be before they answer the second transaction, so this only goes with the first
+    private static void handleItemInUseUpdate(@NotNull GrimPlayer player) {
+        if (player.packetStateData.isSlowedByUsingItem() && player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4)) {
+            player.packetStateData.setSlowedByUsingItem(false);
+            player.packetStateData.ticksUntilUseReset = 5;
         }
     }
 
