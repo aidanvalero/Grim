@@ -2466,6 +2466,43 @@ for _w in ('w-tap', 'fx-swap'):
     BY_NAME.update({f'{_w}-{k}-{v}': {'make': speed_echo(k, _w), 'version': v, 'expect': 'nothing: plain running'}
                     for v in ('1.8.9', '1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
+# 12-27: blocks that end up inside the player, sand that falls on them, a wall or a slab put where they stand. The client pushes itself out with
+# exactly 0.1 a tick (moveTowardsClosestSpace), three fuzz finds of the night of 12-27 were that. They walk, sprint, sneak and jump at random or stand still
+def in_block(seed):
+    def make(client):
+        r = random.Random(f'in-block-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        at, ev, held, yaw, wy, still = f'execute at {p} run ', [(2, 'rcon', f'effect give {p} minecraft:resistance infinite 4 true')], set(), 0.0, 0.0, seed % 3 == 0
+        chance = {'forward': .6, 'back': .15, 'left': .25, 'right': .25, 'sprint': .4, 'sneak': .2, 'jump': .15}
+        for t in range(6, 214):
+            if r.random() < (.02 if still else .08):
+                want = {k for k, c in chance.items() if r.random() < (c / 3 if still else c)}
+                ev += [(t, 'up', k) for k in sorted(held - want)] + [(t, 'down', k) for k in sorted(want - held)]
+                held = want
+            if r.random() < .06 or t % 20 == 0:                            # back to the middle now and then, the plot is 21 wide
+                wy = yaw + r.uniform(-140, 140)
+            yaw += max(-14.0, min(14.0, wy - yaw))
+            ev.append((t, 'flick', f'{yaw:.4f} 0'))
+        t = 14
+        while t < 200:
+            what, off = r.random(), r.randint(6, 18)
+            if what < .3: ev.append((t, 'rcon', at + 'setblock ~ ~ ~ minecraft:sand'))
+            elif what < .55: ev.append((t, 'rcon', at + f'setblock ~ ~{r.choice([3, 4])} ~ minecraft:{r.choice(["sand", "gravel"])}')); off += 10
+            elif what < .75: ev.append((t, 'rcon', at + f'fill ~ ~ ~ ~{r.choice([-1, 0, 1])} ~1 ~{r.choice([-1, 0, 1])} minecraft:{r.choice(["stone", "glass", "oak_planks"])}'))
+            else: ev.append((t, 'rcon', at + f'setblock ~ ~{r.choice([0, 1])} ~ minecraft:{r.choice(["stone_slab", "oak_fence", "chest", "stone_brick_wall", "oak_stairs", "soul_sand"])}'))
+            ev.append((t + off, 'rcon', at + 'fill ~-3 ~ ~-3 ~3 ~4 ~3 minecraft:air'))
+            t += off + r.randint(4, 14)
+        ev += [(218, 'up', k) for k in sorted(held)]
+        clean = [f'effect clear {p}', f'clear {p}', f'kill @e[type=!minecraft:player,x={ox - 12},y={y - 4},z={oz - 12},dx=24,dy=16,dz=24]']
+        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 222, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+BY_NAME.update({f'in-block-{k}': {'make': in_block(k), 'expect': 'nothing: blocks inside a legit player'} for k in range(48)})
+BY_NAME.update({f'in-block-{k}-{v}': {'make': in_block(k), 'version': v, 'expect': 'nothing: blocks inside a legit player'}
+                for v in ('1.8.9', '1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
+
 # 12-23: the scenario of a fuzz seed on an older client, old-<version>-<seed>. Finds with slow falling, sneaking near an
 # edge (SNEAK) and walking off slime (SLIME)
 SNEAK = [6231000320, 6252000441, 6171000318, 6002000395, 6062000037, 6091000315, 5931000181, 5931000211, 5941000480, 5951000589,
