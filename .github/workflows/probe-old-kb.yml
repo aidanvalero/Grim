@@ -1,0 +1,38 @@
+name: probe-old-kb
+# Knockback for a real 26.4.1 client on servers with netty 4.0 (Paper 1.8.8, 1.10.2) and 4.1 (1.12.2): Grim 2.0 as it is, and with a writeShortLE that
+# netty 4.0 has too
+on:
+  push:
+    branches: ['probe/old-kb']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '25'}
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: jars, run-id: 52103737022, github-token: '${{ github.token }}'}
+      - run: java probe/PatchShortLE.java jars/stock.jar jars/fixed.jar
+      - uses: actions/cache@v4
+        with: {path: mc-cache, key: mc-probe-old-26.4.1-26.3-portablemc-5.0.6-v1}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha}
+      - name: arrows
+        run: |
+          mkdir -p mc-cache
+          for b in stock fixed; do
+            mkdir -p "out/$b"
+            docker run --rm -e PYTHONUNBUFFERED=1 -e VIA='5.13.3-SNAPSHOT+1185' -e B="$b" -v "$PWD/probe:/probe2:ro" -v "$PWD/jars:/jars:ro" -v "$PWD/rig/stage/cobweb:/stage/cobweb:ro" -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" \
+              -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out/$b:/out" grim-ci bash -c \
+              'export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null SDL_VIDEO_FORCE_EGL=1; Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 & sleep 1; python3 -I /probe2/oldkb.py /jars/$B.jar $B paper-1.8.8 paper-1.10.2 paper-1.12.2'
+            { echo "## $b"; echo; cat "out/$b/result.md"; } >> "$GITHUB_STEP_SUMMARY"; cat "out/$b/result.md"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: old-kb, path: out/}
