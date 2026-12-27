@@ -8,6 +8,9 @@ import ac.grim.grimac.predictionengine.predictions.PredictionEngineWaterLegacy;
 import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 
+import java.util.HashSet;
+import java.util.Set;
+
 public class MovementTickerPlayer extends MovementTicker {
     public MovementTickerPlayer(GrimPlayer player) {
         super(player);
@@ -29,6 +32,13 @@ public class MovementTickerPlayer extends MovementTicker {
 
     @Override
     public void doNormalMove(float blockFriction) {
-        new PredictionEngineNormal().guessBestMovement(BlockProperties.getFrictionInfluencedSpeed(blockFriction, player), player);
+        final float speed = BlockProperties.getFrictionInfluencedSpeed(blockFriction, player);
+        final Set<Float> otherSpeeds = new HashSet<>();
+        for (float other : player.compensatedEntities.getOtherPlayerSpeeds()) {
+            otherSpeeds.add(BlockProperties.getFrictionInfluencedSpeed(blockFriction, player, other));
+        }
+        otherSpeeds.remove(speed);
+
+        new PredictionEngineNormal(otherSpeeds).guessBestMovement(speed, player);
     }
 }
