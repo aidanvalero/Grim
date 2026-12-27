@@ -42,13 +42,10 @@ public class BukkitPacketLoopScheduler extends BasicPacketLoopScheduler {
         }
 
         return Proxy.newProxyInstance(Holder.Packet.getClassLoader(), new Class[] { Holder.Packet }, (Object proxy, Method method, Object[] args) -> {
-            if ("type".equals(method.getName()) && method.getParameterCount() == 0) {
-                return null; // doesn't matter
-            }
-
-            if ("handle".equals(method.getName()) && method.getParameterCount() == 1) {
-                task.run();
-                return null;
+            // type() and handle(PacketListener), Spigot calls both of them "a"
+            if (Modifier.isAbstract(method.getModifiers())) {
+                if (method.getParameterCount() == 1) task.run();
+                return null; // the type doesn't matter
             }
 
             return invokeDefaults(proxy, method, args);
