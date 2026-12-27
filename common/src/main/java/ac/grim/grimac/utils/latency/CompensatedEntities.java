@@ -52,8 +52,8 @@ public class CompensatedEntities {
     public boolean hasSprintingAttributeEnabled = false;
     // Sprinting again right before an update without the bonus loses it, right after one keeps it, and we don't see which one it was
     private boolean isSprintingAttributeUnknown;
-    // They can tick between a transaction and the update behind it, so until the next one they might still have this speed
-    private float speedBeforeUpdate = Float.NaN;
+    // They can tick between a transaction and the update behind it, so until the next one they might still have one of these
+    private final Set<Float> speedsBeforeUpdate = new HashSet<>();
     public TrackerData selfTrackedEntity;
     public PacketEntitySelf self;
     private final GrimPlayer player;
@@ -120,11 +120,11 @@ public class CompensatedEntities {
     // The client changed it by itself, but an update that's still on its way can overwrite that
     public void setSprintingAttribute(boolean enabled) {
         hasSprintingAttributeEnabled = enabled;
-        isSprintingAttributeUnknown = !Float.isNaN(speedBeforeUpdate);
+        isSprintingAttributeUnknown = !speedsBeforeUpdate.isEmpty();
     }
 
     public void confirmSpeedUpdate() {
-        speedBeforeUpdate = Float.NaN;
+        speedsBeforeUpdate.clear();
     }
 
     public float getPlayerSpeed(boolean sprinting) {
@@ -133,11 +133,10 @@ public class CompensatedEntities {
         return (float) (sprinting ? speed + speed * 0.3F : speed);
     }
 
-    // The speeds they could have apart from the one we think they have
-    public Set<Float> getOtherPlayerSpeeds() {
-        final Set<Float> speeds = new HashSet<>();
+    public Set<Float> getPossiblePlayerSpeeds() {
+        final Set<Float> speeds = new HashSet<>(speedsBeforeUpdate);
+        speeds.add(getPlayerSpeed(hasSprintingAttributeEnabled));
         if (isSprintingAttributeUnknown) speeds.add(getPlayerSpeed(!hasSprintingAttributeEnabled));
-        if (!Float.isNaN(speedBeforeUpdate)) speeds.add(speedBeforeUpdate);
         return speeds;
     }
 
@@ -159,7 +158,7 @@ public class CompensatedEntities {
                 }
 
                 // The server can set the player's sprinting attribute
-                speedBeforeUpdate = getPlayerSpeed(hasSprintingAttributeEnabled);
+                speedsBeforeUpdate.addAll(getPossiblePlayerSpeeds());
                 hasSprintingAttributeEnabled = found;
                 isSprintingAttributeUnknown = found != player.isSprinting;
                 break;

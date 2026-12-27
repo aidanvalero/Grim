@@ -34,8 +34,8 @@ public class MovementTickerPlayer extends MovementTicker {
     public void doNormalMove(float blockFriction) {
         final float speed = BlockProperties.getFrictionInfluencedSpeed(blockFriction, player);
         final Set<Float> otherSpeeds = new HashSet<>();
-        for (float other : player.compensatedEntities.getOtherPlayerSpeeds()) {
-            otherSpeeds.add(BlockProperties.getFrictionInfluencedSpeed(blockFriction, player, other));
+        for (float possible : player.compensatedEntities.getPossiblePlayerSpeeds()) {
+            otherSpeeds.add(BlockProperties.getFrictionInfluencedSpeed(blockFriction, player, possible));
         }
         otherSpeeds.remove(speed);
 
