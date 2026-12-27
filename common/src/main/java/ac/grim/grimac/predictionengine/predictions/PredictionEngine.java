@@ -346,7 +346,7 @@ public class PredictionEngine {
         // Packet stuff is done first
         addExplosionToPossibilities(player, velocities);
 
-        if (player.packetStateData.tryingToRiptide) {
+        if (player.packetStateData.tryingToRiptide && !player.inVehicle()) {
             Vector3dm riptideAddition = Riptide.getRiptideVelocity(player);
             velocities.add(new VectorData(player.clientVelocity.clone().add(riptideAddition), VectorData.VectorType.Trident));
         }
@@ -801,6 +801,8 @@ public class PredictionEngine {
             if (player.wasTouchingWater) trueFriction = 0.96;
 
             double maxY = Math.max(box.maxY, box.maxY + ((box.maxY - player.gravity) * verticalDrag));
+            // They could've swum up in that tick, .04 before the water slows it down
+            if (player.wasTouchingWater || player.wasTouchingLava) maxY = Math.max(maxY, box.maxY + 0.04 * 0.8);
             double minY = Math.min(box.minY, box.minY + ((box.minY - player.gravity) * verticalDrag));
             double minX = Math.min(box.minX, box.minX + (-player.speed * trueFriction));
             double minZ = Math.min(box.minZ, box.minZ + (-player.speed * trueFriction));
