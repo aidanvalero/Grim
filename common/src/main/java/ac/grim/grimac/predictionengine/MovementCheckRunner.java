@@ -354,7 +354,7 @@ public class MovementCheckRunner extends GrimProcessor {
         // This isn't the final velocity of the player in the tick, only the one applied to the player
         player.actualMovement = new Vector3dm(player.x - player.lastX, player.y - player.lastY, player.z - player.lastZ);
 
-        if (player.isSprinting != player.lastSprinting) {
+        if (player.isSprinting != player.lastSprinting || player.isSprinting != player.lastSprintingForSpeed) {
             player.compensatedEntities.setSprintingAttribute(player.isSprinting);
         }
 
