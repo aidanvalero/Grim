@@ -329,9 +329,10 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
             if (slot.getWindowId() == 0) {
                 Runnable task = () -> {
-                    if (slot.getSlot() - 36 == player.packetStateData.lastSlotSelected && (
-                            !player.inventory.getHeldItem().is(slot.getItem().getType()) || player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8)
-                    ) || slot.getSlot() == 45 && !player.inventory.getOffHand().is(slot.getItem().getType())) {
+                    // Up to 1.14.3 they stop using an item if its slot gets updated, even if its still the same one
+                    boolean isAlwaysReset = player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4);
+                    if (slot.getSlot() - 36 == player.packetStateData.lastSlotSelected && (isAlwaysReset || !player.inventory.getHeldItem().is(slot.getItem().getType()))
+                            || slot.getSlot() == 45 && (isAlwaysReset || !player.inventory.getOffHand().is(slot.getItem().getType()))) {
                         InteractionHand hand = slot.getSlot() == 45 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
                         if (hand == player.packetStateData.getItemInUseHand()) {
                             player.packetStateData.setSlowedByUsingItem(false);
@@ -351,7 +352,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
             if (items.getWindowId() == 0) { // Player inventory
                 Runnable task = () -> {
-                    if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8)) {
+                    if (player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4)) {
                         player.packetStateData.setSlowedByUsingItem(false);
                         if (player.isResetItemUsageOnItemUpdate()) {
                             GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer);
