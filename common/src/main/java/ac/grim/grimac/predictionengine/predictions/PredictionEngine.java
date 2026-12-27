@@ -446,7 +446,7 @@ public class PredictionEngine {
             pushed.add(data.returnNewModified(vector, data.vectorType));
         }
 
-        if (!player.isPointThree()) velocities.clear();
+        // The block could be there a tick later for them, so without the push has to stay possible
         velocities.addAll(pushed);
     }
 
