@@ -1,0 +1,37 @@
+name: probe-joins
+# Do old clients drop right after they joined with ViaVersion 5.13.3 build 1185 more often than with 1184? The rig of the branches rig-via-1184 and
+# rig-via-1185 (only the Via jars differ), plain Grim 2.0, 1.8.9 and 1.14.4 clients that join again and again
+on:
+  push:
+    branches: ['probe/joins']
+permissions:
+  contents: read
+  actions: read
+env:
+  PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: {via: ['1184', '1185'], shard: [0, 1]}
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: 'rig-via-${{ matrix.via }}'}
+      - uses: actions/checkout@v4
+        with: {path: src}
+      - uses: ./.github/actions/rig-setup
+      - uses: actions/cache/restore@v4
+        with: {path: mc-cache-old, key: mc-1.14.4-1.21.8-1.18.1-portablemc-5.0.6-v1}
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: rig/stage/grim-jars, run-id: 52103737022, github-token: '${{ github.token }}'}
+      - name: join again and again
+        run: |
+          mkdir -p mc-cache-old out
+          docker run --rm -e OLD_VERSIONS="1.8.9 1.14.4" -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/src/probe:/probe2:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            bash /run_old.sh stock.jar joins - "python3 -I /probe2/joins.py 9 > /out/joins.log 2>&1; tail -8 /out/joins.log"
+          { echo "## build ${{ matrix.via }}"; cat out/result.md; } >> "$GITHUB_STEP_SUMMARY"; cat out/result.md; cat out/joins.log | head -30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'joins-${{ matrix.via }}-${{ matrix.shard }}', path: out/}
