@@ -1865,7 +1865,37 @@ def shulker_old(seed):
     return make
 
 
-for _n, _f in (('shulker-old', shulker_old), ('slime-rows', slime_rows), ('boat-exit', boat_exit), ('shulker-roof', shulker_roof), ('web-hop', web_hop), ('scaf-jump', scaf_jump), ('slime-step', slime_step), ('web-climb', web_climb), ('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
+def scaf_use(seed):
+    # 12-26, the other half of issue 525: scaffolding that does get placed. Out over a row that gets placed on the way (the 7th one falls), up and down through it, next to it on the ground and against a wall
+    def make(client):
+        r = random.Random(54_226_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        h = 1 + seed % 4
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:scaffolding 64'), (2, 'press', 'hotbar 0'), (3, 'rcon', f'tp {p} {ox + 0.5} {y + 1 + h} {oz + 0.5} 0 0')]
+        t, yaw = 14, r.choice((0, 90, 180, 270))
+        for n in range(6):
+            ev.append((t, 'flick', f'{yaw + r.uniform(-10, 10):.1f} {r.uniform(58, 80):.1f}'))
+            a = t + 4; way = 'out' if n == 0 else r.choice(('out', 'out', 'up', 'down', 'back'))
+            if way == 'out':
+                e = a + r.randint(16, 38)
+                ev += [(a, 'down', 'use'), (a + r.randint(2, 9), 'down', 'forward'), (e, 'up', 'forward'), (e + r.randint(0, 3), 'up', 'use')]
+                if r.random() < .4: j = r.randint(a + 8, e - 5); ev += [(j, 'down', 'jump'), (j + r.randint(1, 4), 'up', 'jump')]
+                yaw += r.choice((0, 90, 180, 270))
+            elif way == 'back':
+                e = a + r.randint(8, 20); ev += [(a, 'down', 'back'), (e, 'up', 'back')]
+            else:
+                e = a + r.randint(8, 22); ev += [(a, 'down', 'jump' if way == 'up' else 'sneak'), (e, 'up', 'jump' if way == 'up' else 'sneak')]
+                if r.random() < .5: ev += [(a + 3, 'down', 'use'), (e - 1, 'up', 'use')]
+            t = e + r.randint(5, 9)
+        ev += [(t, 'grab', 'off')]
+        clean = [f'clear {p}', f'fill {ox - 11} {y + 1} {oz - 11} {ox + 11} {y + 9} {oz + 11} minecraft:air', f'kill @e[type=minecraft:item,x={ox - 14},y={y - 3},z={oz - 14},dx=28,dy=14,dz=28]', f'kill @e[type=minecraft:falling_block,x={ox - 14},y={y - 3},z={oz - 14},dx=28,dy=14,dz=28]']
+        return {'build': [('fill', (0, 1, 0, 0, h, 0), 'scaffolding[distance=0,bottom=false]'), ('fill', (4, 1, -1, 4, 2, 1), 'stone')], 'effects': [], 'yaw': 0.0, 'ticks': t + 6, 'events': short_way(sorted(ev, key=lambda e: e[0]))}, clean, clean
+    return make
+
+
+BY_NAME.update({f'scaf-use-{k}-1.14.4': {'make': scaf_use(k), 'version': '1.14.4', 'expect': 'nothing, issue 525'} for k in range(24)})
+for _n, _f in (('scaf-use', scaf_use), ('shulker-old', shulker_old), ('slime-rows', slime_rows), ('boat-exit', boat_exit), ('shulker-roof', shulker_roof), ('web-hop', web_hop), ('scaf-jump', scaf_jump), ('slime-step', slime_step), ('web-climb', web_climb), ('tower', tower), ('exact-corner', exact_corner), ('doorway', doorway), ('edge-jump', edge_jump), ('edge-tp', edge_tp), ('fast-bridge', lambda k: speed_bridge(k, 'fast-bridge', (2, 3, 4)))):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing: an honest player at an edge'} for k in range(48)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'nothing, slime under their middle bounces them up to 1.19.4'} for _n, _f in (('slime-rows', slime_rows), ('slime-step', slime_step)) for v in ('1.8.9', '1.14.4') for k in range(24)})
