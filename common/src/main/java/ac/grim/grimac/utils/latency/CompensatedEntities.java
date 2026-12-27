@@ -124,7 +124,8 @@ public class CompensatedEntities {
         final boolean isChange = isSprintingAttributeUnknown || hasSprintingAttributeEnabled != enabled;
         final boolean didServerChangeSprinting = player.lastSprinting != player.lastSprintingForSpeed;
         // An update that's still on its way can overwrite it too
-        isSprintingAttributeUnknown = isChange && didServerChangeSprinting || !speedsBeforeUpdate.isEmpty();
+        final boolean isUpdateDifferent = !speedsBeforeUpdate.isEmpty() && hasSprintingAttributeEnabled != enabled;
+        isSprintingAttributeUnknown = isChange && didServerChangeSprinting || isUpdateDifferent;
         hasSprintingAttributeEnabled = enabled;
     }
 
@@ -132,9 +133,12 @@ public class CompensatedEntities {
         if (player.isSprinting != player.lastSprinting) {
             setSprintingAttribute(player.isSprinting);
         } else if (player.isSprinting != player.lastSprintingForSpeed) {
-            // The server did it, so they have what its update said or keep what they had
-            isSprintingAttributeUnknown |= hasSprintingAttributeEnabled != player.isSprinting;
-            isSprintingAttributeUnknown &= !wasSpeedUpdated;
+            // The server did it, so they keep what they had. Only an update without the bonus takes it for sure
+            if (hasSprintingAttributeEnabled != player.isSprinting) {
+                isSprintingAttributeUnknown = true;
+            } else if (wasSpeedUpdated && !player.isSprinting) {
+                isSprintingAttributeUnknown = false;
+            }
         }
         wasSpeedUpdated = false;
     }
