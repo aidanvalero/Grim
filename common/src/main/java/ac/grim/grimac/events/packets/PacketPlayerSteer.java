@@ -73,8 +73,9 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
                 sideways--;
             }
 
+            // This only comes when a key changes, they might still be on foot and eating then
             Vec2 inputVector = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)
-                    ? InputTransformer.MODERN_INPUT_TRANSFORMER.modifyInput(player, new Vec2(forward, sideways).normalized())
+                    ? InputTransformer.MODERN_INPUT_TRANSFORMER.modifyRidingInput(new Vec2(forward, sideways).normalized())
                     : new Vec2(forward * 0.98f, sideways * 0.98f);
 
             player.vehicleData.nextVehicleForward = inputVector.x();
