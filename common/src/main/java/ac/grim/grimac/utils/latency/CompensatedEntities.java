@@ -126,6 +126,11 @@ public class CompensatedEntities {
         hasSprintingAttributeEnabled = enabled;
     }
 
+    // They keep what they had then, unless they did the same by themselves right before that
+    public void onServerSprintingChange() {
+        isSprintingAttributeUnknown |= hasSprintingAttributeEnabled != player.isSprinting;
+    }
+
     public void confirmSpeedUpdate() {
         speedsBeforeUpdate.clear();
     }

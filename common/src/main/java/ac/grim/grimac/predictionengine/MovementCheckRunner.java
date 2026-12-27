@@ -289,7 +289,6 @@ public class MovementCheckRunner extends GrimProcessor {
         if (player.isInBed) return;
 
         if (!player.inVehicle()) {
-            player.speed = player.compensatedEntities.self.getAttributeValue(Attributes.MOVEMENT_SPEED);
             if (player.hasGravity != player.playerEntityHasGravity) {
                 player.pointThreeEstimator.updatePlayerGravity();
             }
@@ -354,8 +353,10 @@ public class MovementCheckRunner extends GrimProcessor {
         // This isn't the final velocity of the player in the tick, only the one applied to the player
         player.actualMovement = new Vector3dm(player.x - player.lastX, player.y - player.lastY, player.z - player.lastZ);
 
-        if (player.isSprinting != player.lastSprinting || player.isSprinting != player.lastSprintingForSpeed) {
+        if (player.isSprinting != player.lastSprinting) {
             player.compensatedEntities.setSprintingAttribute(player.isSprinting);
+        } else if (player.isSprinting != player.lastSprintingForSpeed) {
+            player.compensatedEntities.onServerSprintingChange();
         }
 
         player.lastJumping = player.isJumping;
