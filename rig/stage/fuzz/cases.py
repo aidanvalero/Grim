@@ -2714,6 +2714,21 @@ def push_flip(seed):
     return make
 
 
+# 12-27: the same without anything else in it. The side flips every two ticks, one tick after they get stuck, so they only go from .4 to .6 and their box never reaches the next block:
+# no Phase, and no teleport from the server because something new is in the way
+def push_swap(seed):
+    def make(client):
+        sc, before, after = push_flip(seed)(client)
+        ox, oz = fuzz.origin(client)
+        y, kind, x = fuzz.FLOOR_Y + 1, ('sand', 'stone', 'gravel', 'oak_planks')[seed % 4], seed // 4 % 2 == 0
+        side = lambda n: f'{ox + n} {y} {oz} {ox + n} {y + 1} {oz}' if x else f'{ox} {y} {oz + n} {ox} {y + 1} {oz + n}'
+        ev = [e for e in sc['events'] if e[0] < 17 or e[0] > 206]; n = 1
+        for t in range(15 if seed // 8 % 2 == 0 else 16, 206, 2):
+            ev += [(t, 'rcon', f'fill {side(-n)} minecraft:{kind}'), (t, 'rcon', f'fill {side(n)} minecraft:air')]; n = -n
+        return {**sc, 'events': sorted(ev, key=lambda e: e[0])}, before, after
+    return make
+
+
 # 12-27: the bot on the scaffolding PR. It says 1.14 and 1.15 clients put scaffolding on leaves, their own code says they don't. Same as scaf-jump, just on leaves
 def scaf_leaves(seed):
     def make(client):
@@ -2742,7 +2757,7 @@ def use_start(seed):
     return make
 
 
-for _n, _f in (('push-flip', push_flip), ('scaf-leaves', scaf_leaves), ('use-start', use_start)):
+for _n, _f in (('push-flip', push_flip), ('push-swap', push_swap), ('scaf-leaves', scaf_leaves), ('use-start', use_start)):
     BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing, what the review bot said on 12-27'} for k in range(24)})
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'nothing, what the review bot said on 12-27'} for v in ('1.12.2', '1.14.4', '1.18.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 
