@@ -2578,7 +2578,8 @@ def in_block(seed):
             t += off + r.randint(4, 14)
         ev += [(218, 'up', k) for k in sorted(held)]
         clean = [f'effect clear {p}', f'clear {p}', f'kill @e[type=!minecraft:player,x={ox - 12},y={y - 4},z={oz - 12},dx=24,dy=16,dz=24]']
-        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 222, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+        # a floor wide enough that nobody walks off it: the plots of old clients are in the air, and below y 0 a 1.8 to 1.17 client has no blocks at all
+        return {'build': [('fill', (-23, 0, -30, 23, 0, 30), 'stone')], 'effects': [], 'yaw': 0.0, 'ticks': 222, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
     return make
 
 
