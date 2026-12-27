@@ -123,11 +123,11 @@ public class PredictionEngine {
         float stepUpHeight = player.getMaxUpStep();
         for (VectorData clientVelAfterInput : possibleVelocities) {
             Vector3dm primaryPushMovement = handleStartingVelocityUncertainty(player, clientVelAfterInput, player.actualMovement);
-            // A step up from slime can look like a bounce, but then we'd think they're in the air
+            // If just moving there ends at the same height it wasn't a hidden bounce, like when they step up from slime
             double startY = clientVelAfterInput.vector.getY();
-            if (player.uncertaintyHandler.influencedByBouncyBlock() && startY <= 0 && primaryPushMovement.getY() > 0
+            if (player.uncertaintyHandler.influencedByBouncyBlock() && startY <= 0 && (primaryPushMovement.getY() > 0 || !player.lastOnGround)
                     && Math.abs(Collisions.collide(player, primaryPushMovement.getX(), startY, primaryPushMovement.getZ()).getY() - player.actualMovement.getY()) < 1e-6) {
-                // Off the ground they only step up while falling
+                // On the ground they could still be bouncing, so we don't know that speed
                 primaryPushMovement.setY(player.lastOnGround ? 0 : startY);
             }
 
