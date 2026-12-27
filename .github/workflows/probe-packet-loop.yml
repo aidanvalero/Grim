@@ -1,17 +1,15 @@
 name: probe-packet-loop
-# GrimAnticheat/Grim #3139 (item use resets through the server's packet queue) on many server versions, 2.0 next to it
+# GrimAnticheat/Grim #3139 (item use resets through the server's packet queue) on many server versions: 2.0, the PR on it, and the PR with
+# packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
     branches: ['probe/packet-loop']
 permissions:
   contents: read
-env:
-  PR: '3139'
-  BASE: '2.0'
 jobs:
   jars:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -21,24 +19,35 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
-      - name: build 2.0 and the PR on it
+      - name: build 2.0, the PR on it and the patched PR on it
         run: |
           set -o pipefail
-          mkdir -p jars gradle-home
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
-            -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
-            bash /build_grim.sh /grim /out "$BASE" "$PR" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p jars patched gradle-home
+          for x in "jars 3139" "patched aidanvalero/Grim:packet-loop-platforms"; do
+            set -- $x
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
+              -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/$1:/out" grim-ci \
+              bash /build_grim.sh /grim /out 2.0 "$2" | tee -a "$GITHUB_STEP_SUMMARY"
+            git -C grim reset -q --hard
+          done
+          cp patched/pr.jar jars/patched.jar; sha256sum jars/*.jar
       - uses: actions/upload-artifact@v4
         with: {name: jars, path: jars/}
   run:
     needs: jars
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        build: [pr]
-        group: ['spigot-1.21.11 paper-1.8.8 folia-1.20.4 paper-1.21.11']
+        include:
+          - {name: paper-stock, builds: stock, group: paper}
+          - {name: paper-pr, builds: pr, group: paper}
+          - {name: paper-patched, builds: patched, group: paper}
+          - {name: folia-stock, builds: stock, group: folia}
+          - {name: folia-pr, builds: pr, group: folia}
+          - {name: folia-patched, builds: patched, group: folia}
+          - {name: spigot, builds: 'stock pr patched', group: spigot}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -48,25 +57,35 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
-      - if: contains(matrix.group, 'spigot')
+      - if: matrix.name == 'spigot'
         uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '21'}
-      - if: contains(matrix.group, 'spigot')
+      - if: matrix.name == 'spigot'
+        uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '25'}
+      - if: matrix.name == 'spigot'
         name: build spigot
-        env: {GROUP: '${{ matrix.group }}'}
         run: |
+          GROUP=$(cat probe/groups/spigot)
           mkdir bt && cd bt && curl -fsSL -o BuildTools.jar https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar
-          for p in $GROUP; do case $p in spigot-*) java -jar BuildTools.jar --rev "${p#spigot-}" --output-dir ../probe > "bt-$p.log" 2>&1 || { tail -30 "bt-$p.log"; exit 1; };; esac; done
+          for p in $GROUP; do
+            J=$JAVA_HOME_21_X64; case $p in spigot-26*) J=$JAVA_HOME_25_X64;; esac
+            JAVA_HOME=$J $J/bin/java -jar BuildTools.jar --rev "${p#spigot-}" --output-dir ../probe > "bt-$p.log" 2>&1 || { echo "$p didn't build"; tail -15 "bt-$p.log"; }
+          done
           ls -la ../probe
-      - name: every platform once
-        env: {GROUP: '${{ matrix.group }}'}
+      - name: every platform once per build
+        env: {BUILDS: '${{ matrix.builds }}'}
         run: |
-          mkdir -p out mc-cache
-          docker run --rm -e PYTHONUNBUFFERED=1 -v "$PWD/probe:/probe2:ro" -v "$PWD/jars:/jars:ro" -v "$PWD/rig/stage/cobweb:/stage/cobweb:ro" -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" \
-            -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci bash -c \
-            'export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null SDL_VIDEO_FORCE_EGL=1; Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 & sleep 1; python3 -I /probe2/platforms.py /jars/${{ matrix.build }}.jar ${{ matrix.build }} '"$GROUP"
-          { echo "## ${{ matrix.build }}"; echo; cat out/result.md; } >> "$GITHUB_STEP_SUMMARY"
-          cat out/result.md
+          export GROUP=$(cat probe/groups/${{ matrix.group }})
+          mkdir -p mc-cache
+          for b in $BUILDS; do
+            mkdir -p "out/$b"
+            docker run --rm -e PYTHONUNBUFFERED=1 -v "$PWD/probe:/probe2:ro" -v "$PWD/jars:/jars:ro" -v "$PWD/rig/stage/cobweb:/stage/cobweb:ro" -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" \
+              -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out/$b:/out" -e B="$b" -e GROUP grim-ci bash -c \
+              'export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null SDL_VIDEO_FORCE_EGL=1; Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 & sleep 1; python3 -I /probe2/platforms.py /jars/$B.jar $B $GROUP'
+            { echo "## $b"; echo; cat "out/$b/result.md"; echo; } >> "$GITHUB_STEP_SUMMARY"
+            cat "out/$b/result.md"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'platforms-${{ matrix.build }}-${{ strategy.job-index }}', path: out/}
+        with: {name: 'platforms-${{ matrix.name }}', path: out/}
