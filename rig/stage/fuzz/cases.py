@@ -2466,22 +2466,22 @@ for _w in ('w-tap', 'fx-swap'):
     BY_NAME.update({f'{_w}-{k}-{v}': {'make': speed_echo(k, _w), 'version': v, 'expect': 'nothing: plain running'}
                     for v in ('1.8.9', '1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
-# 12-27: issue 2000, what its video shows. A wall of sand lands a little inside them and they keep walking into it at an angle: the client pushes them out until the corner it looks at
-# (.35 of the width) is free, the next step goes back in, and so on. Three walls a flight, each from the other side
+# 12-27: issue 2000, what its video shows. A wall of sand lands on them while they walk into that spot at an angle, and they keep walking: the client pushes them out until the corner it
+# looks at (.35 of the width) is free, the next step goes back in, and so on. If they stand still when it lands they get thrown out for good, so forward is held from before
 def sand_wall(seed):
     def make(client):
         r = random.Random(f'sand-wall-{seed}')
         ox, oz = fuzz.origin(client)
         p, y, what = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, r.choice(['sand', 'gravel', 'sand'])
-        ev, t, yaw = [(2, 'rcon', f'effect give {p} minecraft:resistance infinite 4 true')], 8, 0.0
+        ev, t = [(2, 'rcon', f'effect give {p} minecraft:resistance infinite 4 true')], 8
         for k in range(3):
-            side, turn = 1 if k % 2 == 0 else -1, r.uniform(-44, 44); face = turn if side == 1 else 180 + turn
-            z = oz + .5 + side * r.uniform(.24, .44); wall = oz + side
-            ev += [(t, 'rcon', f'fill {ox - 4} {y} {oz - 1} {ox + 4} {y + 2} {oz + 1} minecraft:air'), (t + 2, 'rcon', f'tp {p} {ox + .5 + r.uniform(-.15, .15):.4f} {y} {z:.4f} {face:.3f} 0'),
-                   (t + 10, 'rcon', f'fill {ox - 4} {y} {wall} {ox + 4} {y + 2} {wall} minecraft:{what}'), (t + 14, 'down', 'forward'), (t + 60, 'up', 'forward')]
-            if r.random() < .4: ev += [(t + 34, 'down', 'sprint'), (t + 56, 'up', 'sprint')]
+            side, turn = 1 if k % 2 == 0 else -1, r.choice([-1, 1]) * r.uniform(12, 56); face = turn if side == 1 else 180 + turn
+            along = -side * (1 if turn > 0 else -1); x = ox + .5 - along * 6; wall = oz + side
+            ev += [(t, 'rcon', f'fill {ox - 10} {y} {oz - 1} {ox + 10} {y + 2} {oz + 1} minecraft:air'), (t + 2, 'rcon', f'tp {p} {x:.4f} {y} {oz + .5 - side * .3:.4f} {face:.3f} 0'),
+                   (t + 10, 'down', 'forward'), (t + 10 + r.randint(1, 4), 'rcon', f'fill {ox - 10} {y} {wall} {ox + 10} {y + 2} {wall} minecraft:{what}'), (t + 60, 'up', 'forward')]
+            if r.random() < .4: ev += [(t + 9, 'down', 'sprint'), (t + 58, 'up', 'sprint')]
             t += 66
-        clean = [f'effect clear {p}', f'fill {ox - 4} {y} {oz - 1} {ox + 4} {y + 2} {oz + 1} minecraft:air']
+        clean = [f'effect clear {p}', f'fill {ox - 10} {y} {oz - 1} {ox + 10} {y + 2} {oz + 1} minecraft:air']
         return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 212, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
     return make
 
