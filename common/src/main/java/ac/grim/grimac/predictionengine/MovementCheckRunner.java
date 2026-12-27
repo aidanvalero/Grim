@@ -841,7 +841,7 @@ public class MovementCheckRunner extends GrimProcessor {
 
         PredictionEngineRideableUtils.applyPendingJumps(player);
 
-        player.vehicleData.takeNextInput();
+        player.vehicleData.takeNextInput(player);
 
         player.dashableEntities.tick();
 
