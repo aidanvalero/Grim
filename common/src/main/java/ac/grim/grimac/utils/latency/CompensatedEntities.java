@@ -168,7 +168,7 @@ public class CompensatedEntities {
                 // The server can set the player's sprinting attribute
                 speedsBeforeUpdate.addAll(getPossiblePlayerSpeeds());
                 hasSprintingAttributeEnabled = found;
-                isSprintingAttributeUnknown = found != player.isSprinting;
+                isSprintingAttributeUnknown = found != player.lastSprinting;
                 break;
             }
         }
