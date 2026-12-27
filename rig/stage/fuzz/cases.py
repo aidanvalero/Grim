@@ -2693,6 +2693,60 @@ for _w in ('shield-hit', 'apple-pickup', 'eat-ride', 'sneak-ride'):
     BY_NAME.update({f'{_w}-{k}-{v}': {'make': use_update(k, _w), 'version': v, 'expect': 'nothing: plain item use'} for v in ('1.8.9', '1.12.2', '1.14.4', '1.18.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 
 
+# 12-27: what the review bot said about the sand PR. Someone stuck in a block gets pushed to the nearest open side. The open side flips between two opposite ones, so if the change and its ping
+# end up in different client ticks they still go the old way while Grim is at the new one
+def push_flip(seed):
+    def make(client):
+        r = random.Random(f'push-flip-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+        kind, x = ('sand', 'stone', 'gravel', 'oak_planks')[seed % 4], seed // 4 % 2 == 0
+        side = lambda n: f'{ox + n} {y} {oz} {ox + n} {y + 1} {oz}' if x else f'{ox} {y} {oz + n} {ox} {y + 1} {oz + n}'
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'effect give {p} minecraft:resistance infinite 4 true'), (6, 'rcon', f'tp {p} {ox + .5} {y} {oz + .5} {r.uniform(-180, 180):.2f} 0'),
+              (14, 'rcon', f'fill {ox - 1} {y} {oz - 1} {ox + 1} {y + 1} {oz + 1} minecraft:{kind}'), (14, 'rcon', f'fill {side(-1)} minecraft:air')]
+        t, n = 17, 1
+        while t < 206:
+            ev += [(t, 'rcon', f'fill {side(-n)} minecraft:{kind}'), (t, 'rcon', f'fill {side(n)} minecraft:air')]
+            t, n = t + r.randint(2, 4), -n
+        ev += [(210, 'rcon', f'fill {ox - 1} {y} {oz - 1} {ox + 1} {y + 1} {oz + 1} minecraft:air'), (214, 'grab', 'off')]
+        clean = [f'effect clear {p}', f'fill {ox - 2} {y} {oz - 2} {ox + 2} {y + 2} {oz + 2} minecraft:air', f'kill @e[type=!minecraft:player,x={ox - 12},y={y - 4},z={oz - 12},dx=24,dy=16,dz=24]']
+        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 220, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+# 12-27: the bot on the scaffolding PR. It says 1.14 and 1.15 clients put scaffolding on leaves, their own code says they don't. Same as scaf-jump, just on leaves
+def scaf_leaves(seed):
+    def make(client):
+        sc, before, after = scaf_jump(seed)(client)
+        return {**sc, 'build': [('fill', (-3, 1, -3, 3, 1, 3), 'oak_leaves[persistent=true]')]}, before, after
+    return make
+
+
+# 12-27: the bot on the item update PR. They start to eat and pick up another apple right then. The update of the slot stops them, and when the server's "you're eating" comes a tick later
+# that starts it again without them sending anything
+def use_start(seed):
+    def make(client):
+        r = random.Random(f'use-start-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+        yaw, turn = r.uniform(-180, 180), r.choice([-1, 1]) * r.uniform(7, 11)
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'item replace entity {p} weapon.mainhand with minecraft:golden_apple 16'), (8, 'down', 'forward')] + [(t, 'flick', f'{yaw + turn * t:.4f} 0') for t in range(4, 214)]
+        t = 16
+        while t < 198:
+            e = t + r.randint(12, 16)
+            ev += [(t, 'down', 'use'), (e, 'up', 'use'), (t + r.randint(-1, 3), 'rcon', f'execute at {p} run summon minecraft:item ~ ~ ~ {{Item:{{id:"minecraft:golden_apple",count:1}},PickupDelay:0s}}')]
+            t = e + r.randint(3, 6)
+        ev += [(214, 'up', 'forward'), (216, 'grab', 'off')]
+        clean = [f'clear {p}', f'effect clear {p}', f'kill @e[type=!minecraft:player,x={ox - 14},y={y - 4},z={oz - 14},dx=28,dy=16,dz=28]']
+        return {'build': [], 'effects': [], 'yaw': yaw, 'ticks': 220, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _n, _f in (('push-flip', push_flip), ('scaf-leaves', scaf_leaves), ('use-start', use_start)):
+    BY_NAME.update({f'{_n}-{k}': {'make': _f(k), 'expect': 'nothing, what the review bot said on 12-27'} for k in range(24)})
+    BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'nothing, what the review bot said on 12-27'} for v in ('1.12.2', '1.14.4', '1.18.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
