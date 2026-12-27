@@ -2650,7 +2650,6 @@ def use_update(seed, what):
         p, tag, y = f'AidanFuzz{client}', f'uu{client}', fuzz.FLOOR_Y + 1
         yaw, turn = r.uniform(-180, 180), r.choice([-1, 1]) * r.uniform(7, 11)
         ev = [(1, 'grab', 'on'), (8, 'down', 'forward')] + [(t, 'flick', f'{yaw + turn * t:.4f} 0') for t in range(4, 214)]
-        mob = f'{{NoAI:1b,NoGravity:1b,Silent:1b,DeathLootTable:"minecraft:empty",Tags:["{tag}"]}}'
         if what == 'shield-hit':
             ev += [(2, 'rcon', f'item replace entity {p} weapon.mainhand with minecraft:diamond_sword'), (2, 'rcon', f'item replace entity {p} weapon.offhand with minecraft:shield')]
         else:
@@ -2664,8 +2663,8 @@ def use_update(seed, what):
             h = t + r.randint(9, 14)
             while h < e + 2:
                 if what == 'shield-hit':
-                    ev += [(h - 2, 'rcon', f'execute at {p} rotated as {p} rotated ~ 0 positioned ^ ^ ^2.6 run summon minecraft:zombie ~ ~ ~ {mob}'),
-                           (h, 'rcon', f'damage {p} {r.randint(4, 8)} minecraft:mob_attack by @e[tag={tag},limit=1]'), (h + 2, 'rcon', f'kill @e[tag={tag}]')]
+                    # from a spot in front of them: the world is peaceful, a mob would be gone at once and its damage counts as 0
+                    ev.append((h, 'rcon', f'execute at {p} rotated as {p} rotated ~ 0 positioned ^ ^1 ^2.6 run damage {p} {r.randint(4, 8)} minecraft:mob_attack at ~ ~ ~'))
                     h += r.randint(12, 16)
                 elif what == 'apple-pickup':
                     ev.append((h, 'rcon', f'execute at {p} run summon minecraft:item ~ ~ ~ {{Item:{{id:"minecraft:golden_apple",count:1}},PickupDelay:0s}}'))
