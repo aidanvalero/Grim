@@ -2466,6 +2466,35 @@ for _w in ('w-tap', 'fx-swap'):
     BY_NAME.update({f'{_w}-{k}-{v}': {'make': speed_echo(k, _w), 'version': v, 'expect': 'nothing: plain running'}
                     for v in ('1.8.9', '1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(48)})
 
+# 12-27: hits while sprinting, all the time (issue 838). Forward and sprint stay held, around a square of 12 blocks, and every 14 ticks a pig shows up
+# above the way a little ahead, high enough to run under it, and gets hit in passing. A 1.8 to 26.x server turns its own copy of the sprint off on
+# every one of those, so its answer (not sprinting, then the speed without the bonus) reaches a client that never let go of the key
+def sprint_hits(seed):
+    def make(client):
+        r = random.Random(f'sprint-hit-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, tag = f'AidanFuzz{client}', f'sh{client}'
+        pig = f'{{NoAI:1b,NoGravity:1b,Silent:1b,Health:900f,attributes:[{{id:"minecraft:max_health",base:900}}],DeathLootTable:"minecraft:empty",Tags:["{tag}"]}}'
+        side, yaw, ev, t = r.choice([-1, 1]), 0.0, [(4, 'flick', '0 -14'), (5, 'flick', '0 -28'), (5, 'down', 'sprint'), (5, 'down', 'forward')], 6
+        for length in (22, 22, 43, 43, 43, 43):
+            h = t + r.randint(9, 11)
+            while h < t + length - 5 and h < 212:
+                ev += [(h - 5, 'rcon', f'execute at {p} rotated as {p} rotated ~ 0 positioned ^ ^2.05 ^3.2 run summon minecraft:pig ~ ~ ~ {pig}'), (h - 1, 'lclick', ''), (h + 1, 'lclick', ''), (h + 3, 'lclick', ''),
+                       (h + 7, 'rcon', f'kill @e[tag={tag}]')]
+                h += r.randint(13, 16)
+            t += length
+            ev += [(t + i, 'flick', f'{yaw + side * 30 * (i + 1):.1f} -28') for i in range(3) if t + i < 214]
+            yaw += side * 90
+        ev += [(216, 'up', 'forward'), (216, 'up', 'sprint')]
+        clean = [f'kill @e[tag={tag}]']
+        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 220, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+BY_NAME.update({f'sprint-hit-{k}': {'make': sprint_hits(k), 'expect': 'nothing: hits while sprinting'} for k in range(24)})
+BY_NAME.update({f'sprint-hit-{k}-{v}': {'make': sprint_hits(k), 'version': v, 'expect': 'nothing: hits while sprinting'}
+                for v in ('1.8.9', '1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
+
 # 12-27: blocks that end up inside the player, sand that falls on them, a wall or a slab put where they stand. The client pushes itself out with
 # exactly 0.1 a tick (moveTowardsClosestSpace), three fuzz finds of the night of 12-27 were that. They walk, sprint, sneak and jump at random or stand still
 def in_block(seed):
