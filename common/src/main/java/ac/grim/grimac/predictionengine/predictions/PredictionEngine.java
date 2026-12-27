@@ -109,10 +109,13 @@ public class PredictionEngine {
             Vector3dm primaryPushMovement = handleStartingVelocityUncertainty(player, clientVelAfterInput, player.actualMovement);
             // If just moving there ends at the same height it wasn't a hidden bounce, like when they step up from slime
             double startY = clientVelAfterInput.vector.getY();
-            if (player.uncertaintyHandler.influencedByBouncyBlock() && startY <= 0 && (primaryPushMovement.getY() > 0 || !player.lastOnGround)
-                    && Math.abs(Collisions.collide(player, primaryPushMovement.getX(), startY, primaryPushMovement.getZ()).getY() - player.actualMovement.getY()) < 1e-6) {
+            if (player.uncertaintyHandler.influencedByBouncyBlock() && startY <= 0 && (primaryPushMovement.getY() > 0 || !player.lastOnGround)) {
+                // Only looking, so it can't leave a step behind
+                final boolean isStepMovement = player.uncertaintyHandler.isStepMovement;
+                final double movedY = Collisions.collide(player, primaryPushMovement.getX(), startY, primaryPushMovement.getZ()).getY();
+                player.uncertaintyHandler.isStepMovement = isStepMovement;
                 // On the ground they could still be bouncing, so we don't know that speed
-                primaryPushMovement.setY(player.lastOnGround ? 0 : startY);
+                if (Math.abs(movedY - player.actualMovement.getY()) < 1e-6) primaryPushMovement.setY(player.lastOnGround ? 0 : startY);
             }
 
             Vector3dm bestTheoreticalCollisionResult = VectorUtils.cutBoxToVector(player.actualMovement, new SimpleCollisionBox(0, Math.min(0, primaryPushMovement.getY()), 0, primaryPushMovement.getX(), Math.max(stepUpHeight, primaryPushMovement.getY()), primaryPushMovement.getZ()).sort());
@@ -216,11 +219,6 @@ public class PredictionEngine {
 
     private Triple<Vector3dm, Vector3dm, Vector3dm> doSeekingWallCollisions(GrimPlayer player, Vector3dm primaryPushMovement, Vector3dm originalClientVel, VectorData clientVelAfterInput) {
         boolean vehicleKB = player.inVehicle() && clientVelAfterInput.isKnockback() && clientVelAfterInput.vector.getY() == 0;
-        // 1.13+ clients don't move less than this. A yaw of exactly 180 leaves something that small, and with the epsilon on top we'd step up
-        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13)) {
-            if (Math.abs(primaryPushMovement.getX()) < SimpleCollisionBox.COLLISION_EPSILON) primaryPushMovement.setX(0);
-            if (Math.abs(primaryPushMovement.getZ()) < SimpleCollisionBox.COLLISION_EPSILON) primaryPushMovement.setZ(0);
-        }
         // Extra collision epsilon required for vehicles to be accurate
         double xAdditional = Math.signum(primaryPushMovement.getX()) * SimpleCollisionBox.COLLISION_EPSILON;
         // The server likes sending y=0 kb "lifting" the player off the ground.
@@ -451,18 +449,24 @@ public class PredictionEngine {
 
     // This doesn't add to the speed, it replaces it
     private void addPushOutOfBlock(GrimPlayer player, Set<VectorData> velocities) {
-        if (player.pushOutOfBlockX == 0 && player.pushOutOfBlockZ == 0) return;
-
+        // A block change can reach them a tick later, so without the push and the one from last tick have to stay possible
         Set<VectorData> pushed = new HashSet<>();
+        addPushOutOfBlock(velocities, pushed, player.pushOutOfBlockX, player.pushOutOfBlockZ);
+        if (player.lastPushOutOfBlockX != player.pushOutOfBlockX || player.lastPushOutOfBlockZ != player.pushOutOfBlockZ) {
+            addPushOutOfBlock(velocities, pushed, player.lastPushOutOfBlockX, player.lastPushOutOfBlockZ);
+        }
+        velocities.addAll(pushed);
+    }
+
+    private void addPushOutOfBlock(Set<VectorData> velocities, Set<VectorData> pushed, double pushX, double pushZ) {
+        if (pushX == 0 && pushZ == 0) return;
+
         for (VectorData data : velocities) {
             Vector3dm vector = data.vector.clone();
-            if (player.pushOutOfBlockX != 0) vector.setX(player.pushOutOfBlockX);
-            if (player.pushOutOfBlockZ != 0) vector.setZ(player.pushOutOfBlockZ);
+            if (pushX != 0) vector.setX(pushX);
+            if (pushZ != 0) vector.setZ(pushZ);
             pushed.add(data.returnNewModified(vector, data.vectorType));
         }
-
-        // The block could be there a tick later for them, so without the push has to stay possible
-        velocities.addAll(pushed);
     }
 
     // Renamed from applyPointZeroZeroThree to avoid confusion with applyZeroPointZeroThree
