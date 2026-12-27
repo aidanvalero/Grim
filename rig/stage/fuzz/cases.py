@@ -2549,6 +2549,47 @@ BY_NAME.update({f'sprint-hit-{k}': {'make': sprint_hits(k), 'expect': 'nothing: 
 BY_NAME.update({f'sprint-hit-{k}-{v}': {'make': sprint_hits(k), 'version': v, 'expect': 'nothing: hits while sprinting'}
                 for v in ('1.8.9', '1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 
+# 12-27: a sprint hit with the key held, the client sprints on without telling anyone, then a sneak: the server sends its flags again with the sprint off, the client reports a stop but
+# keeps the bonus on its speed until it sprints the next time (MC-69459). Then through water with Depth Strider, where only the speed we think they have counts
+def hit_sneak_swim(seed):
+    def make(client):
+        r = random.Random(f'hit-sneak-swim-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, tag, y = f'AidanFuzz{client}', f'hs{client}', fuzz.FLOOR_Y + 1
+        pig = f'{{NoAI:1b,NoGravity:1b,Silent:1b,Health:900f,attributes:[{{id:"minecraft:max_health",base:900}}],DeathLootTable:"minecraft:empty",Tags:["{tag}"]}}'
+        ev = [(2, 'rcon', f'item replace entity {p} armor.feet with minecraft:diamond_boots[minecraft:enchantments={{"minecraft:depth_strider":3}}]')]
+        for t in (5, 112):
+            h = t + r.randint(13, 18); s = h + r.randint(4, 12); e = s + r.randint(3, 8)
+            ev += [(t, 'rcon', f'tp {p} {ox + .5 + r.uniform(-3, 3):.4f} {y} {oz - 9.5} 0 -14'), (t + 5, 'flick', '0 -28'), (t + 6, 'down', 'sprint'), (t + 6, 'down', 'forward'),
+                   (h - 5, 'rcon', f'execute at {p} rotated as {p} rotated ~ 0 positioned ^ ^2.05 ^3.2 run summon minecraft:pig ~ ~ ~ {pig}'), (h - 1, 'lclick', ''), (h + 1, 'lclick', ''), (h + 3, 'lclick', ''),
+                   (h + 7, 'rcon', f'kill @e[tag={tag}]'), (s + r.randint(-2, 3), 'up', 'sprint'), (s, 'down', 'sneak'), (e, 'up', 'sneak'), (t + 98, 'up', 'forward')]
+        clean = [f'kill @e[tag={tag}]', f'clear {p}']
+        return {'build': [('fill', (-10, -1, 1, 10, -1, 10), 'stone'), ('fill', (-10, 0, 1, 10, 0, 10), 'water')], 'effects': [], 'yaw': 0.0, 'ticks': 214, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+# 12-27: sand lands on someone who stands close to a block that never pushes (copper grates, mangrove roots, glass, leaves), so the client pushes them towards it
+def sand_grate(seed):
+    def make(client):
+        r = random.Random(f'sand-grate-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y, ev = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, []
+        ev.append((2, 'rcon', f'effect give {p} minecraft:resistance infinite 4 true'))
+        for t in (6, 56, 106, 156):
+            what = r.choice(['copper_grate', 'waxed_oxidized_copper_grate', 'exposed_copper_grate', 'mangrove_roots', 'mangrove_roots', 'glass', 'tinted_glass', 'oak_leaves[persistent=true]', 'stone'])
+            dx, dz = r.choice([(1, 0), (-1, 0), (0, 1), (0, -1)]); o, side = r.uniform(.03, .19), r.uniform(-.02, .02)
+            ev += [(t, 'rcon', f'fill {ox - 3} {y} {oz - 3} {ox + 3} {y + 2} {oz + 3} minecraft:air'), (t + 1, 'rcon', f'fill {ox + dx} {y} {oz + dz} {ox + dx} {y + 1} {oz + dz} minecraft:{what}'),
+                   (t + 2, 'rcon', f'tp {p} {ox + .5 + dx * o + (side if dz else 0):.4f} {y} {oz + .5 + dz * o + (side if dx else 0):.4f} {r.uniform(-180, 180):.2f} 0'), (t + 14, 'rcon', f'setblock {ox} {y} {oz} minecraft:sand')]
+            if r.random() < .5: ev += [(t + 12 + r.randint(0, 8), 'down', 'forward'), (t + 40, 'up', 'forward')]
+        clean = [f'effect clear {p}', f'fill {ox - 3} {y} {oz - 3} {ox + 3} {y + 2} {oz + 3} minecraft:air']
+        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 208, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for name, make, what in (('hit-sneak-swim', hit_sneak_swim, 'a sprint hit, a sneak, then water with Depth Strider'), ('sand-grate', sand_grate, 'sand on them next to a block that never pushes')):
+    BY_NAME.update({f'{name}-{k}': {'make': make(k), 'expect': f'nothing: {what}'} for k in range(24)})
+    BY_NAME.update({f'{name}-{k}-{v}': {'make': make(k), 'version': v, 'expect': f'nothing: {what}'} for v in ('1.8.9', '1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
+
 # 12-27: blocks that end up inside the player, sand that falls on them, a wall or a slab put where they stand. The client pushes itself out with
 # exactly 0.1 a tick (moveTowardsClosestSpace), three fuzz finds of the night of 12-27 were that. They walk, sprint, sneak and jump at random or stand still
 def in_block(seed):
