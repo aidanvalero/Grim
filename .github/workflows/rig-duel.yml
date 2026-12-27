@@ -1,90 +1,115 @@
-# rig-duel on branch rig-check-1222: run 51242562727 kicked one 1.18.1 client on 26.3 with his head. This flies the walk scan
-# (dup2062_sweep.py SCAN) on stock, his head and his head with a tick end after the replay. Before that the file flew
-# ManInMyVan's PR 2062 at its own head next to stock, on whatever 2.0 is now. The full
-# sweep with his old head and the one line fix is on rig-dup (run 51155206960), this is the short version of it.
-#   gh workflow run rig-duel.yml --repo aidanvalero/Grim --ref rig-check-1222 [-f base=2.0] [-f pr=2062]
+# Legit hits on a moving player, recorded on both sides (11-30, issue 2802: Grim's reach box on 1.9-1.21.1 clients).
+# The server runs Grim with aidanvalero/Grim's debug/reach-timing on top of base, which writes rt.log (every transaction,
+# every tick packet with Grim's own "ticking reliably" verdict, every target update and every attack with the box Grim
+# accepts the target in). rig/stage/fuzz/duel.py has one client stand and left-click at another that walks and sprints
+# towards it and away, and the attacker's KeyDriver writes where the target really was on its screen every tick.
+#   old: the attacker is the 1.14.4 client (no tick end packet), the target the 1.21.8 one, both through ViaBackwards
+#   new: two 26.3 clients (the attacker sends tick end packets), the comparison
+#   gh workflow run rig-duel.yml --repo aidanvalero/Grim --ref rig [-f rounds=30] [-f seed=1] [-f debug=...]
+# rig/duel_report.py lines the two up. Nothing here expects a flag. A push that changes this file or duel.py runs it once.
 name: rig-duel
 on:
+  push:
+    branches: [rig]
+    paths: ['.github/workflows/rig-duel.yml', 'rig/stage/fuzz/duel.py']
   workflow_dispatch:
     inputs:
-      base: {description: 'Grim commit or branch', default: '2.0'}
-      pr: {description: 'PR number or owner/repo:branch', default: '2062'}
-      fix: {description: 'the same with the tick end', default: 'aidanvalero/Grim:fix/duplicate-tick-end'}
+      base: {description: 'Grim commit or branch the debug branch goes on', default: '2.0'}
+      debug: {description: 'owner/repo:branch with the rt.log lines, or none for stock base', default: 'aidanvalero/Grim:debug/reach-timing'}
+      versions: {description: 'old job: the two client versions, attacker first (12-04)', default: '1.14.4 1.21.8'}
+      rounds: {description: 'rounds per job (each about 6 s of clicking)', default: '30'}
+      seed: {description: 'schedule seed', default: '1'}
+      modes: {description: 'attacker styles, cycled round by round (still, wiggle, freeze, move, stop)', default: 'still,wiggle,freeze'}
+      lag: {description: 'old job only: ping through the relay, like rig-case, "40 90" or "40 90 0.5"', default: ''}
+      post: {description: 'anything here: Reach.enable-post-packet on in the rig config (a transaction just before each flush)', default: ''}
 permissions:
   contents: read
 env:
   BASE: ${{ inputs.base || '2.0' }}
+  DEBUG: ${{ inputs.debug || 'aidanvalero/Grim:debug/reach-timing' }}
+  ROUNDS: ${{ inputs.rounds || '30' }}
+  SEED: ${{ inputs.seed || '1' }}
+  MODES: ${{ inputs.modes || 'still,wiggle,freeze' }}
+  VERSIONS: ${{ inputs.versions || '1.14.4 1.21.8' }}
+  POST: ${{ inputs.post || '' }}
+  LAG: ${{ inputs.lag || '' }}
   PAPER_SHA256: a0a58f532f08054ea92eb916d3edb6ed3c86429d77175317304f6e995cce9968
 jobs:
   jars:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      matrix:
-        include:
-          - {name: pr, ref: '${{ inputs.pr }}'}
-          - {name: fix, ref: '${{ inputs.fix }}'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with: {repository: GrimAnticheat/Grim, ref: '2.0', path: grim, fetch-depth: 0, persist-credentials: false}
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache@v4
         with: {path: gradle-home, key: 'gradle-${{ github.run_id }}', restore-keys: gradle-}
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
-      - name: build ${{ matrix.name }}
-        env: {REF: '${{ matrix.ref }}'}
+      - name: build the debug branch on base
         run: |
           set -o pipefail
           mkdir -p jars gradle-home
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
             -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
-            bash /build_grim.sh /grim /out "$BASE" "$REF" | tee -a "$GITHUB_STEP_SUMMARY"
-          mkdir up && mv jars/pr.jar up/${{ matrix.name }}.jar && { [ ${{ matrix.name }} = fix ] || mv jars/stock.jar up/; }
+            bash /build_grim.sh /grim /out "$BASE" "$([ "$DEBUG" = none ] || echo "$DEBUG")" | tee -a "$GITHUB_STEP_SUMMARY"
+          # debug none (12-04): stock base flies as pr.jar, so the jobs below don't change
+          [ -f jars/pr.jar ] || cp jars/stock.jar jars/pr.jar
       - uses: actions/upload-artifact@v4
-        with: {name: 'jars-${{ matrix.name }}', path: up/}
+        with: {name: jars, path: jars/}
 
-  sweep:
+  old:
     needs: jars
     runs-on: ubuntu-latest
-    timeout-minutes: 50
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {server: '26.3', build: pr, option: 'on', cases: lined, lag: 0, n: 1}
-          - {server: '26.3', build: pr, option: 'on', cases: lined, lag: 0, n: 2}
-          - {server: '26.3', build: pr, option: 'on', cases: lined, lag: 0, n: 3}
-          - {server: '26.3', build: pr, option: 'on', cases: lined, lag: 0, n: 4}
-          - {server: '26.3', build: fix, option: 'on', cases: lined, lag: 0, n: 1}
-          - {server: '26.3', build: fix, option: 'on', cases: lined, lag: 0, n: 2}
-          - {server: '26.3', build: fix, option: 'on', cases: lined, lag: 0, n: 3}
-          - {server: '26.3', build: fix, option: 'on', cases: lined, lag: 0, n: 4}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rig-setup
       - uses: actions/cache@v4
-        with: {path: mc-cache-old, key: mc-old-1.18.1-portablemc-5.0.6-v1}
+        with: {path: mc-cache-old, key: 'mc-old-${{ inputs.versions || ''1.14.4 1.21.8'' }}-portablemc-5.0.6-v1'}
       - uses: actions/download-artifact@v4
-        with: {pattern: 'jars-*', merge-multiple: true, path: rig/stage/grim-jars}
-      - name: Paper ${{ matrix.server }} (hash-pinned)
-        if: matrix.server != '26.3'
+        with: {name: jars, path: rig/stage/grim-jars}
+      - name: old clients through Via, attacker first (default 1.14.4 attacker, 1.21.8 target)
         run: |
-          case "${{ matrix.server }}" in
-            1.16.5) SHA=e67da4851d08cde378ab2b89be58849238c303351ed2482181a99c2c2b489276; JAR=paper-1.16.5-794.jar ;;
-            1.8.8) SHA=7ff6d2cec671ef0d95b3723b5c92890118fb882d73b7f8fa0a2cd31d97c55f86; JAR=paper-1.8.8-445.jar ;;
-            1.18.1) SHA=a94917a4472c2cbc9907a15c666bbb784f95ecd7b53c77bc08fe71103e5487f5; JAR=paper-1.18.1-216.jar ;;
-          esac
-          curl -fsSL -o "rig/stage/paper-${{ matrix.server }}.jar" "https://fill-data.papermc.io/v1/objects/$SHA/$JAR"
-          echo "$SHA  rig/stage/paper-${{ matrix.server }}.jar" | sha256sum -c
-      - name: ${{ matrix.server }} ${{ matrix.build }} ${{ matrix.option }} ${{ matrix.lag }}
-        run: |
-          mkdir -p out mc-cache-old
-          docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/rig/dup.sh:/dup.sh:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
-            bash /dup.sh ${{ matrix.build }}.jar ${{ matrix.server }}-${{ matrix.build }}-${{ matrix.option }}-${{ matrix.lag }} \
-            ${{ matrix.server }} ${{ matrix.option }} ${{ matrix.cases }} ${{ matrix.lag }} 3
-          cat out/timing.txt >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$POST" ]; then sed -i 's/enable-post-packet: false/enable-post-packet: true/' rig/stage/repro263/plugins/GrimAC/config.yml; fi
+          grep -n "enable-post-packet" rig/stage/repro263/plugins/GrimAC/config.yml | tee -a "$GITHUB_STEP_SUMMARY"
+          # the 1.14.4 client sometimes drops while it is held in the login phase: a fresh server and clients up to three times
+          mkdir -p mc-cache-old
+          for try in 1 2 3; do
+            mkdir -p out/duel; if [ -n "$LAG" ]; then echo "$LAG" > out/lag.txt; export HOLD_LAG_FILE=/out/lag.txt; fi
+            docker run --rm -e HOLD_LAG_FILE -e OLD_VERSIONS="$VERSIONS" -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+              bash /run_old.sh pr.jar duel-old - "python3 -I fuzz/duel.py old --attacker 1 --target 2 --rounds $ROUNDS --seed $SEED --modes $MODES"
+            if grep -q -s "^T .* tgt=[0-9]" out/duel/old-r*.txt; then break; fi
+            echo "attempt $try: no tick with a target in the attacker's trace" | tee -a "$GITHUB_STEP_SUMMARY"
+            mkdir -p failed && mv out "failed/$try"
+          done
+          mkdir -p out
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'dup-${{ matrix.server }}-${{ matrix.build }}-${{ matrix.cases }}-${{ matrix.lag }}-${{ matrix.n }}', path: out/}
+        # 12-04: the failed attempts too, for their client logs
+        with:
+          name: duel-old
+          path: |
+            out/
+            failed/
+
+  new:
+    needs: jars
+    if: ${{ inputs.lag == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rig-setup
+      - uses: actions/download-artifact@v4
+        with: {name: jars, path: rig/stage/grim-jars}
+      - name: two 26.3 clients
+        run: |
+          if [ -n "$POST" ]; then sed -i 's/enable-post-packet: false/enable-post-packet: true/' rig/stage/repro263/plugins/GrimAC/config.yml; fi
+          mkdir -p out/duel
+          docker run --rm -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            bash /run.sh pr.jar duel - "" "python3 -I fuzz/duel.py new --attacker 1 --target 2 --rounds $ROUNDS --seed $SEED --modes $MODES"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: duel-new, path: 'out/'}
