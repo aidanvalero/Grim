@@ -3,7 +3,7 @@ name: probe-old-server-acts
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/old-server-boots-3']
+    branches: ['probe/worlds']
 permissions:
   contents: read
   actions: read
@@ -15,12 +15,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: stock, name: 'w0', group: 'paper-1.18.2 paper-1.17.1', art: 'jars', rid: '52225051902', script: oldboots, base: '0'}
-          - {b: stock, name: 'w1', group: 'paper-1.16.5 paper-1.20.1', art: 'jars', rid: '52225051902', script: oldboots, base: '0'}
-          - {b: pr, name: 'w0', group: 'paper-1.18.2 paper-1.17.1', art: 'jars', rid: '52225051902', script: oldboots, base: '0'}
-          - {b: pr, name: 'w1', group: 'paper-1.16.5 paper-1.20.1', art: 'jars', rid: '52225051902', script: oldboots, base: '0'}
-          - {b: stock, name: 'spigot', group: 'spigot-1.20.4', art: 'jars', rid: '52225051902', script: oldboots, base: '0'}
-          - {b: pr, name: 'spigot', group: 'spigot-1.20.4', art: 'jars', rid: '52225051902', script: oldboots, base: '0'}
+          - {b: stock, name: 'w0', group: 'paper-1.16.5 paper-1.18.2', art: 'jars', rid: 'RID', script: worlds, base: '0'}
+          - {b: stock, name: 'w1', group: 'paper-1.20.1 paper-1.21.11', art: 'jars', rid: 'RID', script: worlds, base: '0'}
+          - {b: stock, name: 'w2', group: 'paper-26.3 paper-26.4.1', art: 'jars', rid: 'RID', script: worlds, base: '0'}
+          - {b: pr, name: 'w0', group: 'paper-1.16.5 paper-1.18.2', art: 'jars', rid: 'RID', script: worlds, base: '0'}
+          - {b: pr, name: 'w1', group: 'paper-1.20.1 paper-1.21.11', art: 'jars', rid: 'RID', script: worlds, base: '0'}
+          - {b: pr, name: 'w2', group: 'paper-26.3 paper-26.4.1', art: 'jars', rid: 'RID', script: worlds, base: '0'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
