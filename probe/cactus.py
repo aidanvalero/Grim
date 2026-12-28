@@ -93,8 +93,9 @@ def one(p, k):
         cmd('scoreboard objectives add hurt ' + ('minecraft.custom:minecraft.damage_taken' if new else 'stat.damageTaken'))
         def hurt():
             n = len(con()); cmd(f'scoreboard players get {name} hurt' if new else f'scoreboard players list {name}'); time.sleep(.6); m = re.search(name + r' has (\d+) ' if new else r'hurt: (\d+)', con()[n:]); return int(m[1]) if m else 0
+        cmd(f'rig world {name} first'); time.sleep(4)      # the area has to be loaded
         for x in (-2, 0, 2):
-            for y3, b3 in ((100, 'sand'), (101, 'cactus'), (102, 'cactus')): cmd(f'setblock {x} {y3} 4 minecraft:{b3}')
+            for y3, b3 in ((100, 'sand'), (101, 'cactus'), (102, 'cactus')): cmd(f'setblock {x} {y3} 4 minecraft:{b3}'); time.sleep(.1)
         for ms in ('0 0', '145 155'):
             lag(ms); time.sleep(1.5); g = 'no ping' if ms == '0 0' else '300 ms'
             for seed in range(14):
@@ -110,6 +111,7 @@ def one(p, k):
                 o = subprocess.run(['/opt/jdk/bin/java', '-cp', '/stage/cobweb', 'KeyDriver', f'/tmp/{p}-{CLIENT}.sched'] + ([f'/tmp/{p}-{CLIENT}.names'] if ct < (26,) else []), env=dict(os.environ, JDWP_PORT=str(jdwp)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=90).stdout
                 time.sleep(1.2); h1 = hurt(); f = re.findall(re.escape(name) + r' (?:§.)*failed (\w+)\*? \(x\d+\) ?([^\n]{0,40})', con()[n:]); c2 = {}
                 for x, v2 in f: c2.setdefault(x, []).append(v2.strip())
+                if ms == '0 0' and seed == 1 and h1 == 0: raise RuntimeError('two flights and no cactus touched')
                 hits.append(f'{g}, cactus {seed} / damage {h1 - h0}, flags ' + (', '.join(f'{x} {len(v2)} ({v2[0]})' for x, v2 in c2.items()) or 'none') + ('' if 'done' in o else ' DRIVER ' + o[-160:].replace('\n', ' '))); print(p, LABEL, hits[-1], flush=True)
         r['eaten'] = ' ; '.join(hits)
     except Exception as e: r['first'] = f'{type(e).__name__}: {e}'[:200]
