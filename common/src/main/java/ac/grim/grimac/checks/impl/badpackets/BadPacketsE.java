@@ -19,6 +19,8 @@ public class BadPacketsE extends Check implements PacketReceiveListener {
     private int noReminderTicks;
     private final byte maxNoReminderTicks = (byte) (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8) ? 20 : 19);
     private final boolean isViaPleaseStopUsingProtocolHacksOnYourServer = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2) || PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_21_2);
+    // On 1.8 servers Via sends one of these for every tick a 1.21.2+ client doesn't move in, also while it's still loading
+    private final boolean isFlyingFromVia = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2) && PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_9);
 
     public BadPacketsE(GrimPlayer player) {
         super(player);
@@ -26,6 +28,8 @@ public class BadPacketsE extends Check implements PacketReceiveListener {
 
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
+        if (isFlyingFromVia && event.getPacketType() == PacketType.Play.Client.PLAYER_FLYING) return;
+
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION ||
                 event.getPacketType() == PacketType.Play.Client.PLAYER_POSITION) {
             noReminderTicks = 0;
