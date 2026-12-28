@@ -109,7 +109,7 @@ def one(p, k):
     flat = 'minecraft\\:flat' if t >= (1, 19) else 'flat' if t >= (1, 16) else 'FLAT'
     y = -60 if t >= (1, 18) else 4
     open(d + '/eula.txt', 'w').write('eula=true\n')
-    open(d + '/server.properties', 'w').write(f'online-mode=false\nwhite-list=false\nserver-port={port}\nlevel-type={flat}\nspawn-protection=0\nview-distance=4\nsimulation-distance=4\n'
+    open(d + '/server.properties', 'w').write(f'online-mode=false\nwhite-list=false\nserver-port={port}\nlevel-type={flat}\nspawn-protection=16\nview-distance=4\nsimulation-distance=4\n'
         'use-native-transport=false\ndifficulty=easy\ngamemode=survival\nspawn-monsters=false\nspawn-animals=false\ngenerate-structures=false\nmax-tick-time=-1\nenable-rcon=false\n')
     log = open(d + '/console.log', 'wb')
     srv = subprocess.Popen([java, '-DPaper.IgnoreJavaVersion=true', '-Dterminal.jline=false', '-Dterminal.ansi=false', '-Djline.terminal=jline.UnsupportedTerminal', '-Xms512M', '-Xmx1536M',
@@ -140,16 +140,21 @@ def one(p, k):
         cmd(f'gamemode survival {name}' if new else f'gamemode 0 {name}'); SH = 'diamond_shovel'
         # looking at the ground ahead, straight down, straight down with a slow tool. pitch, item, movement keys, how long the key is held
         W, S, J, N = ('down', 'forward'), ('down', 'sprint'), ('down', 'jump'), ('down', 'sneak')
-        A = {'dig ahead, walking': (50, SH, [(24, *W)], 60), 'dig straight down': (90, SH, [], 60), 'dig straight down, no tool': (90, 'stick', [], 110), 'dig down, walking': (70, SH, [(24, *W)], 60), 'dig ahead, sprinting': (50, SH, [(22, *W), (23, *S)], 60), 'dig down, instantly': (90, 'EFF5', [], 60), 'dig down, instantly, walking': (75, 'EFF5', [(24, *W)], 60), 'dig down, jumping': (90, SH, [(24, *J)], 70), 'dig down, sneaking': (75, SH, [(22, *N), (24, *W)], 60)}
+        A = {'dig ahead, walking': (50, SH, [(24, *W)], 60), 'dig straight down': (90, SH, [], 60), 'dig straight down, no tool': (90, 'stick', [], 110), 'dig down, walking': (70, SH, [(24, *W)], 60), 'dig ahead, sprinting': (50, SH, [(22, *W), (23, *S)], 60), 'dig down, instantly': (90, 'EFF5', [], 60), 'dig down, instantly, walking': (75, 'EFF5', [(24, *W)], 60), 'dig down, jumping': (90, SH, [(24, *J)], 70), 'dig down, sneaking': (75, SH, [(22, *N), (24, *W)], 60),
+             'dig down, instantly, right after switching': (90, 'EFF5', [], 40),
+             'build up': (90, 'dirt', [(30, *J)], 60, 'use'), 'place ahead, walking': (55, 'dirt', [(24, *W)], 50, 'use'), 'dig down, protected': (90, SH, [], 60), 'dig ahead, walking, protected': (50, SH, [(24, *W)], 60), 'dig down, instantly, protected': (90, 'EFF5', [], 60)}
         ACTS = os.environ.get('ACTS', '').split('|') if os.environ.get('ACTS') else list(A)
-        cmd(f'fill -2 {y + 19} -14 2 {y + 19} -10 minecraft:stone'); time.sleep(.3)
+        for X in (0, 40): cmd(f'fill {X - 2} {y + 19} -14 {X + 2} {y + 19} -10 minecraft:stone')
+        cmd('op Notch'); cmd(f'setworldspawn 40 {y + 20} 0'); time.sleep(.5)
         for rep in range(int(os.environ.get('REPS', '4'))):
-            for act, (pitch, item, keys2, hold) in A.items():
+            for act, (pitch, item, keys2, hold, *key) in A.items():
+                key = key[0] if key else 'attack'
                 if act not in ACTS: continue
-                cmd(f'tp {name} 0.5 {y + 20} -11.5 0 0'); time.sleep(.4); cmd(f'clear {name}'); cmd(f'fill -4 {y} -4 4 {y + 26} 12 minecraft:air'); cmd(f'fill -4 {y} -4 4 {y + 19} 12 minecraft:dirt'); cmd(f'fill -4 {y} 13 4 {y + 19} 26 minecraft:dirt'); cmd(f'fill -4 {y + 20} 13 4 {y + 26} 26 minecraft:air')
-                time.sleep(.5); cmd(f'tp {name} 0.5 {y + 20} 0.5 0 0'); cmd(give(0, item, 1) if item != 'EFF5' else give(0, 'diamond_shovel', '1 0 {ench:[{id:32s,lvl:5s}]}') if not new else give(0, 'diamond_shovel{Enchantments:[{id:"minecraft:efficiency",lvl:5}]}', 1))
+                X = 40 if 'protected' in act else 0
+                cmd(f'tp {name} {X + .5} {y + 20} -11.5 0 0'); time.sleep(.4); cmd(f'clear {name}'); cmd(f'fill {X - 4} {y} -4 {X + 4} {y + 26} 12 minecraft:air'); cmd(f'fill {X - 4} {y} -4 {X + 4} {y + 19} 12 minecraft:dirt'); cmd(f'fill {X - 4} {y} 13 {X + 4} {y + 19} 26 minecraft:dirt'); cmd(f'fill {X - 4} {y + 20} 13 {X + 4} {y + 26} 26 minecraft:air')
+                time.sleep(.5); cmd(f'tp {name} {X + .5} {y + 20} 0.5 0 0'); cmd(give(2, item, 64 if item == 'dirt' else 1) if item != 'EFF5' else give(2, 'diamond_shovel', '1 0 {ench:[{id:32s,lvl:5s}]}') if not new else give(2, 'diamond_shovel{Enchantments:[{id:"minecraft:efficiency",lvl:5}]}', 1))
                 if t != (1, 9, 4): cmd(f'effect give {name} minecraft:saturation 60 1 true' if new else f'effect {name} minecraft:saturation 60 1 true')      # 1.9.4 kicks for an effect
-                time.sleep(1.3); cmd(f'say flight {act}'); n = len(con()); ev = [(4, 'grab', 'on'), (6, 'look', f'0 {pitch}')] + keys2 + [(30, 'down', 'attack'), (30 + hold, 'up', 'attack')] + [(32 + hold, 'up', x[2]) for x in keys2] + [(36 + hold, 'grab', 'off'), (50 + hold, 'end', '')]
+                time.sleep(1.3); cmd(f'say flight {act}'); n = len(con()); ev = [(4, 'grab', 'on'), (6, 'look', f'0 {pitch}'), (29 if 'switching' in act else 8, 'press', 'hotbar 2'), (40 + hold, 'press', 'hotbar 0')] + keys2 + [(30, 'down', key), (30 + hold, 'up', key)] + [(32 + hold, 'up', x[2]) for x in keys2] + [(44 + hold, 'grab', 'off'), (56 + hold, 'end', '')]
                 open(f'/tmp/{p}.sched', 'w').write('\n'.join(f'{a} {b} {c}'.strip() for a, b, c in sorted(ev, key=lambda e: e[0])) + '\n')
                 k3 = subprocess.run(['/opt/jdk/bin/java', '-cp', '/stage/cobweb', 'KeyDriver', f'/tmp/{p}.sched'], env=dict(os.environ, JDWP_PORT=str(jdwp)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=90)
                 time.sleep(.6); f = re.findall(re.escape(name) + r' (?:§.)*failed (\w+)\*? \(x\d+\) ?([^\n]{0,70})', con()[n:]); c2 = {}
