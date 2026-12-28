@@ -1,9 +1,9 @@
-name: probe-old-server-play
+name: probe-old-server-acts
 # GrimAnticheat/Grim #3139 (item use resets through the server's packet queue) on many server versions: 2.0, the PR on it, and the PR with
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/old-server-play']
+    branches: ['probe/old-server-acts']
 permissions:
   contents: read
   actions: read
@@ -15,10 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: stock, name: 'p0', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52209823602', script: oldplay, base: '1000'}
-          - {b: stock, name: 'p1', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52209823602', script: oldplay, base: '1100'}
-          - {b: stock, name: 'p2', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52209823602', script: oldplay, base: '1200'}
-          - {b: stock, name: 'p3', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52209823602', script: oldplay, base: '1300'}
+          - {b: stock, name: 'a0', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52209823602', script: oldacts, base: '0'}
+          - {b: stock, name: 'a1', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52209823602', script: oldacts, base: '1'}
+          - {b: stock, name: 'a2', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52209823602', script: oldacts, base: '2'}
+          - {b: stock, name: 'a3', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52209823602', script: oldacts, base: '3'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
