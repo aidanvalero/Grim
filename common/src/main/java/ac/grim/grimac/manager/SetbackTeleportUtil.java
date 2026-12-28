@@ -71,9 +71,9 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     @Getter
     private SetBackData requiredSetBack = null;
     private long lastWorldResync = 0;
-    // 1.20.2+ clients join in the configuration phase, and until that's over Via only lets pings through from servers up to 1.20.1
-    // So they've already answered up to here when they get the teleports from before it
-    private int lastTransactionInConfiguration = -1;
+    // 1.20.2+ clients join in the configuration phase. Via holds everything back on servers up to 1.20.1 until that's over, and pings we
+    // send while it sends all of that get there first. So they've already answered up to here when they get the teleports from before it
+    private int answeredBeforeFirstTeleport = -1;
 
     public SetbackTeleportUtil(GrimPlayer player) {
         super(player);
@@ -340,9 +340,9 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         TeleportAcceptData teleportData = new TeleportAcceptData();
 
         int received = player.lastTransactionReceived.get();
-        if (lastTransactionInConfiguration == -1) {
+        if (answeredBeforeFirstTeleport == -1) {
             boolean isTeleportHeldBack = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20_2) && PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_20_2);
-            lastTransactionInConfiguration = isTeleportHeldBack ? received : 0;
+            answeredBeforeFirstTeleport = isTeleportHeldBack ? received : 0;
         }
 
         TeleportData teleportPos;
@@ -357,7 +357,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             double yRoundingTolerance = player.getClientVersion().isOlderThan(ClientVersion.V_1_8) ? 1e-7 : 0; // 1.7 rounding
             boolean closeEnoughY = Math.abs(clamped.getY() - y) <= yRoundingTolerance + threshold;
             boolean correctRotations = teleportPos.isValidRotation(player.getClientVersion(), yaw, pitch);
-            boolean correctTransaction = received == teleportPos.getTransaction() || teleportPos.getTransaction() < lastTransactionInConfiguration;
+            boolean correctTransaction = received == teleportPos.getTransaction() || teleportPos.getTransaction() < answeredBeforeFirstTeleport;
 
             if (correctTransaction && Math.abs(clamped.getX() - x) <= threshold && closeEnoughY && Math.abs(clamped.getZ() - z) <= threshold && correctRotations) {
                 pendingTeleports.poll();

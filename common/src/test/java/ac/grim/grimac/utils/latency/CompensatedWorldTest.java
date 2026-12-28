@@ -23,6 +23,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
 import io.github.retrooper.packetevents.impl.netty.NettyManagerImpl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -82,15 +83,18 @@ class CompensatedWorldTest {
         assertEquals(type, world.getBlock(BLOCK).getType());
     }
 
-    // Up to 1.18.2 its Via that confirms, with the newest sequence and not one by one
+    private static void placeDirt(CompensatedWorld world) {
+        world.addToCache(new Column(0, 0, new BaseChunk[16], new long[16], 0), 0, 0, null);
+        world.updateBlock(BLOCK, StateTypes.DIRT.createBlockState(CompensatedWorld.blockVersion).getGlobalId());
+    }
+
+    // Up to 1.18.2 it's Via that confirms, with the newest sequence and not one by one
     @ParameterizedTest
     @EnumSource(value = ServerVersion.class, names = {"V_1_8_8", "V_1_12_2", "V_1_18_2", "V_26_3"})
     void predictionsLastUntilTheyGetConfirmed(ServerVersion version) {
         CompensatedWorld world = new CompensatedWorld(player);
         when(server.getVersion()).thenReturn(version);
-        world.addToCache(new Column(0, 0, new BaseChunk[16], new long[16], 0), 0, 0, null);
-        int dirt = StateTypes.DIRT.createBlockState(CompensatedWorld.blockVersion).getGlobalId();
-        world.updateBlock(BLOCK, dirt);
+        placeDirt(world);
 
         breakBlock(world, 5);
         world.handlePredictionConfirmation(0); // cancelling a dig has no sequence, and Via confirms that one too
@@ -103,5 +107,21 @@ class CompensatedWorldTest {
         world.updateBlock(BLOCK, 0);
         world.handlePredictionConfirmation(8);
         assertBlock(StateTypes.AIR, world);
+    }
+
+    // ViaFabric confirms as soon as it reads the dig, so before we know about it
+    @Test
+    void confirmedBeforeItsPredicted() {
+        CompensatedWorld world = new CompensatedWorld(player);
+        when(server.getVersion()).thenReturn(ServerVersion.V_1_18_2);
+        placeDirt(world);
+        doAnswer(call -> player.lastTransactionSent.incrementAndGet()).when(player).sendTransaction();
+
+        world.handlePredictionConfirmation(5);
+        breakBlock(world, 5);
+        assertBlock(StateTypes.AIR, world);
+        player.lastTransactionReceived.set(1);
+        player.latencyUtils.handleNettySyncTransaction(1);
+        assertBlock(StateTypes.DIRT, world);
     }
 }
