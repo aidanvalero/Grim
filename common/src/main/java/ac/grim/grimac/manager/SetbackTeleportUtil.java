@@ -72,7 +72,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     private SetBackData requiredSetBack = null;
     private long lastWorldResync = 0;
     // 1.20.2+ clients join in the configuration phase, and until that's over Via only lets pings through from servers up to 1.20.1
-    // So they've already answered this transaction when they get the teleports from before it
+    // So they've already answered up to here when they get the teleports from before it
     private int lastTransactionInConfiguration = -1;
 
     public SetbackTeleportUtil(GrimPlayer player) {
@@ -357,7 +357,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             double yRoundingTolerance = player.getClientVersion().isOlderThan(ClientVersion.V_1_8) ? 1e-7 : 0; // 1.7 rounding
             boolean closeEnoughY = Math.abs(clamped.getY() - y) <= yRoundingTolerance + threshold;
             boolean correctRotations = teleportPos.isValidRotation(player.getClientVersion(), yaw, pitch);
-            boolean correctTransaction = received == teleportPos.getTransaction() || received == lastTransactionInConfiguration && received > teleportPos.getTransaction();
+            boolean correctTransaction = received == teleportPos.getTransaction() || teleportPos.getTransaction() < lastTransactionInConfiguration;
 
             if (correctTransaction && Math.abs(clamped.getX() - x) <= threshold && closeEnoughY && Math.abs(clamped.getZ() - z) <= threshold && correctRotations) {
                 pendingTeleports.poll();
