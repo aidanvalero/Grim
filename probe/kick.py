@@ -32,7 +32,7 @@ def via():
 
 def one(p, k):
     p0 = p.removesuffix('+pe'); kind, v = p0.split('-', 1); t = tuple(int(x) for x in v.split('.')); name = f'L{k}' + re.sub(r'\W', '', p)[-12:]
-    d, port, jdwp, front, lagf = f'/srv/{p}', 25600 + k, 5006 + k, 25700 + k, f'/tmp/lag-{k}'
+    d, port, jdwp, front, lagf = f'/srv/{p.replace("+", "-")}', 25600 + k, 5006 + k, 25700 + k, f'/tmp/lag-{k}'
     os.makedirs(d + '/plugins'); r = {'platform': p, 'starts': 'no', 'grim': 'no', 'in': 'no', 'eaten': '-', 'commands': '-', 'flags': '-', 'errors': '-', 'first': ''}
     if kind == 'spigot': open(d + '/server.jar', 'wb').write(open(f'/probe2/{p0}.jar', 'rb').read())
     else: open(d + '/server.jar', 'wb').write(get(json.loads(get(f'https://fill.papermc.io/v3/projects/{kind}/versions/{v}/builds'))[0]['downloads']['server:default']['url']))
@@ -65,7 +65,7 @@ def one(p, k):
         lag('0 0')
         if not until(r'Done \([\d.,]+ ?m?s\)', 300): raise RuntimeError('server never got to Done')
         r['starts'] = 'yes'; r['grim'] = 'yes' if re.search(r'(?i)grim', con()) and not re.search(r'(?i)error occurred while enabling grim|could not load.*grim|disabling grimac|\[GrimAC\] Failed to start', con()) else 'no'
-        os.makedirs(f'/mc/{p}'); open(f'/mc/{p}/options.txt', 'w').write(open('/stage/options.txt').read())
+        os.makedirs(f'/mc/{p.replace("+", "-")}'); open(f'/mc/{p.replace("+", "-")}/options.txt', 'w').write(open('/stage/options.txt').read())
         hits = []; joins = 0
         def join():
             nonlocal cl, joins, relay
@@ -76,7 +76,7 @@ def one(p, k):
             joins += 1
             if relay: relay.kill()
             relay = subprocess.Popen(['python3', '-I', '/stage/fuzz/hold_join.py', str(front), str(port), '/dev/null', '0'], env=dict(os.environ, HOLD_LAG_FILE=lagf), stdout=open(f'{OUT}/relay-{p}.log', 'ab'), stderr=subprocess.STDOUT); time.sleep(1)
-            cl = subprocess.Popen(['/opt/pmc/bin/portablemc', '--main-dir', '/cache/mc', 'start', '--mc-dir', f'/mc/{p}', CLIENT, '-u', name, '--join-server', 'localhost', '--join-server-port', str(front),
+            cl = subprocess.Popen(['/opt/pmc/bin/portablemc', '--main-dir', '/cache/mc', 'start', '--mc-dir', f'/mc/{p.replace("+", "-")}', CLIENT, '-u', name, '--join-server', 'localhost', '--join-server-port', str(front),
                                    '--jvm', '/opt/jdk/bin/java', '--resolution', '320x240'], stdout=open(f'{OUT}/client-{p}.log', 'ab'), stderr=subprocess.STDOUT, start_new_session=True,
                                   env=dict(os.environ, JAVA_TOOL_OPTIONS=f'-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:{jdwp}'))
             end = time.time() + 200
@@ -114,7 +114,7 @@ def one(p, k):
     try: srv.wait(30)
     except subprocess.TimeoutExpired: os.killpg(srv.pid, signal.SIGKILL)
     open(f'{OUT}/{p}.log', 'w', encoding='utf-8').write(c if len(c) < 9000000 else c[:150000] + '\n[...]\n' + c[-250000:])
-    subprocess.run(['rm', '-rf', d, f'/mc/{p}'])
+    subprocess.run(['rm', '-rf', d, f'/mc/{p.replace("+", "-")}'])
     return r
 
 
