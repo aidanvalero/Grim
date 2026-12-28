@@ -84,7 +84,7 @@ def one(p, k):
                 else: cmd(f'fill 0 {y} 0 0 {H - 1} 0 {block}'); cmd(f'tp {name} 0.5 {H} 0.5 0 90')
                 cmd(f'replaceitem entity {name} slot.hotbar.0 {tool}'); cmd(f'effect {name} minecraft:saturation 60 1 true'); time.sleep(1.2); n = len(con())
                 look = '0 58' if button else '0 90'
-                open(f'/tmp/{p}.sched', 'w').write('\n'.join(['0 press hotbar 0', '1 grab on', f'3 look {look}', '10 down attack', f'{10 + hold} up attack', f'{16 + hold} grab off', f'{18 + hold} end']) + '\n')
+                open(f'/tmp/{p}.sched', 'w').write('\n'.join(['1 grab on', f'3 look {look}', '10 down attack', f'{10 + hold} up attack', f'{16 + hold} grab off', f'{18 + hold} end']) + '\n')
                 k3 = subprocess.run(['/opt/jdk/bin/java', '-cp', '/stage/cobweb', 'KeyDriver', f'/tmp/{p}.sched', f'/tmp/{p}.names'], env=dict(os.environ, JDWP_PORT=str(jdwp)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
                 time.sleep(.6); f = re.findall(re.escape(name) + r' (?:§.)*failed ([^\n]{1,90})', con()[n:]); n2 = len(con())
                 cmd(f'testforblock 0 {y if button else H - 1} {1 if button else 0} minecraft:air'); time.sleep(.3); gone = 'Successfully' in con()[n2:] or 'successful' in con()[n2:].lower()
