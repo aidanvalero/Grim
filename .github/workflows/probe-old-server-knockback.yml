@@ -1,9 +1,9 @@
-name: probe-old-server-acts
+name: probe-old-server-knockback
 # GrimAnticheat/Grim #3139 (item use resets through the server's packet queue) on many server versions: 2.0, the PR on it, and the PR with
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/old-server-acts']
+    branches: ['probe/old-server-knockback']
 permissions:
   contents: read
   actions: read
@@ -15,10 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: stock, name: 'a0', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52209823602', script: oldacts, base: '0'}
-          - {b: stock, name: 'a1', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52209823602', script: oldacts, base: '1'}
-          - {b: stock, name: 'a2', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52209823602', script: oldacts, base: '2'}
-          - {b: stock, name: 'a3', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52209823602', script: oldacts, base: '3'}
+          - {b: stock, name: 'k0', group: 'paper-1.8.8 paper-1.9.4', art: 'jars', rid: '52212013796', script: oldkb, base: '0'}
+          - {b: stock, name: 'k1', group: 'paper-1.11.2 paper-1.12.2', art: 'jars', rid: '52212013796', script: oldkb, base: '0'}
+          - {b: pr, name: 'k0', group: 'paper-1.8.8 paper-1.9.4', art: 'jars', rid: '52212013796', script: oldkb, base: '0'}
+          - {b: pr, name: 'k1', group: 'paper-1.11.2 paper-1.12.2', art: 'jars', rid: '52212013796', script: oldkb, base: '0'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
