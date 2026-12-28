@@ -21,7 +21,6 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAc
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.List;
 import java.util.Set;
 
 public class PreViaCheckManagerListener extends PacketListenerAbstract {
@@ -100,11 +99,10 @@ public class PreViaCheckManagerListener extends PacketListenerAbstract {
         if (packetType == PacketType.Play.Server.UPDATE_ATTRIBUTES && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21)
                 && PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_21)) {
             final WrapperPlayServerUpdateAttributes attributes = new WrapperPlayServerUpdateAttributes(event);
-            final List<WrapperPlayServerUpdateAttributes.Property> enchantments = attributes.getEntityId() != player.entityID ? List.of()
-                    : attributes.getProperties().stream().filter(property -> ENCHANTMENT_ATTRIBUTES.contains(property.getAttribute())).toList();
-            if (!enchantments.isEmpty()) {
+            if (attributes.getEntityId() == player.entityID && attributes.getProperties().stream().anyMatch(property -> ENCHANTMENT_ATTRIBUTES.contains(property.getAttribute()))) {
                 player.sendTransaction();
-                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> player.compensatedEntities.updateAttributes(player.entityID, enchantments));
+                // All of them, after a respawn it resets the movement speed too
+                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> player.compensatedEntities.updateAttributes(player.entityID, attributes.getProperties()));
             }
         }
 
