@@ -1049,6 +1049,25 @@ def steer(rng, ev, t0, t1):
     ev += [(t1, 'up', k) for k in down]
 
 
+def boat_piston(seed):
+    # 12-28, issue 3090 (26.2): steering a boat on a flying machine flags AimModulo360 over and over. The rider has turned around once, so their yaw and the boat's are a full
+    # turn apart. Even seeds: pistons under the boat push it up and let it down again, odd: the same without the pistons moving
+    def make(client):
+        rng = random.Random(3_090_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'bp{client}'
+        yaw = rng.choice((-1, 1)) * rng.uniform(190, 300); boat = (yaw + 180) % 360 - 180
+        ev = [(1, 'grab', 'on'), (3, 'flick', f'{yaw / 2:.1f} 20.0'), (6, 'flick', f'{yaw:.1f} 20.0'),
+              (8, 'rcon', f'summon minecraft:oak_boat {ox + 0.5} {y + 2} {oz + 6.5} {{Rotation:[{boat:.1f}f,0.0f],Tags:["{tag}"]}}'), (16, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+        steer(rng, ev, 26, 190)
+        under = f'{ox - 4} {y} {oz + 2} {ox + 4} {y} {oz + 10}'
+        if seed % 2 == 0: ev += [e for t in range(34, 186, 20) for e in ((t, 'rcon', f'fill {under} minecraft:redstone_block'), (t + 10, 'rcon', f'fill {under} minecraft:stone'))]
+        ev += [(196, 'down', 'sneak'), (200, 'up', 'sneak'), (206, 'grab', 'off')]
+        clean = [f'kill @e[tag={tag}]', f'fill {under} minecraft:stone']
+        return {'build': [('fill', (-4, 0, 2, 4, 0, 10), 'stone'), ('fill', (-4, 1, 2, 4, 1, 10), 'piston[facing=up]')], 'effects': [], 'yaw': 0.0, 'ticks': 210, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
 def short_way(ev):
     # the same directions, each one the short way round from the one before. No mouse turns over 320 degrees in a tick, and AimModulo360 flags whoever does
     last, out = 0.0, []
@@ -1436,6 +1455,7 @@ BY_NAME.update({f'boom-takeover-{k}-{v}': {'make': hit_takeover(k, True), 'versi
 BY_NAME.update({f'ride-hit-{k}': {'make': ride_hit(k), 'expect': 'nothing: an honest hit'} for k in range(24)})
 BY_NAME.update({f'ride-hit-{k}-{v}': {'make': ride_hit(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 BY_NAME.update({f'ride-knock-{k}-{v}': {'make': ride_hit(k, True), 'version': v, 'expect': 'nothing: an honest hit'} for v in ('1.14.4', '1.18.1', '1.21.1') for k in range(24)})
+BY_NAME.update({f'boat-piston-{k}': {'make': boat_piston(k), 'expect': 'nothing: an honest boat'} for k in range(48)})
 BY_NAME.update({f'boat-boom-{k}': {'make': boat_boom(k), 'expect': 'nothing: an honest boat'} for k in range(24)})
 BY_NAME.update({f'boat-boom-{k}-{v}': {'make': boat_boom(k), 'version': v, 'expect': 'the same as on 26.3'} for v in ('1.18.1', '1.21.4', '1.21.8') for k in range(24)})
 BY_NAME.update({f'ride-fresh-{k}': {'make': ride_fresh(k), 'expect': 'nothing: an honest rider'} for k in range(24)})
