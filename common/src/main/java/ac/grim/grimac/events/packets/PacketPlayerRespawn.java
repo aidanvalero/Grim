@@ -76,6 +76,17 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
         return (respawn.getKeptData() & flag) != 0;
     }
 
+    private boolean keepsAttributes(GrimPlayer player, WrapperPlayServerRespawn respawn) {
+        // 1.15 clients always copy them to the new player
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_15) && player.getClientVersion().isOlderThan(ClientVersion.V_1_16)) {
+            return true;
+        }
+
+        // Older clients never do, but if a 1.16+ server says to keep them ViaBackwards sends them again
+        return (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16) || PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_16))
+                && this.hasFlag(respawn, KEEP_ATTRIBUTES);
+    }
+
     @Override
     public void onPacketSend(PacketSendEvent event) {
         if (event.getPacketType() == PacketType.Play.Server.UPDATE_HEALTH) {
@@ -253,9 +264,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     player.compensatedWorld.setDimension(respawn.getDimensionType(), event.getUser());
                 }
 
-                // Clients before 1.15 never keep them, 1.15 always does and since 1.16 it's up to the server
-                if (player.getClientVersion().isOlderThan(ClientVersion.V_1_15)
-                        || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16) && !this.hasFlag(respawn, KEEP_ATTRIBUTES)) {
+                if (!this.keepsAttributes(player, respawn)) {
                     // Reset attributes if not kept
                     player.compensatedEntities.self.resetAttributes();
                     player.compensatedEntities.hasSprintingAttributeEnabled = false;
