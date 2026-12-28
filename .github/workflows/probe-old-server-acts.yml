@@ -3,7 +3,7 @@ name: probe-old-server-acts
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/kick-2']
+    branches: ['probe/kick-3']
 permissions:
   contents: read
   actions: read
@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: {repository: GrimAnticheat/Grim, ref: 'fa128eb0d', path: grim, fetch-depth: 0, persist-credentials: false}
+        with: {repository: GrimAnticheat/Grim, ref: 'fa128eb0dd10b462864fd30e39621b7828e42280', path: grim, fetch-depth: 0, persist-credentials: false}
       - run: git clone -q --branch fix/packets-past-via https://github.com/aidanvalero/packetevents.git pe
       - uses: actions/cache@v4
         with: {path: gradle-home, key: 'gradle-join-${{ github.run_id }}', restore-keys: gradle-}
