@@ -27,7 +27,7 @@ def via():
 
 
 def one(p, k):
-    p, CLIENT = p.split(':'); ct = tuple(int(x) for x in CLIENT.split('.')); kind, v = p.split('-', 1); t = tuple(int(x) for x in v.split('.')); name = f'L{k}' + re.sub(r'\W', '', p)[-12:]
+    p, CLIENT = p.split(':'); ct = tuple(int(x) for x in CLIENT.split('.')); kind, v = p.split('-', 1); t = tuple(int(x) for x in v.split('.')); name = f'AidanFuzz{k + 1}'
     d, port, jdwp, front, lagf = f'/srv/{p}-{CLIENT}', 25600 + k, 5006 + k, 25700 + k, f'/tmp/lag-{k}'
     os.makedirs(d + '/plugins'); r = {'platform': f'{p}:{CLIENT}', 'starts': 'no', 'grim': 'no', 'in': 'no', 'eaten': '-', 'commands': '-', 'flags': '-', 'errors': '-', 'first': ''}
     if kind == 'spigot': os.link(f'/probe2/{p}.jar', d + '/server.jar') if os.stat('/probe2').st_dev == os.stat(d).st_dev else open(d + '/server.jar', 'wb').write(open(f'/probe2/{p}.jar', 'rb').read())
@@ -96,9 +96,9 @@ def one(p, k):
         cmd(f'rig world {name} first'); time.sleep(4)      # stone below, the floor is one block thick and the sand would fall
         for x in (-2, 0, 2):
             for y3, b3 in ((99, 'stone'), (100, 'sand'), (101, 'cactus'), (102, 'cactus')): cmd(f'setblock {x} {y3} 4 minecraft:{b3}'); time.sleep(.1)
-        for ms in ('0 0', '145 155'):
+        for ms in ('145 155',):
             lag(ms); time.sleep(1.5); g = 'no ping' if ms == '0 0' else '300 ms'
-            for seed in range(14):
+            for seed in [9, 9, 9, 9] + list(range(14, 40)):
                 q = random.Random(f'cactus-{seed}'); ev, t3, first = [(1, 'grab', 'on'), (2, 'look', '0 0')], 3, True
                 while t3 < 180:
                     a3 = q.randint(16, 20) if first else q.randint(5, 12); first = False; n3 = q.randint(2, 9); side = q.choice([None, None, 'left', 'right']); ev.append((t3, 'down', 'forward'))
@@ -106,12 +106,12 @@ def one(p, k):
                     if side: ev += [(t3 + a3 - 2, 'down', side), (t3 + a3 + 1, 'up', side)]
                     ev += [(t3 + a3, 'up', 'forward'), (t3 + a3 + q.choice([0, 0, 1]), 'down', 'back'), (t3 + a3 + 1 + n3, 'up', 'back')]; t3 += a3 + n3 + q.randint(2, 6)
                 ev += [(196, 'up', z) for z in ('forward', 'back', 'left', 'right', 'sprint')] + [(200, 'grab', 'off'), (203, 'end', '')]
-                clear(); cmd(f'rig world {name} first'); cmd(f'effect give {name} minecraft:regeneration 600 4 true' if new else f'effect {name} minecraft:regeneration 600 4 true'); time.sleep(2.2); n = len(con()); h0 = hurt()
+                cmd(f'say FUZZ c{k + 1} s{len(hits) + 1} start'); clear(); cmd(f'rig world {name} first'); cmd(f'effect give {name} minecraft:regeneration 600 4 true' if new else f'effect {name} minecraft:regeneration 600 4 true'); time.sleep(2.2); n = len(con()); h0 = hurt()
                 open(f'/tmp/{p}-{CLIENT}.sched', 'w').write('\n'.join(f'{x} {y2} {c}'.strip() for x, y2, c in sorted(ev, key=lambda e: e[0])) + '\n')
                 o = subprocess.run(['/opt/jdk/bin/java', '-cp', '/stage/cobweb', 'KeyDriver', f'/tmp/{p}-{CLIENT}.sched'] + ([f'/tmp/{p}-{CLIENT}.names'] if ct < (26,) else []), env=dict(os.environ, JDWP_PORT=str(jdwp)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=90).stdout
-                time.sleep(1.2); h1 = hurt(); f = re.findall(re.escape(name) + r' (?:§.)*failed (\w+)\*? \(x\d+\) ?([^\n]{0,40})', con()[n:]); c2 = {}
+                time.sleep(1.2); cmd(f'say FUZZ c{k + 1} s{len(hits) + 1} end'); h1 = hurt(); f = re.findall(re.escape(name) + r' (?:§.)*failed (\w+)\*? \(x\d+\) ?([^\n]{0,40})', con()[n:]); c2 = {}
                 for x, v2 in f: c2.setdefault(x, []).append(v2.strip())
-                if ms == '0 0' and seed == 1 and h1 == 0: raise RuntimeError('two flights and no cactus touched')
+                if len(hits) == 1 and h1 == 0: raise RuntimeError('two flights and no cactus touched')
                 hits.append(f'{g}, cactus {seed} / damage {h1 - h0}, flags ' + (', '.join(f'{x} {len(v2)} ({v2[0]})' for x, v2 in c2.items()) or 'none') + ('' if 'done' in o else ' DRIVER ' + o[-160:].replace('\n', ' '))); print(p, LABEL, hits[-1], flush=True)
         r['eaten'] = ' ; '.join(hits)
     except Exception as e: r['first'] = f'{type(e).__name__}: {e}'[:200]
