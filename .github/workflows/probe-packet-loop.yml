@@ -3,13 +3,18 @@ name: probe-packet-loop
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/packet-loop']
+    branches: ['probe/packet-loop-2']
 permissions:
   contents: read
 jobs:
   jars:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      matrix:
+        include:
+          - {b: pr, from: 'https://github.com/GrimAnticheat/Grim.git', ref: refs/pull/3139/head}
+          - {b: patched, from: 'https://github.com/aidanvalero/Grim.git', ref: packet-loop-old-folia}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -18,55 +23,60 @@ jobs:
         with: {path: gradle-home, key: 'gradle-${{ github.run_id }}', restore-keys: gradle-}
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
-        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
-      - name: build 2.0, the PR on it and the patched PR on it
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha}
+      - name: build it merged into 2.0
         run: |
           set -o pipefail
-          mkdir -p jars patched gradle-home
-          for x in "jars 3139" "patched aidanvalero/Grim:packet-loop-platforms"; do
-            set -- $x
-            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
-              -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/$1:/out" grim-ci \
-              bash /build_grim.sh /grim /out 2.0 "$2" | tee -a "$GITHUB_STEP_SUMMARY"
-            git -C grim reset -q --hard
-          done
-          cp patched/pr.jar jars/patched.jar; sha256sum jars/*.jar
+          mkdir -p jars gradle-home
+          git -C grim fetch -q ${{ matrix.from }} ${{ matrix.ref }}
+          echo "${{ matrix.b }}: $(git -C grim log -1 --format='%h %s' FETCH_HEAD) on $(git -C grim rev-parse --short HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          git -C grim -c user.name=rig -c user.email=rig@localhost merge -q --no-edit FETCH_HEAD
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
+            -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
+            bash /build_grim.sh /grim /out "$(git -C grim rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          mv jars/stock.jar jars/${{ matrix.b }}.jar; sha256sum jars/*.jar
       - uses: actions/upload-artifact@v4
-        with: {name: jars, path: jars/}
+        with: {name: 'jar-${{ matrix.b }}', path: jars/}
   run:
     needs: jars
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {name: paper-stock, builds: stock, group: paper}
-          - {name: paper-pr, builds: pr, group: paper}
-          - {name: paper-patched, builds: patched, group: paper}
-          - {name: folia-stock, builds: stock, group: folia}
-          - {name: folia-pr, builds: pr, group: folia}
-          - {name: folia-patched, builds: patched, group: folia}
-          - {name: spigot, builds: 'stock pr patched', group: spigot}
+          - {b: pr, name: folia-a, group: 'folia-1.19.4 folia-1.20.1 folia-1.20.2 folia-1.20.4'}
+          - {b: pr, name: folia-b, group: 'folia-1.20.6 folia-1.21.4 folia-1.21.5 folia-1.21.6'}
+          - {b: pr, name: folia-c, group: 'folia-1.21.8 folia-1.21.11 folia-26.1.2 folia-26.2 folia-26.3'}
+          - {b: pr, name: paper-a, group: 'paper-1.8.8 paper-1.9.4 paper-1.10.2 paper-1.11.2 paper-1.12.2 paper-1.13.2'}
+          - {b: pr, name: paper-b, group: 'paper-1.15.2 paper-1.16.5 paper-1.17.1 paper-1.18.2 paper-1.19.4 paper-1.20.1'}
+          - {b: pr, name: paper-c, group: 'paper-1.20.4 paper-1.20.6 paper-1.21.1 paper-1.21.4 paper-1.21.8 paper-1.21.10'}
+          - {b: pr, name: paper-d, group: 'paper-1.21.11 paper-26.1.2 paper-26.2 paper-26.3 paper-26.4.1'}
+          - {b: pr, name: spigot-a, group: 'spigot-1.21.10'}
+          - {b: pr, name: spigot-b, group: 'spigot-1.21.11'}
+          - {b: pr, name: spigot-c, group: 'spigot-1.21.8 spigot-26.3'}
+          - {b: patched, name: folia-a, group: 'folia-1.19.4 folia-1.20.1 folia-1.20.2 folia-1.20.4'}
+          - {b: patched, name: folia-b, group: 'folia-1.20.6 folia-1.21.4 folia-1.21.5 folia-1.21.6'}
+          - {b: patched, name: folia-c, group: 'folia-1.21.8 folia-1.21.11 folia-26.1.2 folia-26.2 folia-26.3'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: jars, path: jars}
+        with: {name: 'jar-${{ matrix.b }}', path: jars}
       - uses: actions/cache@v4
         with: {path: mc-cache, key: mc-probe-old-26.4.1-26.3-portablemc-5.0.6-v1}
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
-        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: 'type=gha,mode=max,ignore-error=true'}
-      - if: matrix.name == 'spigot'
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: ''}
+      - if: startsWith(matrix.name, 'spigot')
         uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '21'}
-      - if: matrix.name == 'spigot'
+      - if: startsWith(matrix.name, 'spigot')
         uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '25'}
-      - if: matrix.name == 'spigot'
+      - if: startsWith(matrix.name, 'spigot')
         name: build spigot
         run: |
-          GROUP=$(cat probe/groups/spigot)
+          GROUP='${{ matrix.group }}'
           mkdir bt && cd bt && curl -fsSL -o BuildTools.jar https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar
           for p in $GROUP; do
             J=$JAVA_HOME_21_X64; case $p in spigot-26*) J=$JAVA_HOME_25_X64;; esac
@@ -74,9 +84,9 @@ jobs:
           done
           ls -la ../probe
       - name: every platform once per build
-        env: {BUILDS: '${{ matrix.builds }}'}
+        env: {BUILDS: '${{ matrix.b }}'}
         run: |
-          export GROUP=$(cat probe/groups/${{ matrix.group }})
+          export GROUP='${{ matrix.group }}'
           mkdir -p mc-cache
           for b in $BUILDS; do
             mkdir -p "out/$b"
@@ -88,4 +98,4 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'platforms-${{ matrix.name }}', path: out/}
+        with: {name: 'platforms-${{ matrix.b }}-${{ matrix.name }}', path: out/}
