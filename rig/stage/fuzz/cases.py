@@ -2806,6 +2806,70 @@ for _n, _f in (('push-flip', push_flip), ('push-swap', push_swap), ('scaf-leaves
     BY_NAME.update({f'{_n}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'nothing, what the review bot said on 12-27'} for v in ('1.12.2', '1.14.4', '1.18.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 
 
+# 12-28: old reports nobody has flown yet, are they still there on 2.0? leaf-dig: 1442 (2024), waterlogged leaves mined while walking into them. soul-bump: 1082 (2023), soul speed and
+# bumping into blocks. levitate-bow: 1348 (2024), drawing a bow while levitating. click-full: 1649 (2024), left and right click at once on slime and honey, also with the block in the offhand.
+# cactus: 413 (2022), walking into a cactus and quickly back
+def old_report(seed, what):
+    import math
+
+    def make(client):
+        r = random.Random(f'{what}-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        ev, build, after = [(1, 'grab', 'on')], [], [f'clear {p}', f'effect clear {p}', f'fill {ox - 12} {y + 1} {oz - 12} {ox + 12} {y + 6} {oz + 12} minecraft:air', f'kill @e[type=minecraft:item,x={ox - 14},y={y - 3},z={oz - 14},dx=28,dy=14,dz=28]']
+        if what == 'leaf-dig':
+            build = [('fill', (-1, 1, 2, 1, 2, 6), f'{r.choice(["oak", "azalea", "mangrove"])}_leaves[persistent=true,waterlogged=true]')]
+            tool = [None, 'shears', 'diamond_hoe'][seed % 3]
+            if tool: ev.append((2, 'rcon', f'item replace entity {p} weapon.mainhand with minecraft:{tool}'))
+            ev += [(10, 'down', 'forward'), (12, 'down', 'attack')] + ([(10, 'down', 'sprint')] if r.random() < .5 else [])
+            t = 8
+            while t < 200: ev.append((t, 'flick', f'{r.uniform(-12, 12):.3f} {r.choice([r.uniform(-5, 10), r.uniform(30, 50)]):.3f}')); t += r.randint(6, 22)
+        elif what == 'soul-bump':
+            build = [('fill', (-9, 0, -9, 9, 0, 9), r.choice(['soul_sand', 'soul_sand', 'soul_soil'])), ('fill', (-10, 1, -10, 10, 2, -10), 'stone'), ('fill', (-10, 1, 10, 10, 2, 10), 'stone'), ('fill', (-10, 1, -10, -10, 2, 10), 'stone'), ('fill', (10, 1, -10, 10, 2, 10), 'stone')]
+            for _ in range(14):
+                x, z, h = r.randint(-8, 8), r.randint(-8, 8), r.choice([1, 1, 2])
+                if abs(x) + abs(z) > 1: build.append(('fill', (x, 1, z, x, h, z), r.choice(['stone', 'stone', 'stone_slab', 'soul_sand'])))
+            ev += [(2, 'rcon', f'item replace entity {p} armor.feet with minecraft:netherite_boots[minecraft:enchantments={{"minecraft:soul_speed":3}}]'), (8, 'down', 'forward'), (9, 'down', 'sprint')]
+            yaw, t = r.uniform(-180, 180), 6
+            while t < 206:
+                yaw += r.choice([r.uniform(-25, 25), r.uniform(-120, 120)]); ev.append((t, 'flick', f'{yaw:.3f} 0'))
+                if r.random() < .2: ev += [(t + 1, 'down', 'jump'), (t + 3, 'up', 'jump')]
+                if r.random() < .15: ev += [(t + 1, 'up', 'sprint'), (t + 4, 'down', 'sprint')]
+                t += r.randint(5, 16)
+            after.append(f'fill {ox - 9} {y} {oz - 9} {ox + 9} {y} {oz + 9} minecraft:stone')
+        elif what == 'levitate-bow':
+            ev += [(2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:bow'), (2, 'rcon', f'item replace entity {p} hotbar.1 with minecraft:arrow 64'), (2, 'press', 'hotbar 0'), (2, 'rcon', f'effect give {p} minecraft:resistance infinite 4 true'), (8, 'down', 'forward')]
+            yaw, turn, t = r.uniform(-180, 180), r.choice([-1, 1]) * r.uniform(6, 10), 14
+            ev += [(k, 'flick', f'{yaw + turn * k:.3f} {r.uniform(-20, 20) if k % 9 == 0 else 0:.3f}') for k in range(4, 208)]
+            while t < 180:
+                n = r.randint(14, 34); ev += [(t, 'rcon', f'effect give {p} minecraft:levitation 1 {r.randint(0, 3)} true'), (t + r.randint(-4, 8), 'down', 'use'), (t + 8 + n, 'up', 'use')]; t += n + 8 + r.randint(6, 20)
+        elif what == 'click-full':
+            block, dist, off = ['slime_block', 'honey_block'][seed % 2], r.choice([2, 2, 3]), seed % 4 >= 2
+            build = [('fill', (-1, 1, dist, 1, 1, dist + 1), 'grass_block'), ('fill', (-1, 2, dist + 1, 1, 2, dist + 1), 'stone')]
+            ev += [(2, 'rcon', f'item replace entity {p} {"weapon.offhand" if off else "hotbar.0"} with minecraft:cobblestone 64'), (2, 'press', 'hotbar 0')]; t = 20
+            while t < 200:
+                side, high, dz = r.uniform(-.3, .3), r.uniform(.2, .8), dist - .5
+                ev += [(t, 'rcon', f'fill {ox - 1} {y + 2} {oz + dist - 1} {ox + 1} {y + 3} {oz + dist} minecraft:air'), (t + 2, 'rcon', f'setblock {ox} {y + 2} {oz + dist} minecraft:{block}'),
+                       (t + 4, 'flick', f'{math.degrees(math.atan2(-side, dz)):.3f} {math.degrees(math.atan2(.62 - high, math.hypot(side, dz))):.3f}'), (t + 9, 'lclick', ''), (t + 9 + r.choice([0, 0, 1]), 'press', 'use')]; t += r.randint(16, 22)
+        elif what == 'cactus':
+            build = [('fill', (-1, 0, 3, 1, 0, 3), 'sand')] + [('fill', (x, 1, 3, x, 2, 3), 'cactus') for x in ((0,) if seed % 2 else (-1, 1))]
+            ev.append((2, 'rcon', f'effect give {p} minecraft:regeneration infinite 4 true')); t = 10
+            while t < 196:
+                a, k = r.randint(8, 16), r.choice([None, 'left', 'right']); ev += [(t, 'down', 'forward'), (t + a, 'up', 'forward'), (t + a + r.choice([0, 0, 1]), 'down', 'back')]
+                if k: ev += [(t + r.randint(0, a), 'down', k), (t + a + 4, 'up', k)]
+                if r.random() < .3: ev += [(t + 2, 'down', 'sprint'), (t + a, 'up', 'sprint')]
+                n = r.randint(2, 9); ev.append((t + a + 1 + n, 'up', 'back')); t += a + n + r.randint(3, 8)
+            after.append(f'fill {ox - 1} {y} {oz + 3} {ox + 1} {y} {oz + 3} minecraft:stone')
+        ev += [(210, 'up', k) for k in ('forward', 'sprint', 'attack', 'use', 'left', 'right', 'back')] + [(214, 'grab', 'off')]
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 220, 'events': sorted(ev, key=lambda e: e[0])}, after, after
+    return make
+
+
+for _w in ('leaf-dig', 'soul-bump', 'levitate-bow', 'click-full', 'cactus'):
+    BY_NAME.update({f'{_w}-{k}': {'make': old_report(k, _w), 'expect': 'an old report, does it still flag?'} for k in range(24)})
+    BY_NAME.update({f'{_w}-{k}-{v}': {'make': old_report(k, _w), 'version': v, 'expect': 'an old report, does it still flag?'} for v in ('1.8.9', '1.12.2', '1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
