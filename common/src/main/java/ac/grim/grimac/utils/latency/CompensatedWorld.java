@@ -118,6 +118,7 @@ public class CompensatedWorld implements PacketWorld {
         // A place or use item is only replayed at the client's next movement packet or transaction, so the server can
         // acknowledge it before we have predicted it. Look the predictions up once the client has this packet,
         // by then anything it acknowledges has been replayed
+        ac.grim.grimac.utils.anticheat.LogUtil.info("DBG " + System.currentTimeMillis() % 1000000 + " " + "ack " + prediction + " open " + serverIsCurrentlyProcessingThesePredictions.keySet());
         player.sendTransaction();
         player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
             for (Iterator<Int2ObjectMap.Entry<List<Vector3i>>> it = serverIsCurrentlyProcessingThesePredictions.int2ObjectEntrySet().iterator(); it.hasNext(); ) {
@@ -157,6 +158,7 @@ public class CompensatedWorld implements PacketWorld {
     private void revertPredictions(@NotNull List<@NotNull Vector3i> toApplyBlocks) {
         toApplyBlocks.forEach(blockPos -> {
             BlockPrediction predictionData = originalServerBlocks.get(blockPos.getSerializedPosition());
+            ac.grim.grimac.utils.anticheat.LogUtil.info("DBG " + System.currentTimeMillis() % 1000000 + " " + "confirmed " + blockPos + " have " + getBlock(blockPos).getType().getName() + ", server " + (predictionData == null ? "no prediction" : WrappedBlockState.getByGlobalId(blockVersion, predictionData.getOriginalBlockId()).getType().getName() + (predictionData.getForBlockUpdate() == toApplyBlocks ? "" : " NEWER ONE")) + " y " + player.y);
 
             // We are the last to care about this prediction, remove it to stop memory leak
             // Block changes are allowed to execute out of order, because it actually doesn't matter
@@ -192,6 +194,7 @@ public class CompensatedWorld implements PacketWorld {
         WrappedBlockState state = WrappedBlockState.getByGlobalId(blockVersion, originalBlockId);
 
         // The player will teleport themselves if they get stuck in the reverted block
+        ac.grim.grimac.utils.anticheat.LogUtil.info("DBG " + System.currentTimeMillis() % 1000000 + " " + "reverted " + blockPos + " to " + state.getType().getName() + " stuck " + isStuckInRevertedBlock(blockPos, state) + " y " + player.y + " back to " + playerY);
         if (isStuckInRevertedBlock(blockPos, state)) {
             player.lastX = player.x;
             player.lastY = player.y;
@@ -310,6 +313,7 @@ public class CompensatedWorld implements PacketWorld {
 
     public void updateBlock(@NotNull Vector3i pos, int combinedID) {
         BlockPrediction prediction = originalServerBlocks.get(pos.getSerializedPosition());
+        if (Math.abs(pos.getX() - player.x) < 2 && Math.abs(pos.getZ() - player.z) < 2 && Math.abs(pos.getY() - player.y) < 5) ac.grim.grimac.utils.anticheat.LogUtil.info("DBG " + System.currentTimeMillis() % 1000000 + " " + (isCurrentlyPredicting ? "predict " : prediction != null ? "server (kept for later) " : "block ") + pos + " " + getBlock(pos).getType().getName() + " > " + WrappedBlockState.getByGlobalId(blockVersion, combinedID).getType().getName());
 
         if (isCurrentlyPredicting) {
             if (prediction == null) {

@@ -80,6 +80,7 @@ public class PreViaCheckManagerListener extends PacketListenerAbstract {
 
         // From the server since 1.19, from ViaVersion before that
         if (packetType == PacketType.Play.Server.ACKNOWLEDGE_BLOCK_CHANGES) {
+            ac.grim.grimac.utils.anticheat.LogUtil.info("DBG " + System.currentTimeMillis() % 1000000 + " " + "Via confirms " + new WrapperPlayServerAcknowledgeBlockChanges(event).getSequence());
             player.compensatedWorld.handlePredictionConfirmation(new WrapperPlayServerAcknowledgeBlockChanges(event).getSequence());
         }
 

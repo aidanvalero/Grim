@@ -827,6 +827,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
     private static void handleFlying(GrimPlayer player, double x, double y, double z, float yaw, float pitch, boolean hasPosition, boolean hasLook, boolean onGround, @NotNull TeleportAcceptData teleportData) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(teleportData, "teleportData");
+        ac.grim.grimac.utils.anticheat.LogUtil.info("DBG " + System.currentTimeMillis() % 1000000 + " " + "move " + (hasPosition ? x + " " + y + " " + z : "-") + " ground " + onGround + (teleportData.isTeleport() ? " TELEPORT" : ""));
 
         player.lastTickYaw = player.yaw;
         player.lastTickPitch = player.pitch;
@@ -949,6 +950,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
             return;
         }
 
+        ac.grim.grimac.utils.anticheat.LogUtil.info("DBG " + System.currentTimeMillis() % 1000000 + " " + action + " " + packet.getBlockPosition() + " #" + packet.getSequence() + " " + player.compensatedWorld.getBlock(packet.getBlockPosition()).getType().getName() + " damage " + BlockBreakSpeed.getBlockDamage(player, player.compensatedWorld.getBlock(packet.getBlockPosition())) + " ground " + player.packetStateData.packetPlayerOnGround + " y " + player.y);
         final BlockBreak blockBreak = new BlockBreak(player, packet.getBlockPosition(), packet.getBlockFace(), packet.getBlockFaceId(), action, packet.getSequence(), player.compensatedWorld.getBlock(packet.getBlockPosition()));
 
         player.checkManager.onBlockBreak(blockBreak);
