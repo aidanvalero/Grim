@@ -1,9 +1,9 @@
-name: probe-slow-join
+name: probe-join-flags
 # GrimAnticheat/Grim #3139 (item use resets through the server's packet queue) on many server versions: 2.0, the PR on it, and the PR with
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/slow-join']
+    branches: ['probe/join-flags']
 permissions:
   contents: read
   actions: read
@@ -15,10 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: stock, name: 's0', group: 'paper-1.8.8', art: 'jars', rid: '52206297698', script: slowjoin}
-          - {b: pr, name: 's0', group: 'paper-1.8.8', art: 'jars', rid: '52206297698', script: slowjoin}
-          - {b: stock, name: 's1', group: 'paper-1.8.8', art: 'jars', rid: '52206297698', script: slowjoin}
-          - {b: pr, name: 's1', group: 'paper-1.8.8', art: 'jars', rid: '52206297698', script: slowjoin}
+          - {b: stock, name: 'j0', group: 'paper-1.8.8 paper-1.9.4 paper-1.10.2', art: 'jars', rid: '52206297698', script: joinflags}
+          - {b: stock, name: 'j1', group: 'paper-1.12.2 paper-1.13.2 paper-1.16.5', art: 'jars', rid: '52206297698', script: joinflags}
+          - {b: stock, name: 'j2', group: 'paper-1.18.2 paper-1.20.1 paper-1.20.6', art: 'jars', rid: '52206297698', script: joinflags}
+          - {b: stock, name: 'j3', group: 'paper-1.21.1 paper-1.21.4 paper-1.21.11', art: 'jars', rid: '52206297698', script: joinflags}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
