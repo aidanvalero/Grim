@@ -2870,6 +2870,50 @@ for _w in ('leaf-dig', 'soul-bump', 'levitate-bow', 'click-full', 'cactus'):
     BY_NAME.update({f'{_w}-{k}-{v}': {'make': old_report(k, _w), 'version': v, 'expect': 'an old report, does it still flag?'} for v in ('1.8.9', '1.12.2', '1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 
 
+# 12-28, more old reports. glide-step: 2301 (2025, two people reproduced it), gliding into something low enough to step onto with forward held. bed-wake: 2165 (2025), sleeping until the morning
+def glide_step(seed):
+    def make(client):
+        r = random.Random(f'glide-step-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        build, z = [('fill', (-6, 0, -30, 6, 0, 30), 'stone')], -14
+        while z < 26:
+            what = r.choice(['stone_slab', 'stone_slab', 'oak_stairs[facing=south]', 'white_carpet', 'snow[layers=4]', 'stone_brick_slab[type=bottom]'])
+            deep = r.randint(1, 4); build.append(('fill', (-6, 1, z, 6, 1, z + deep - 1), what)); z += deep + r.randint(1, 5)
+        up, start = r.uniform(3, 9), r.uniform(-26, -20)
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'item replace entity {p} armor.chest with minecraft:elytra'), (2, 'rcon', f'effect give {p} minecraft:resistance infinite 4 true'), (6, 'rcon', f'tp {p} {ox + .5} {y + 1 + up:.3f} {oz + start:.3f} 0 10'),
+              (8, 'down', 'forward'), (9, 'down', 'jump'), (11, 'up', 'jump')]
+        pitch = r.uniform(0, 14)
+        for t in range(12, 200, r.choice([5, 8, 12])):
+            pitch = max(-14.0, min(24.0, pitch + r.uniform(-7, 7))); ev.append((t, 'flick', f'{r.uniform(-3, 3):.3f} {pitch:.3f}'))
+        t = 40
+        while t < 170:      # off again after a landing: a jump, and jump once more in the air
+            ev += [(t, 'down', 'jump'), (t + 2, 'up', 'jump'), (t + 5, 'down', 'jump'), (t + 7, 'up', 'jump')]; t += r.randint(24, 40)
+        ev += [(204, 'up', 'forward'), (206, 'grab', 'off')]
+        clean = [f'clear {p}', f'effect clear {p}', f'fill {ox - 6} {y + 1} {oz - 30} {ox + 6} {y + 2} {oz + 30} minecraft:air', f'tp {p} {ox + .5} {y + 1} {oz + .5} 0 0']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 212, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+def bed_wake(seed):
+    def make(client):
+        r = random.Random(f'bed-wake-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        after, keys = r.randint(0, 6), r.sample(['forward', 'left', 'right', 'jump', 'sprint'], 2)
+        ev = [(1, 'grab', 'on'), (3, 'rcon', 'time set midnight'), (4, 'rcon', f'setblock {ox} {y + 1} {oz + 2} minecraft:red_bed[facing=south,part=foot]'), (4, 'rcon', f'setblock {ox} {y + 1} {oz + 3} minecraft:red_bed[facing=south,part=head]'), (8, 'flick', '0 33'), (20, 'press', 'use')]
+        w = r.randint(50, 110)
+        ev += [(w, 'rcon', 'time set day')] + [(w + after, 'down', k) for k in keys] + [(w + after + 40, 'up', k) for k in keys] + [(w + 50, 'grab', 'off')]
+        clean = [f'fill {ox - 1} {y + 1} {oz + 1} {ox + 1} {y + 1} {oz + 4} minecraft:air', 'time set day', f'kill @e[type=minecraft:item,x={ox - 14},y={y - 3},z={oz - 14},dx=28,dy=14,dz=28]']
+        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': w + 54, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _w, _f in (('glide-step', glide_step), ('bed-wake', bed_wake)):
+    BY_NAME.update({f'{_w}-{k}': {'make': _f(k), 'expect': 'an old report, does it still flag?'} for k in range(24)})
+    BY_NAME.update({f'{_w}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'an old report, does it still flag?'} for v in ('1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
