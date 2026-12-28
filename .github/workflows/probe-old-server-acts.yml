@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: pr, name: 'd0', group: 'paper-1.13.2 paper-1.12.2', art: 'jars', rid: 'RID', script: olddig, base: '0'}
-          - {b: pr, name: 'd1', group: 'paper-1.18.2 paper-1.8.8', art: 'jars', rid: 'RID', script: olddig, base: '0'}
+          - {b: pr, name: 'd0', group: 'paper-1.13.2 paper-1.12.2', art: 'jars', rid: '52220875667', script: olddig, base: '0'}
+          - {b: pr, name: 'd1', group: 'paper-1.18.2 paper-1.8.8', art: 'jars', rid: '52220875667', script: olddig, base: '0'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
