@@ -2909,7 +2909,21 @@ def bed_wake(seed):
     return make
 
 
-for _w, _f in (('glide-step', glide_step), ('bed-wake', bed_wake)):
+def bed_hold(seed):      # the same with the keys held right through waking up, like somebody who keeps W down in the bed (closing the sleep screen lets go of what the driver holds, so it's pressed again every tick)
+    def make(client):
+        r = random.Random(f'bed-hold-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        keys = [['forward'], ['forward', 'sprint'], ['left'], ['forward', 'right'], ['forward', 'jump'], ['back']][seed % 6]
+        ev = [(1, 'grab', 'on'), (3, 'rcon', 'time set midnight'), (4, 'rcon', f'setblock {ox} {y + 1} {oz + 2} minecraft:red_bed[facing=south,part=foot]'), (4, 'rcon', f'setblock {ox} {y + 1} {oz + 3} minecraft:red_bed[facing=south,part=head]'), (8, 'flick', '0 33'), (20, 'press', 'use')]
+        w = r.randint(50, 80)
+        ev += [(w, 'rcon', 'time set day')] + [(w + t, 'down', k) for t in range(0, 14) for k in keys] + [(w + 44, 'up', k) for k in keys] + [(w + 50, 'grab', 'off')]
+        clean = [f'fill {ox - 1} {y + 1} {oz + 1} {ox + 1} {y + 1} {oz + 4} minecraft:air', 'time set day', f'kill @e[type=minecraft:item,x={ox - 14},y={y - 3},z={oz - 14},dx=28,dy=14,dz=28]']
+        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': w + 54, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _w, _f in (('glide-step', glide_step), ('bed-wake', bed_wake), ('bed-hold', bed_hold)):
     BY_NAME.update({f'{_w}-{k}': {'make': _f(k), 'expect': 'an old report, does it still flag?'} for k in range(24)})
     BY_NAME.update({f'{_w}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'an old report, does it still flag?'} for v in ('1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 
