@@ -345,6 +345,9 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             lastTransactionInConfiguration = isTeleportHeldBack ? received : 0;
         }
 
+        StringBuilder dbg = new StringBuilder();
+        for (TeleportData d : pendingTeleports) dbg.append(" [").append(d.getTransaction()).append(": ").append(d.getLocation().getX()).append(' ').append(d.getLocation().getZ()).append(']');
+        System.out.println("TPDBG " + System.currentTimeMillis() % 1000000 + " GOT position " + x + " " + y + " " + z + " " + yaw + " " + pitch + " received=" + received + " config=" + lastTransactionInConfiguration + " pending" + dbg);
         TeleportData teleportPos;
         while ((teleportPos = pendingTeleports.peek()) != null) {
             double trueTeleportX = (teleportPos.isRelativeX() ? player.x : 0) + teleportPos.getLocation().getX();
@@ -474,6 +477,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
                 teleportId
         );
         pendingTeleports.add(data);
+        System.out.println("TPDBG " + System.currentTimeMillis() % 1000000 + " SENT teleport tx=" + transaction + " lastSent=" + player.lastTransactionSent.get() + " at " + position.getX() + " " + position.getY() + " " + position.getZ() + " " + position.getYaw() + " " + position.getPitch() + " flags=" + flags.getFullMask() + " plugin=" + plugin);
 
         Vector3d safePosition = new Vector3d(position.getX(), position.getY(), position.getZ());
 

@@ -464,6 +464,7 @@ public class GrimPlayer implements GrimUser {
                 transactionPing = (System.nanoTime() - data.second());
                 playerClockAtLeast = data.second();
             } while (data.first() != id);
+            if (lastTransactionReceived.get() < 60) System.out.println("TPDBG " + System.currentTimeMillis() % 1000000 + " ANSWERED up to " + lastTransactionReceived.get() + " (sent " + lastTransactionSent.get() + ")");
 
             // A transaction means a new tick, so handle any block interactions
             CheckManagerListener.handleQueuedPlaces(this, false, 0, 0, System.currentTimeMillis());
