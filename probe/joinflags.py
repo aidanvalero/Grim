@@ -65,7 +65,7 @@ def one(p, k):
         r['starts'] = 'yes'; r['grim'] = 'yes' if re.search(r'(?i)grim', con()) and not re.search(r'(?i)error occurred while enabling grim|could not load.*grim|disabling grimac|\[GrimAC\] Failed to start', con()) else 'no'
         os.makedirs(f'/mc/{p}'); open(f'/mc/{p}/options.txt', 'w').write(open('/stage/options.txt').read())
         hits = []
-        JOINS = ('', '', '', 'tp', 'tp', 'tp')      # tp: another teleport right at the login, like a spawn plugin
+        JOINS = ('tp', 'tp', '')      # tp: another teleport right at the login, like a spawn plugin
         for k4, how in enumerate(JOINS):
             n = len(con())
             cl = subprocess.Popen(['/opt/pmc/bin/portablemc', '--main-dir', '/cache/mc', 'start', '--mc-dir', f'/mc/{p}', CLIENT, '-u', name, '--join-server', 'localhost', '--join-server-port', str(port),
