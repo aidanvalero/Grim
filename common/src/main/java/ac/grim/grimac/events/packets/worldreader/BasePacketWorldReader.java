@@ -128,6 +128,8 @@ public class BasePacketWorldReader extends PacketListenerAbstract {
         }
 
         if (shouldPostTrans) {
+            // Sent again, the blocks change around the player
+            if (player.compensatedWorld.isChunkLoaded(chunkX, chunkZ)) player.sendTransaction();
             event.getTasksAfterSend().add(player::sendTransaction); // Player is in this unloaded chunk
         }
         if (isGroundUp) {
