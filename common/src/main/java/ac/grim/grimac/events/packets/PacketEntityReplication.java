@@ -308,8 +308,9 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
                 if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8)) {
                     player.sendTransaction();
-                    player.addRealTimeTaskNow(() -> PacketPlayerDigging.finishLegacyItemUse(player));
-                    player.addRealTimeTaskNext(() -> PacketPlayerDigging.finishLegacyItemUse(player));
+                    boolean[] finished = new boolean[1];
+                    player.addRealTimeTaskNow(() -> finished[0] = PacketPlayerDigging.finishLegacyItemUse(player));
+                    player.addRealTimeTaskNext(() -> finished[0] = finished[0] || PacketPlayerDigging.finishLegacyItemUse(player));
                     event.getTasksAfterSend().add(player::sendTransaction);
                     return;
                 }

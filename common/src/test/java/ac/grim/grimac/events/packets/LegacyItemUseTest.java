@@ -74,7 +74,7 @@ class LegacyItemUseTest {
     private void serverFinishesWhileUsing(ItemStack item, boolean using) {
         player.inventory.inventory.getInventoryStorage().setItem(Inventory.HOTBAR_OFFSET, item);
         player.packetStateData.setSlowedByUsingItem(using);
-        PacketPlayerDigging.finishLegacyItemUse(player);
+        assertEquals(using, PacketPlayerDigging.finishLegacyItemUse(player));
         assertFalse(player.packetStateData.isSlowedByUsingItem());
     }
 

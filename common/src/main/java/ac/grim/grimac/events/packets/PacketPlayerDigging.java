@@ -85,15 +85,16 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
 
     // Up to 1.8 the client never finishes an item by itself, it waits for the server to say so. And then it finishes what
     // it's using by now, if they were quick that's already the next item. The server doesn't know, for it they still use that one
-    static void finishLegacyItemUse(@NotNull GrimPlayer player) {
-        if (!player.packetStateData.isSlowedByUsingItem()) return;
+    static boolean finishLegacyItemUse(@NotNull GrimPlayer player) {
+        if (!player.packetStateData.isSlowedByUsingItem()) return false;
         player.packetStateData.setSlowedByUsingItem(false);
 
         ItemStack item = player.inventory.getHeldItem();
         ItemStack left = player.gamemode == GameMode.CREATIVE ? item : getLegacyItemLeft(item);
         if (left != item) {
-            player.inventory.inventory.getInventoryStorage().setItem(Inventory.HOTBAR_OFFSET + player.packetStateData.lastSlotSelected, left);
+            player.inventory.inventory.getInventoryStorage().setFinishedItem(Inventory.HOTBAR_OFFSET + player.packetStateData.lastSlotSelected, left);
         }
+        return true;
     }
 
     static ItemStack getLegacyItemLeft(ItemStack item) {
