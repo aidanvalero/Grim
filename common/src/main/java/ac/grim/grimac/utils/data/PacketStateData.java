@@ -27,6 +27,8 @@ public class PacketStateData {
     public int slowedByUsingItemTransaction = Integer.MIN_VALUE;
     // The ping the server's last gliding change was applied on. It went out in front of that packet
     public int glidingChangeTransaction = Integer.MIN_VALUE;
+    // Of the last dig, place or use item. Read before Via, servers up to 1.18.2 don't get to see it
+    public int lastSequence;
     public boolean receivedSteerVehicle = false;
     // This works on 1.8 only
     public boolean didLastLastMovementIncludePosition = false;
