@@ -199,10 +199,11 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_19_4)) {
                         player.isSprinting = false;
                         player.vehicleData.camelSprintingState = SprintingState.STOPPED;
-                    } else {
-                        player.lastSprintingForSpeed = false;
                     }
                 }
+
+                // The new player hasn't ticked yet, so it has no last sprinting even if it keeps sprinting
+                player.lastSprintingForSpeed = false;
 
                 player.checkManager.get(BadPacketsE.class).handleRespawn(); // Reminder ticks reset
                 player.checkManager.get(BadPacketsG.class).handleRespawn();
