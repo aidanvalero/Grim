@@ -130,11 +130,23 @@ def one(p, k):
         if not until(r'Done \([\d.,]+ ?m?s\)', 300): raise RuntimeError('server never got to Done')
         r['starts'] = 'yes'; r['grim'] = 'yes' if re.search(r'(?i)grim', con()) and not re.search(r'(?i)error occurred while enabling grim|could not load.*grim|disabling grimac|\[GrimAC\] Failed to start', con()) else 'no'
         os.makedirs(f'/mc/{p}'); open(f'/mc/{p}/options.txt', 'w').write(open('/stage/options.txt').read())
-        hits = []; cl = subprocess.Popen(['/opt/pmc/bin/portablemc', '--main-dir', '/cache/mc', 'start', '--mc-dir', f'/mc/{p}', CLIENT, '-u', name, '--join-server', 'localhost', '--join-server-port', str(port),
-                               '--jvm', '/opt/jdk/bin/java', '--resolution', '320x240'], stdout=open(f'{OUT}/client-{p}.log', 'wb'), stderr=subprocess.STDOUT, start_new_session=True,
-                              env=dict(os.environ, JAVA_TOOL_OPTIONS=f'-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:{jdwp}'))
-        if not until(name + r' ?\[.*logged in with entity id', 240, lambda: cl.poll() is not None): raise RuntimeError('client never got in')
-        r['in'] = 'yes'; time.sleep(15)
+        hits = []; joins = 0
+        def join():
+            nonlocal cl, joins
+            if cl:
+                try: os.killpg(cl.pid, signal.SIGKILL)
+                except OSError: pass
+                time.sleep(5)
+            joins += 1
+            cl = subprocess.Popen(['/opt/pmc/bin/portablemc', '--main-dir', '/cache/mc', 'start', '--mc-dir', f'/mc/{p}', CLIENT, '-u', name, '--join-server', 'localhost', '--join-server-port', str(port),
+                                   '--jvm', '/opt/jdk/bin/java', '--resolution', '320x240'], stdout=open(f'{OUT}/client-{p}.log', 'ab'), stderr=subprocess.STDOUT, start_new_session=True,
+                                  env=dict(os.environ, JAVA_TOOL_OPTIONS=f'-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:{jdwp}'))
+            end = time.time() + 200
+            while len(re.findall(name + r' ?\[.*logged in with entity id', con())) < joins:
+                if time.time() > end or cl.poll() is not None or srv.poll() is not None: raise RuntimeError(f'join {joins} never got in')
+                time.sleep(.5)
+            time.sleep(14)
+        join(); r['in'] = 'yes'
         new = t >= (1, 13); give = (lambda q, it, n: f'replaceitem entity {name} slot.hotbar.{q} minecraft:{it} {n}') if not new else (lambda q, it, n: f'replaceitem entity {name} hotbar.{q} minecraft:{it} {n}') if t < (1, 17) else (lambda q, it, n: f'item replace entity {name} hotbar.{q} with minecraft:{it} {n}')
         for g in ('doTileDrops false', 'doMobSpawning false', 'doDaylightCycle false'): cmd('gamerule ' + g)
         cmd(f'gamemode survival {name}' if new else f'gamemode 0 {name}')
@@ -143,18 +155,18 @@ def one(p, k):
                  else f'item replace entity {name} armor.feet with minecraft:diamond_boots{{Enchantments:[{{id:"minecraft:depth_strider",lvl:3}}]}} 1')
         cmd(f'fill -4 {y} -2 4 {y + 12} 26 minecraft:air'); cmd(f'fill -4 {y} -2 4 {y + 4} 26 minecraft:stone'); cmd(f'fill -3 {y + 1} -1 3 {y + 4} 25 minecraft:water'); time.sleep(1)
         F, J = ('down', 'forward'), ('down', 'jump')
-        for rep in range(3):
-            for gear, wear, close in (('no boots', 0, 1), ('boots', 1, 0), ('boots, inventory closed once', 1, 1)):
-                cmd(f'clear {name}'); time.sleep(.2)
-                if wear: cmd(boots)
-                for way, keys2 in (('walking under water', [(30, *F)]), ('swimming up', [(30, *F), (30, *J)])):
-                    cmd(f'tp {name} 0.5 {y + 1} 0.5 0 0'); cmd(f'effect give {name} minecraft:water_breathing 60 1 true' if new else f'effect {name} minecraft:water_breathing 60 1 true'); time.sleep(1.0); act = f'{gear}, {way}'; cmd(f'say flight {act}'); n = len(con())
-                    ev = [(4, 'grab', 'on'), (6, 'look', '0 0')] + ([(8, 'close', '')] if close else []) + keys2 + [(75, 'up', x[2]) for x in keys2] + [(80, 'grab', 'off'), (90, 'end', '')]
-                    open(f'/tmp/{p}.sched', 'w').write('\n'.join(f'{a} {b} {c}'.strip() for a, b, c in sorted(ev, key=lambda e: e[0])) + '\n')
-                    k3 = subprocess.run(['/opt/jdk/bin/java', '-cp', '/stage/cobweb', 'KeyDriver', f'/tmp/{p}.sched'], env=dict(os.environ, JDWP_PORT=str(jdwp)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=90)
-                    time.sleep(.5); f = re.findall(re.escape(name) + r' (?:§.)*failed (\w+)\*? \(x\d+\) ?([^\n]{0,70})', con()[n:]); c2 = {}
-                    for a, b in f: c2.setdefault(a, []).append(b.strip())
-                    hits.append(f'{act} / dig: ' + (', '.join(f'{a} {len(b)} ({b[0]})' for a, b in c2.items()) or 'nothing') + ('' if 'done' in k3.stdout else ' DRIVER ' + k3.stdout[-160:].replace('\n', ' '))); print(p, LABEL, hits[-1], flush=True)
+        def swim(gear, close):
+            for way, keys2 in (('walking under water', [(30, *F)]), ('swimming up', [(30, *F), (30, *J)])):
+                cmd(f'tp {name} 0.5 {y + 1} 0.5 0 0'); cmd(f'effect give {name} minecraft:water_breathing 60 1 true' if new else f'effect {name} minecraft:water_breathing 60 1 true'); time.sleep(1.0); act = f'{gear}, {way}'; cmd(f'say flight {act}'); n = len(con())
+                ev = [(4, 'grab', 'on'), (6, 'look', '0 0')] + ([(8, 'close', '')] if close else []) + keys2 + [(75, 'up', x[2]) for x in keys2] + [(80, 'grab', 'off'), (90, 'end', '')]
+                open(f'/tmp/{p}.sched', 'w').write('\n'.join(f'{a} {b} {c}'.strip() for a, b, c in sorted(ev, key=lambda e: e[0])) + '\n')
+                k3 = subprocess.run(['/opt/jdk/bin/java', '-cp', '/stage/cobweb', 'KeyDriver', f'/tmp/{p}.sched'], env=dict(os.environ, JDWP_PORT=str(jdwp)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=90)
+                time.sleep(.5); f = re.findall(re.escape(name) + r' (?:§.)*failed (\w+)\*? \(x\d+\) ?([^\n]{0,70})', con()[n:]); c2 = {}
+                for a, b in f: c2.setdefault(a, []).append(b.strip())
+                hits.append(f'{act} / dig: ' + (', '.join(f'{a} {len(b)} ({b[0]})' for a, b in c2.items()) or 'nothing') + ('' if 'done' in k3.stdout else ' DRIVER ' + k3.stdout[-160:].replace('\n', ' '))); print(p, LABEL, hits[-1], flush=True)
+        swim('no boots', 0); cmd(boots); time.sleep(1); swim('boots put on', 0)
+        for _ in range(2):
+            join(); swim('joined with the boots on', 0); swim('closed the inventory after that', 1)
         r['eaten'] = ' ; '.join(hits)
     except Exception as e: r['first'] = f'{type(e).__name__}: {e}'[:200]
     c = con(); r['flags'] = len(re.findall(re.escape(name) + r' (?:§.)*failed', c))
