@@ -27,14 +27,29 @@ public class RigWorlds extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         second = Bukkit.createWorld(new WorldCreator("second").type(WorldType.FLAT).generateStructures(false));
-        for (int x = -4; x <= 4; x++) for (int z = -4; z <= 6; z++) second.addPluginChunkTicket(x, z, this);
+        for (int x = -4; x <= 4; x++) for (int z = -4; z <= 6; z++) keep(x, z);
         second.setTime(6000);
         getServer().getPluginManager().registerEvents(this, this);
-        getLogger().info("second world ready, ground at " + second.getHighestBlockYAt(0, 0));
+        getLogger().info("second world ready, feet at " + feet(second));
+    }
+
+    private void keep(int x, int z) {
+        try {
+            second.addPluginChunkTicket(x, z, this);
+        } catch (NoSuchMethodError old) {      // before 1.14
+            second.loadChunk(x, z);
+        }
+    }
+
+    // getHighestBlockYAt means something else on old versions
+    private int feet(World world) {
+        int y = 200;
+        while (y > -64 && world.getBlockAt(0, y, 0).isEmpty()) y--;
+        return y + 1;
     }
 
     private Location spot(World world) {
-        return new Location(world, 0.5, world.getHighestBlockYAt(0, 0) + 1, 0.5, 0, 0);
+        return new Location(world, 0.5, feet(world), 0.5, 0, 0);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
