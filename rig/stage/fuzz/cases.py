@@ -97,6 +97,21 @@ def line(client, tool, block, hold, rounds=4):
     return sc, [f'clear {p}', items], [f'clear {p}', items]
 
 
+DIA5 = 'minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:efficiency":5}]'
+
+
+def dig_column(client, tool, block, hold=100, height=4):
+    # 12-27, lowercasebtw: "flag when mining top of piston". The player stands on a column of the block and digs down
+    ox, oz = fuzz.origin(client)
+    p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+    ev = [(1, 'grab', 'on')] + [(2, 'rcon', f'item replace entity {p} hotbar.{h} with {tool}') for h in range(9)]
+    ev += [(3, 'rcon', f'fill {ox} {y} {oz} {ox} {y + height - 1} {oz} minecraft:{block}'), (5, 'rcon', f'tp {p} {ox + 0.5} {y + height} {oz + 0.5} 0 90'),
+           (12, 'flick', '0 90'), (20, 'down', 'attack'), (20 + hold, 'up', 'attack'), (26 + hold, 'grab', 'off')]
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 34 + hold, 'events': ev}
+    items = f'kill @e[type=minecraft:item,x={ox - 12},y={fuzz.FLOOR_Y - 3},z={oz - 12},dx=24,dy=30,dz=24]'
+    return sc, [f'clear {p}', items], [f'fill {ox} {y} {oz} {ox} {y + height} {oz} minecraft:air', f'clear {p}', items]
+
+
 def hit_villager(client, dist):
     # 11-12: upstream 2f785fd (a vector allocation cleanup pushed straight to 2.0) made Reach compare the squared distance.
     # PC rig, 26.3: a villager whose near face is 2.5 blocks from the eyes flagged Reach 6.24650 on 6/6 hits (2.9:
@@ -205,6 +220,15 @@ CASES = {
                                     'version': '1.21.8', 'expect': 'FastBreak before #3001 (#2993), 0 after'},
     # 1.18.1's chest case is out with its client (rig/run_old.sh): 1.21.8 guards the same #3001 path
 }
+
+# 12-27: what a tool is fast on for a client that has its own list (before 1.17). mine-stone is the control
+CASES.update({
+    'mine-piston': {'make': lambda c: line(c, DIA5, 'piston[facing=up]', 90, 3), 'expect': '0'},
+    'mine-piston-top': {'make': lambda c: dig_column(c, DIA5, 'piston[facing=up]'), 'expect': '0'},
+    'mine-silverfish': {'make': lambda c: line(c, DIA5, 'infested_stone', 110, 3), 'expect': '0'},
+    'mine-leaves-hoe': {'make': lambda c: line(c, 'minecraft:diamond_hoe', 'oak_leaves[persistent=true]', 60, 3), 'expect': '0'},
+    'mine-stone': {'make': lambda c: line(c, DIA5, 'stone', 40, 3), 'expect': '0'},
+})
 
 def door_swim(seed, dry=False):
     # 12-23, vakore's forum thread "Door False Flag" (clip from 12-12): sprint swimming along the floor of a pond with
