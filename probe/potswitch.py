@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-# Issue 2145, "1.8 - Dimension change false" (12-28). One real client per server, <platform>:<client>. RigWorlds.jar moves them to another world and back, and lets them die:
-#   then walking, sprinting after that, and changing worlds in the middle of a sprint, each without an effect and with speed 2, without and with 100 ms ping
-#   Clients before 1.15 start with new attributes in the new world. On 1.16+ servers ViaBackwards sends them the old ones again if the server keeps them
-#   respawn.py <grim jar> <label> <platform>:<client>...
+# Issue 595 (2022, "switching to another potion quickly after you've eaten food", NoSlow), 12-28. A 1.8.9 client on Paper 1.8.8 eats a golden apple with the use key held and switches
+#   to a potion a few ticks before or after it's done. Up to 1.8 the client waits for the server's status 9 and then finishes whatever it uses by then, which can be the potion already
+#   potswitch.py <grim jar> <label> <platform>:<client>...
 import json, os, queue, re, signal, subprocess, sys, threading, time, urllib.parse, urllib.request
 JAR, LABEL, TODO = sys.argv[1], sys.argv[2], sys.argv[3:]
 VIAS = {'viaversion': '5.13.2', 'viabackwards': '5.13.2', 'viarewind': '4.2.1'}
@@ -86,19 +85,18 @@ def one(p, k):
             o = k3.communicate(timeout=90)[0]; time.sleep(.6); b = where(); f = re.findall(re.escape(name) + r' (?:§.)*failed (\w+)\*? \(x\d+\) ?([^\n]{0,40})', con()[n:]); c2 = {}
             for x, v2 in f: c2.setdefault(x, []).append(v2.strip())
             hits.append(f'{act} / moved {((b[1] - a[1]) ** 2 + (b[3] - a[3]) ** 2) ** .5:.2f} in {b[0]}, flags ' + (', '.join(f'{x} {len(v2)} ({v2[0]})' for x, v2 in c2.items()) or 'none') + ('' if 'done' in o else ' DRIVER ' + o[-160:].replace('\n', ' '))); print(p, LABEL, hits[-1], flush=True)
-        clear = lambda: cmd(f'effect clear {name}' if new else f'effect {name} clear')
-        def speed(): cmd(f'effect give {name} minecraft:speed 600 1 true' if new else f'effect {name} minecraft:speed 600 1 true'); time.sleep(2.5)
         for ms in ('0 0', '45 55 4'):
             lag(ms); time.sleep(1.5); g = 'no ping' if ms == '0 0' else '100 ms'
-            for gear in ('no effect', 'speed 2'):
+            for k2 in range(-3, 7):
                 for rep in range(2):
-                    clear(); cmd(f'rig world {name} first'); time.sleep(2.5)
-                    if gear != 'no effect': speed()
-                    cmd(f'rig world {name} second'); time.sleep(2)
-                    fly(f'{g}, {gear}, changed worlds, then walking', 0, 40); fly(f'{g}, {gear}, and sprinting after that', 1, 40)
-                    cmd(f'rig world {name} first'); time.sleep(2); fly(f'{g}, {gear}, changed worlds in a sprint', 1, 100, 'second')
-                    if gear != 'no effect': clear(); speed()
-                    cmd(f'rig die {name}'); time.sleep(3.5); fly(f'{g}, {gear}, died, then walking', 0, 40)
+                    cmd(f'rig world {name} first'); cmd(f'tp {name} 0.5 {y} 0.5 0 0'); cmd(f'clear {name}'); cmd(f'replaceitem entity {name} slot.hotbar.0 minecraft:golden_apple 16'); cmd(f'replaceitem entity {name} slot.hotbar.1 minecraft:potion 1 0'); time.sleep(1.6)
+                    n = len(con()); a = where(); go = 20; sw = go + 32 + k2
+                    ev = [(4, 'grab', 'on'), (6, 'look', '0 0'), (8, 'press', 'hotbar 0'), (12, 'down', 'forward'), (go, 'down', 'use'), (sw, 'press', 'hotbar 1'), (sw + 30, 'up', 'use'), (sw + 34, 'up', 'forward'), (sw + 40, 'grab', 'off'), (sw + 44, 'end', '')]
+                    open(f'/tmp/{p}-{CLIENT}.sched', 'w').write('\n'.join(f'{x} {y2} {c}'.strip() for x, y2, c in ev) + '\n')
+                    k3 = subprocess.run(['/opt/jdk/bin/java', '-cp', '/stage/cobweb', 'KeyDriver', f'/tmp/{p}-{CLIENT}.sched', f'/tmp/{p}-{CLIENT}.names'], env=dict(os.environ, JDWP_PORT=str(jdwp)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=90)
+                    time.sleep(.6); b = where(); f = re.findall(re.escape(name) + r' (?:§.)*failed (\w+)\*? \(x\d+\) ?([^\n]{0,40})', con()[n:]); c2 = {}
+                    for x, v2 in f: c2.setdefault(x, []).append(v2.strip())
+                    hits.append(f'{g}, switched {k2:+d} ticks / moved {((b[1] - a[1]) ** 2 + (b[3] - a[3]) ** 2) ** .5:.2f}, flags ' + (', '.join(f'{x} {len(v2)} ({v2[0]})' for x, v2 in c2.items()) or 'none') + ('' if 'done' in k3.stdout else ' DRIVER ' + k3.stdout[-160:].replace('\n', ' '))); print(p, LABEL, hits[-1], flush=True)
         r['eaten'] = ' ; '.join(hits)
     except Exception as e: r['first'] = f'{type(e).__name__}: {e}'[:200]
     c = con(); r['flags'] = len(re.findall(re.escape(name) + r' (?:§.)*failed', c))
