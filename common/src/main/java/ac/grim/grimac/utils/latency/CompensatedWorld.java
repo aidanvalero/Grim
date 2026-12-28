@@ -119,7 +119,9 @@ public class CompensatedWorld implements PacketWorld {
         // acknowledge it before we have predicted it. Look the predictions up once the client has this packet,
         // by then anything it acknowledges has been replayed
         player.sendTransaction();
+        dbg("ACK " + prediction + " goes out on t" + player.lastTransactionSent.get() + ", predicted " + serverIsCurrentlyProcessingThesePredictions.keySet());
         player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
+            dbg("ACK " + prediction + " answered, predicted " + serverIsCurrentlyProcessingThesePredictions);
             for (Iterator<Int2ObjectMap.Entry<List<Vector3i>>> it = serverIsCurrentlyProcessingThesePredictions.int2ObjectEntrySet().iterator(); it.hasNext(); ) {
                 Map.Entry<Integer, List<Vector3i>> iter = it.next();
                 if (iter.getKey() <= prediction) {
@@ -182,6 +184,7 @@ public class CompensatedWorld implements PacketWorld {
                 )
         );
 
+        dbg("REVERT " + blockPos + " to " + WrappedBlockState.getByGlobalId(blockVersion, originalBlockId).getType().getName());
         updateBlock(blockPos, originalBlockId);
         return true;
     }
@@ -193,6 +196,7 @@ public class CompensatedWorld implements PacketWorld {
 
         // The player will teleport themselves if they get stuck in the reverted block
         if (isStuckInRevertedBlock(blockPos, state)) {
+            dbg("SNAP from " + player.y + " to " + playerY);
             player.lastX = player.x;
             player.lastY = player.y;
             player.lastZ = player.z;
@@ -310,6 +314,7 @@ public class CompensatedWorld implements PacketWorld {
 
     public void updateBlock(@NotNull Vector3i pos, int combinedID) {
         BlockPrediction prediction = originalServerBlocks.get(pos.getSerializedPosition());
+        if (Math.abs(pos.getX() - player.x) < 3 && Math.abs(pos.getZ() - player.z) < 3) dbg((isCurrentlyPredicting ? "PREDICT " : "SERVER ") + pos + " " + WrappedBlockState.getByGlobalId(blockVersion, combinedID).getType().getName() + (prediction != null ? " (predicted)" : ""));
 
         if (isCurrentlyPredicting) {
             if (prediction == null) {

@@ -21,8 +21,9 @@ public class GroundSpoof extends Check implements PostPredictionListener {
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         String now = String.format(java.util.Locale.ROOT, "tick %.4f %.4f %.4f from %.4f %.4f %.4f claims %s ours %s offset %.6f checked %s tp %s below %s", player.x, player.y, player.z, player.lastX, player.lastY, player.lastZ, player.clientClaimsLastOnGround, player.onGround,
-                predictionComplete.getOffset(), predictionComplete.isChecked(), player.packetStateData.lastPacketWasTeleport, player.compensatedWorld.getBlock(player.x, 100, player.z).getType().getName());
+                predictionComplete.getOffset(), predictionComplete.isChecked(), player.packetStateData.lastPacketWasTeleport, player.compensatedWorld.getBlock(player.x, Math.min(player.y, player.lastY) - .01, player.z).getType().getName());
         player.compensatedWorld.dbg(now);
+        if (predictionComplete.isChecked() && predictionComplete.getOffset() > .001 && player.clientClaimsLastOnGround == player.onGround) ac.grim.grimac.utils.anticheat.LogUtil.info("DBG " + String.join(" | ", player.compensatedWorld.dbg));
         // Exemptions
         // Don't check players in spectator
         if (PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_8) && player.gamemode == GameMode.SPECTATOR)
