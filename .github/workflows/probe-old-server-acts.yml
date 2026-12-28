@@ -3,7 +3,7 @@ name: probe-old-server-acts
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/kick-5']
+    branches: ['probe/kick-6']
 permissions:
   contents: read
   actions: read
@@ -15,9 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: 'stock fixed', name: 'k2', group: 'paper-1.18.2+pe paper-1.16.5+pe', script: kick, base: '0'}
-          - {b: 'stock fixed', name: 'k3', group: 'paper-1.12.2+pe paper-1.8.8+pe', script: kick, base: '0'}
-          - {b: 'stock fixed', name: 'spigot', group: 'spigot-1.20.4+pe', script: kick, base: '0'}
+          - {b: 'stock fixed', name: 'p0', group: 'paper-1.18.2 paper-1.16.5', script: kick, base: '0'}
+          - {b: 'stock fixed', name: 'p1', group: 'paper-1.12.2 paper-1.8.8', script: kick, base: '0'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

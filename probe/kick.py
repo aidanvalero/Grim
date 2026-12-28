@@ -92,13 +92,14 @@ def one(p, k):
                 if m: return m[1], float(m[2]), float(m[3]), float(m[4])
                 time.sleep(.1)
             return ('?', 0.0, 0.0, 0.0)
-        for mode, times in (('tick', 8), ('every', 2)):
+        # the confirmation comes one round trip after the login, so with some ping it lands right between the first ticks after the join
+        for ms, mode, times in (('23 27 2', 'tick', 5), ('45 55 4', 'tick', 5), ('45 55 4', 'every', 3)):
             for i in range(times):
-                cmd(f'rig join {mode}'); n = len(con())
+                lag(ms); cmd(f'rig join {mode}'); n = len(con())
                 try: join(); why = ''
                 except RuntimeError as e: why = f' {e}'
                 here = where()[0] != '?'; c2 = con()[n:]; bad = re.findall(r'Failed to map the Packet ID (\d+)[^\n]*?Connection state: (\w+)', c2)
-                r['in'] = 'yes'; hits.append(('teleported on every tick' if mode == 'every' else 'teleported a tick later') + f" / {'still in' if here else 'OUT'}, kicked for an invalid packet {len(re.findall('due to an invalid packet', c2))}" + (f', {bad[:2]}' if bad else '') + why); print(p, LABEL, hits[-1], flush=True)
+                r['in'] = 'yes'; hits.append(('100 ms' if ms[0] == '4' else '50 ms') + (', teleported on every tick' if mode == 'every' else ', teleported a tick later') + f" / {'still in' if here else 'OUT'}, kicked for an invalid packet {len(re.findall('due to an invalid packet', c2))}" + (f', {bad[:2]}' if bad else '') + why); print(p, LABEL, hits[-1], flush=True)
         r['eaten'] = ' ; '.join(hits)
     except Exception as e: r['first'] = f'{type(e).__name__}: {e}'[:200]
     c = con(); r['flags'] = len(re.findall(re.escape(name) + r' (?:§.)*failed', c))
