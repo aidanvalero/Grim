@@ -121,6 +121,11 @@ public class BasePacketWorldReader extends PacketListenerAbstract {
         }
 
         if (shouldPostTrans) {
+            // Sent again, the blocks change around the player. Not for the ones in a bulk packet, it goes out in front of the
+            // whole packet and any new chunk in there would count as loaded already
+            if (event.getPacketType() != PacketType.Play.Server.MAP_CHUNK_BULK && player.compensatedWorld.isChunkLoaded(chunkX, chunkZ)) {
+                player.sendTransaction();
+            }
             event.getTasksAfterSend().add(player::sendTransaction); // Player is in this unloaded chunk
         }
         if (isGroundUp) {
@@ -135,6 +140,10 @@ public class BasePacketWorldReader extends PacketListenerAbstract {
 
     public void unloadChunk(GrimPlayer player, int x, int z) {
         if (player == null) return;
+        // When they change worlds this comes before the respawn, and until they get it they still stand on it
+        if (Math.abs(player.x - ((x << 4) + 8)) < 16 && Math.abs(player.z - ((z << 4) + 8)) < 16) {
+            player.sendTransaction();
+        }
         player.compensatedWorld.removeChunkLater(x, z);
     }
 
