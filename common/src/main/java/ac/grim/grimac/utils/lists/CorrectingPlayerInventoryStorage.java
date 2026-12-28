@@ -102,6 +102,13 @@ public class CorrectingPlayerInventoryStorage extends InventoryStorage {
         }
     }
 
+    // The client finished this item, but the server may still be using it. It's done after 32 ticks at most and sends the
+    // slot then, resending it any earlier gives the client the item back while it's already on to something else
+    public void setFinishedItem(int slot, ItemStack stack) {
+        super.setItem(slot, stack);
+        pendingFinalizedSlot.put(slot, GrimAPI.INSTANCE.getTickManager().currentTick + 40);
+    }
+
     /** If the client has every write this slot got */
     public boolean isSlotOnClient(int slot) {
         return player.lastTransactionReceived.get() > lastWrite[slot];
