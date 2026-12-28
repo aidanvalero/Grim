@@ -4,7 +4,7 @@
 #   geyser.py <label> <grim version> <platform>...      paper-26.2+2.14.0 has that release of the packetevents plugin next to Grim
 import json, os, queue, re, signal, subprocess, sys, threading, time, urllib.parse, urllib.request
 LABEL, GRIM, TODO = sys.argv[1], sys.argv[2], sys.argv[3:]
-CLIENT, VIA, BACK, JOINS = '26.4.1', '5.13.2', '5.12.2', 4
+CLIENT, VIA, BACK, JOINS = '26.4.1', '5.13.2', '5.13.2', 4
 OUT = '/out'
 UA = {'User-Agent': 'grim-rig'}
 lock, rows = threading.Lock(), []
