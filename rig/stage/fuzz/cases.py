@@ -2914,6 +2914,31 @@ for _w, _f in (('glide-step', glide_step), ('bed-wake', bed_wake)):
     BY_NAME.update({f'{_w}-{k}-{v}': {'make': _f(k), 'version': v, 'expect': 'an old report, does it still flag?'} for v in ('1.14.4', '1.18.1', '1.21.1', '1.21.4', '1.21.8', '1.21.11') for k in range(24)})
 
 
+# 12-28, 2947 ("feeding a slime with dandelions flags Hitboxes, further away Reach"). A small sulfur cube is a baby, the client still has it .49 wide. Golden dandelions and hits on its outer half
+def cube_feed(seed):
+    def make(client):
+        r = random.Random(f'cube-feed-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'cube{client}'
+        hit = seed % 2
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + .5} {y + 1} {oz + .5} 0 0'), (2, 'rcon', f'clear {p}'), (3, 'rcon', f'effect give {p} minecraft:weakness infinite 200 true')]
+        if not hit: ev.append((3, 'rcon', f'give {p} minecraft:golden_dandelion 64'))
+        t = 14
+        for k in range(6):
+            off, dist, at = r.uniform(.17, .225) * r.choice((-1, 1)), r.uniform(1.4, 2.6), r.uniform(.12, .38)
+            pitch = math.degrees(math.atan((1.62 - at) / dist))
+            ev += [(t, 'rcon', f'summon minecraft:sulfur_cube {ox + .5 + off:.4f} {y + 1} {oz + .5 + dist + .245:.4f} {{NoAI:1b,Silent:1b,Size:0,Age:-24000,Health:1000f,attributes:[{{id:"minecraft:max_health",base:1000}}],Tags:["{tag}"]}}'),
+                   (t + 1, 'flick', f'0 {pitch:.3f}'), (t + 12, 'lclick' if hit else 'press', '' if hit else 'use'), (t + 20, 'rcon', f'kill @e[tag={tag}]')]
+            t += 26
+        ev.append((t + 4, 'grab', 'off'))
+        clean = [f'kill @e[tag={tag}]', f'clear {p}', f'effect clear {p}', f'kill @e[type=minecraft:item,x={ox - 14},y={y - 3},z={oz - 14},dx=28,dy=14,dz=28]']
+        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': t + 8, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+BY_NAME.update({f'cube-feed-{k}': {'make': cube_feed(k), 'expect': 'Hitboxes and Reach on 2.0 (even: golden dandelion, odd: hits), nothing with the right size'} for k in range(24)})
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
