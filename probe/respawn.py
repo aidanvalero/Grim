@@ -99,6 +99,9 @@ def one(p, k):
                     cmd(f'rig world {name} first'); time.sleep(2); fly(f'{g}, {gear}, changed worlds in a sprint', 1, 100, 'second')
                     if gear != 'no effect': clear(); speed()
                     cmd(f'rig die {name}'); time.sleep(3.5); fly(f'{g}, {gear}, died, then walking', 0, 40)
+                    # far enough that the server unloads everything here, and back while they hold forward. Then their chunks get sent again
+                    clear(); cmd(f'rig world {name} first'); time.sleep(1.5); cmd(f'tp {name} 1200.5 103 0.5'); [(cmd('fill 1196 100 -4 1204 100 34 minecraft:stone'), time.sleep(.15)) for _ in range(3)]; time.sleep(2.5); fly(f'{g}, {gear}, back from far away', 1, 60, 'first')
+                    cmd(f'rig world {name} first'); time.sleep(1.5); cmd(f'rig again {name} 5 20 1'); fly(f'{g}, {gear}, chunks sent again', 1, 60)
         r['eaten'] = ' ; '.join(hits)
     except Exception as e: r['first'] = f'{type(e).__name__}: {e}'[:200]
     c = con(); r['flags'] = len(re.findall(re.escape(name) + r' (?:§.)*failed', c))

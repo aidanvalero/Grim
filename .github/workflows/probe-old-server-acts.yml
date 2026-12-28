@@ -3,7 +3,7 @@ name: probe-old-server-acts
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/respawn-2']
+    branches: ['probe/small-final']
 permissions:
   contents: read
   actions: read
@@ -15,10 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: stock, name: 'r0', group: 'paper-1.21.11:1.8.9', art: 'jars', rid: '52280736599', script: respawn, base: '0'}
-          - {b: stock, name: 'r1', group: 'paper-1.21.11:1.12.2', art: 'jars', rid: '52280736599', script: respawn, base: '0'}
-          - {b: pr, name: 'r0', group: 'paper-1.21.11:1.8.9', art: 'jars', rid: '52280736599', script: respawn, base: '0'}
-          - {b: pr, name: 'r1', group: 'paper-1.21.11:1.12.2', art: 'jars', rid: '52280736599', script: respawn, base: '0'}
+          - {b: stock, name: 'r0', group: 'paper-1.8.8:1.8.9 paper-1.15.2:1.18.1', art: 'jars', rid: '52291255337', script: respawn, base: '0'}
+          - {b: stock, name: 'r1', group: 'paper-1.21.11:1.8.9 paper-1.21.11:1.21.11', art: 'jars', rid: '52291255337', script: respawn, base: '0'}
+          - {b: pr, name: 'r0', group: 'paper-1.8.8:1.8.9 paper-1.15.2:1.18.1', art: 'jars', rid: '52291255337', script: respawn, base: '0'}
+          - {b: pr, name: 'r1', group: 'paper-1.21.11:1.8.9 paper-1.21.11:1.21.11', art: 'jars', rid: '52291255337', script: respawn, base: '0'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
