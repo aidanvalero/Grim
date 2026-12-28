@@ -33,7 +33,7 @@ def one(p, k):
     os.makedirs(d + '/plugins/GrimAC', exist_ok=True); open(d + '/plugins/GrimAC/punishments.yml', 'w').write(open('/stage/punishments.yml').read())
     y = -60; open(d + '/eula.txt', 'w').write('eula=true\n')
     open(d + '/server.properties', 'w').write(f'online-mode=false\nwhite-list=false\nserver-port={port}\nlevel-type=minecraft\\:flat\nspawn-protection=0\nview-distance=4\nsimulation-distance=4\n'
-        'use-native-transport=false\ndifficulty=easy\ngamemode=survival\nspawn-monsters=false\nspawn-animals=false\ngenerate-structures=false\nmax-tick-time=-1\nenable-rcon=false\n')
+        'use-native-transport=false\ndifficulty=easy\ngamemode=survival\nspawn-monsters=false\nspawn-animals=false\ngenerate-structures=false\nmax-tick-time=-1\nenable-rcon=false\nnetwork-compression-threshold=-1\n')      # Geyser's own connection to the server isn't compressed either, with it 2.3.74 never lets a 26.4 client in (#3087)
     log = open(d + '/console.log', 'wb')
     srv = subprocess.Popen(['/opt/jdk/bin/java', '-DPaper.IgnoreJavaVersion=true', '-Dterminal.jline=false', '-Dterminal.ansi=false', '-Xms512M', '-Xmx1536M', '-jar', 'server.jar', '--nogui'],
                            cwd=d, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -49,7 +49,7 @@ def one(p, k):
             time.sleep(.5)
         r['starts'] = 'yes'; r['grim'] = (re.search(r'Grim Version: (\S+)', con()) or ['', 'no'])[1]
         os.makedirs(f'/mc/{tag}'); open(f'/mc/{tag}/options.txt', 'w').write(open('/stage/options.txt').read())
-        cmd('scoreboard objectives add opened minecraft.custom:minecraft.open_chest'); cmd(f'setblock 0 {y} 2 minecraft:chest'); cmd('gamerule doMobSpawning false'); cmd('gamerule spawn_mobs false'); cmd('setworldspawn 0 -60 0')
+        cmd('scoreboard objectives add opened minecraft.custom:minecraft.open_chest'); cmd('gamerule spawn_mobs false'); cmd('setworldspawn 0 -60 0')
         for i in range(JOINS):
             if cl:
                 try: os.killpg(cl.pid, signal.SIGKILL)
@@ -66,7 +66,7 @@ def one(p, k):
                 time.sleep(.5)
             time.sleep(10); note = f'join {i + 1}: ' + ('in' if here() else 'out'); r['in after 10 s'] += bool(here())
             if here():
-                cmd(f'gamemode survival {name}'); cmd(f'scoreboard players reset {name} opened'); cmd(f'tp {name} 0.5 {y} 0.5 0 0'); time.sleep(1.5)
+                cmd(f'gamemode survival {name}'); cmd(f'scoreboard players reset {name} opened'); cmd(f'tp {name} 0.5 {y} 0.5 0 0'); cmd(f'setblock 0 {y} 2 minecraft:air'); cmd(f'setblock 0 {y} 2 minecraft:chest'); time.sleep(1.5)
                 ev = ['4 grab on', '6 look 0 20', '10 look 0 40', '30 down use', '32 up use', '60 grab off', '70 end']; open(f'/tmp/{tag}.sched', 'w').write('\n'.join(ev) + '\n')
                 k3 = subprocess.run(['/opt/jdk/bin/java', '-cp', '/stage/cobweb', 'KeyDriver', f'/tmp/{tag}.sched'], env=dict(os.environ, JDWP_PORT=str(jdwp)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=90)
                 open(f'{OUT}/keys-{tag}.log', 'a').write(k3.stdout + '\n'); time.sleep(1.5); m = len(con()); cmd(f'scoreboard players get {name} opened'); time.sleep(1.5)

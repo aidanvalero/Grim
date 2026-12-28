@@ -14,10 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: 'release', name: 'r0', grim: '2.3.74', group: 'paper-26.2+2.14.0 paper-26.2'}
-          - {b: 'release', name: 'r1', grim: '2.3.74', group: 'paper-26.2+2.15.1 paper-1.21.11'}
-          - {b: 'newest', name: 'n0', grim: '2.3.75-2af0f1b', group: 'paper-26.2+2.14.0 paper-26.2'}
-          - {b: 'newest', name: 'n1', grim: '2.3.75-2af0f1b', group: 'paper-26.2+2.15.1 paper-1.21.11'}
+          - {b: 'release', name: 'r2', grim: '2.3.74', group: 'paper-26.2+2.14.0 paper-26.2+2.15.1'}
+          - {b: 'newest', name: 'n2', grim: '2.3.75-2af0f1b', group: 'paper-26.2+2.14.0 paper-26.2+2.15.1'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
