@@ -107,25 +107,40 @@ class ChunkSentAgainTest {
         assertFalse(teleports.insideUnloadedChunk());
     }
 
-    // PacketPlayOutMapChunk(chunk, true, 0)
-    @Test
-    void theWay18UnloadsThem() {
-        sendChunkBehind(5);
-        answer(6);
-        ByteBuf packet = Unpooled.buffer().writeInt(0).writeInt(0).writeBoolean(true).writeShort(0);
-        ByteBufHelper.writeVarInt(packet, 256);
-        packet.writeZero(256);
+    // PacketPlayOutMapChunk(chunk, true, ...) with this many sections of stone
+    private void sendChunkLike18(int transaction, int sections) {
+        ByteBuf packet = Unpooled.buffer().writeInt(0).writeInt(0).writeBoolean(true).writeShort((1 << sections) - 1);
+        ByteBufHelper.writeVarInt(packet, sections * 12288 + 256);
+        for (int i = 0; i < sections * 4096; i++) packet.writeShortLE(1 << 4);
+        packet.writeZero(sections * 4096 + 256);
         PacketSendEvent event = mock(PacketSendEvent.class);
         when(event.getUser()).thenReturn(mock(User.class));
         when(event.getServerVersion()).thenReturn(ServerVersion.V_1_8_8);
         when(event.getPacketType()).thenReturn(PacketType.Play.Server.CHUNK_DATA);
         when(event.getByteBuf()).thenReturn(packet);
-        sent.set(9);
+        sent.set(transaction);
         new PacketWorldReaderEight().handleMapChunk(player, event);
-        assertNotNull(world.getChunk(0, 0));
+    }
+
+    @Test
+    void theWay18UnloadsThem() {
+        sendChunkLike18(5, 1);
+        answer(6);
+        sendChunkLike18(9, 0);
+        assertFalse(teleports.insideUnloadedChunk());
         answer(9);
-        assertNull(world.getChunk(0, 0));
         assertTrue(teleports.insideUnloadedChunk());
+    }
+
+    // Without a second chunk to send it's the same packet, they can fly in there
+    @Test
+    void newChunkInAVoidWorldOn18() {
+        sendChunkLike18(5, 0);
+        answer(6);
+        assertFalse(teleports.insideUnloadedChunk());
+        sendChunkLike18(9, 0);
+        answer(10);
+        assertFalse(teleports.insideUnloadedChunk());
     }
 
     @Test

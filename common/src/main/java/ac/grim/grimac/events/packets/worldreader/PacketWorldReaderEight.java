@@ -1,6 +1,7 @@
 package ac.grim.grimac.events.packets.worldreader;
 
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.chunks.Column;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.world.chunk.impl.v1_16.Chunk_v1_9;
 import com.github.retrooper.packetevents.protocol.world.chunk.palette.DataPalette;
@@ -9,8 +10,11 @@ import com.github.retrooper.packetevents.protocol.world.chunk.palette.PaletteTyp
 import com.github.retrooper.packetevents.protocol.world.chunk.storage.BitStorage;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import io.netty.buffer.ByteBuf;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.Arrays;
 import java.util.BitSet;
+import java.util.Objects;
 
 public class PacketWorldReaderEight extends BasePacketWorldReader {
     @Override
@@ -56,8 +60,9 @@ public class PacketWorldReaderEight extends BasePacketWorldReader {
         BitSet mask = BitSet.valueOf(new long[]{(long) wrapper.readUnsignedShort()});
         int size = wrapper.readVarInt(); // Ignore size
 
-        if (groundUp && mask.isEmpty()) {
-            // 1.8 doesn't have a packet for unloading, the client drops the chunk when none of its sections come with it
+        // 1.8 doesn't have a packet for unloading, the client drops the chunk when none of its sections come with it.
+        // A new chunk in a void world can look the same, and they fly through those
+        if (groundUp && mask.isEmpty() && hasSections(player.compensatedWorld.getChunk(chunkX, chunkZ))) {
             this.unloadChunk(player, chunkX, chunkZ);
         } else {
             final Chunk_v1_9[] chunks = new Chunk_v1_9[16];
@@ -67,6 +72,10 @@ public class PacketWorldReaderEight extends BasePacketWorldReader {
         }
 
         event.setLastUsedWrapper(null); // Make sure this incomplete packet isn't sent
+    }
+
+    private static boolean hasSections(final @Nullable Column column) {
+        return column != null && Arrays.stream(column.chunks()).anyMatch(Objects::nonNull);
     }
 
     private void readChunk(final ByteBuf buf, final Chunk_v1_9[] chunks, final BitSet set) {
