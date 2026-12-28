@@ -2,16 +2,29 @@ package ac.grim.grimac.events.packets;
 
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.player.GrimPlayer;
+import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerAbstract;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.ConnectionState;
+import com.github.retrooper.packetevents.protocol.attribute.Attribute;
+import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.List;
+import java.util.Set;
+
 public class PreViaCheckManagerListener extends PacketListenerAbstract {
+
+    // Efficiency, Aqua Affinity, Depth Strider, Swift Sneak and Soul Speed
+    private static final Set<Attribute> ENCHANTMENT_ATTRIBUTES = Set.of(Attributes.MINING_EFFICIENCY, Attributes.SUBMERGED_MINING_SPEED,
+            Attributes.WATER_MOVEMENT_EFFICIENCY, Attributes.SNEAKING_SPEED, Attributes.MOVEMENT_EFFICIENCY);
 
     public PreViaCheckManagerListener() {
         super(PacketListenerPriority.LOW);
@@ -60,6 +73,19 @@ public class PreViaCheckManagerListener extends PacketListenerAbstract {
         if (packetType == PacketType.Play.Server.OPEN_WINDOW || packetType == PacketType.Play.Server.OPEN_HORSE_WINDOW) {
             player.sendTransaction();
             player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> player.serverOpenedInventoryThisTick = true);
+        }
+
+        // 1.21+ clients go by attributes for these. Servers before that don't have them, ViaVersion makes them up from the
+        // items when it notices a change. That can be late, and it doesn't when they join
+        if (packetType == PacketType.Play.Server.UPDATE_ATTRIBUTES && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21)
+                && PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_21)) {
+            final WrapperPlayServerUpdateAttributes attributes = new WrapperPlayServerUpdateAttributes(event);
+            final List<WrapperPlayServerUpdateAttributes.Property> enchantments = attributes.getEntityId() != player.entityID ? List.of()
+                    : attributes.getProperties().stream().filter(property -> ENCHANTMENT_ATTRIBUTES.contains(property.getAttribute())).toList();
+            if (!enchantments.isEmpty()) {
+                player.sendTransaction();
+                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> player.compensatedEntities.updateAttributes(player.entityID, enchantments));
+            }
         }
 
         if (packetType == PacketType.Play.Server.BUNDLE) {

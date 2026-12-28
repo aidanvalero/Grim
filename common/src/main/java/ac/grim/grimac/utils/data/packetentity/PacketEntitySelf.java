@@ -110,13 +110,7 @@ public class PacketEntitySelf extends PacketEntity {
                         return depthStrider;
                     }
 
-                    // Server is older than 1.21, but player is on 1.21+ so return depth strider value / 3 to simulate via
-                    // https://github.com/ViaVersion/ViaVersion/blob/dc503cd613f5cf00a6f11b78e52b1a76a42acf91/common/src/main/java/com/viaversion/viaversion/protocols/v1_20_5to1_21/storage/EfficiencyAttributeStorage.java#L34
-                    if (PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_21)) {
-                        return depthStrider / 3;
-                    }
-
-                    // We are on a version that fully supports this value!
+                    // We are on a version that fully supports this value! Servers before 1.21 don't send it, but ViaVersion does
                     return value;
                 })
                 .requiredVersion(player, ClientVersion.V_1_21));
@@ -134,12 +128,7 @@ public class PacketEntitySelf extends PacketEntity {
                         return clamped;
                     }
 
-                    // https://github.com/ViaVersion/ViaVersion/blob/dc503cd613f5cf00a6f11b78e52b1a76a42acf91/common/src/main/java/com/viaversion/viaversion/protocols/v1_20_5to1_21/storage/EfficiencyAttributeStorage.java#L32
-                    if (PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_21)) {
-                        return clamped;
-                    }
-
-                    // We are on a version that fully supports this value!
+                    // We are on a version that fully supports this value! Servers before 1.21 don't send it, but ViaVersion does
                     return value;
                 })
                 .requiredVersion(player, ClientVersion.V_1_21));
