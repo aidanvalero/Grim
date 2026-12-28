@@ -147,6 +147,10 @@ public class BasePacketWorldReader extends PacketListenerAbstract {
 
     public void unloadChunk(GrimPlayer player, int x, int z) {
         if (player == null) return;
+        // When they change worlds this comes before the respawn, and until they get it they still stand on it
+        if (Math.abs(player.x - ((x << 4) + 8)) < 16 && Math.abs(player.z - ((z << 4) + 8)) < 16) {
+            player.sendTransaction();
+        }
         player.compensatedWorld.removeChunkLater(x, z);
     }
 

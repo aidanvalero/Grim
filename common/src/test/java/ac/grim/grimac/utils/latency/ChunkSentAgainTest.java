@@ -28,6 +28,7 @@ import java.lang.reflect.Field;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -125,6 +126,20 @@ class ChunkSentAgainTest {
         assertNotNull(world.getChunk(0, 0));
         answer(9);
         assertNull(world.getChunk(0, 0));
+        assertTrue(teleports.insideUnloadedChunk());
+    }
+
+    // When they change worlds the unload comes before the respawn
+    @Test
+    void staysLoadedUntilTheyGetTheUnload() {
+        sendChunkBehind(5);
+        answer(6);
+        sent.set(9);
+        doAnswer(invocation -> sent.incrementAndGet()).when(player).sendTransaction();
+        new PacketWorldReaderEight().unloadChunk(player, 0, 0);
+        answer(9);
+        assertFalse(teleports.insideUnloadedChunk());
+        answer(10);
         assertTrue(teleports.insideUnloadedChunk());
     }
 
