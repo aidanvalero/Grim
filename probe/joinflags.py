@@ -65,8 +65,8 @@ def one(p, k):
         r['starts'] = 'yes'; r['grim'] = 'yes' if re.search(r'(?i)grim', con()) and not re.search(r'(?i)error occurred while enabling grim|could not load.*grim|disabling grimac|\[GrimAC\] Failed to start', con()) else 'no'
         os.makedirs(f'/mc/{p}'); open(f'/mc/{p}/options.txt', 'w').write(open('/stage/options.txt').read())
         hits = []
-        JOINS = ((0, 0),) * 4
-        for k4, (after, ms) in enumerate(JOINS):
+        JOINS = ('', '', '', 'tp', 'tp', 'tp')      # tp: another teleport right at the login, like a spawn plugin
+        for k4, how in enumerate(JOINS):
             n = len(con())
             cl = subprocess.Popen(['/opt/pmc/bin/portablemc', '--main-dir', '/cache/mc', 'start', '--mc-dir', f'/mc/{p}', CLIENT, '-u', name, '--join-server', 'localhost', '--join-server-port', str(port),
                                    '--jvm', '/opt/jdk/bin/java', '--resolution', '320x240'], stdout=open(f'{OUT}/client-{p}.log', 'wb'), stderr=subprocess.STDOUT, start_new_session=True,
@@ -74,9 +74,8 @@ def one(p, k):
             end = time.time() + 200
             while time.time() < end and not re.search(name + r' ?\[.*logged in with entity id', con()[n:]): time.sleep(.01)
             r['in'] = 'yes'
-            time.sleep(after)
-            if ms: os.killpg(srv.pid, signal.SIGSTOP); time.sleep(ms / 1000); os.killpg(srv.pid, signal.SIGCONT)
-            time.sleep(10); f = re.findall(re.escape(name) + r' (?:§.)*failed ([^\n]{1,90})', con()[n:]); hits.append('join: ' + (', '.join(sorted({x.split()[0] + ' ' + str(sum(1 for q in f if q.split()[0] == x.split()[0])) for x in f})) or 'nothing')); print(p, LABEL, hits[-1], flush=True)
+            if how: cmd(f'tp {name} 8.5 {y} 8.5')
+            time.sleep(10); f = re.findall(re.escape(name) + r' (?:§.)*failed ([^\n]{1,90})', con()[n:]); hits.append(('join with a teleport: ' if how else 'join: ') + (', '.join(sorted({x.split()[0] + ' ' + str(sum(1 for q in f if q.split()[0] == x.split()[0])) for x in f})) or 'nothing')); print(p, LABEL, hits[-1], flush=True)
             if k4 == len(JOINS) - 1: break
             os.killpg(cl.pid, signal.SIGKILL); cl.wait(); time.sleep(4)
         r['eaten'] = ' ; '.join(hits)
