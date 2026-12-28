@@ -87,12 +87,13 @@ def one(p, k):
             return ('?', 0.0, 0.0, 0.0)
         new = t >= (1, 13); cmd('rig join off'); join(); r['in'] = 'yes'; cmd(f'gamemode survival {name}' if new else f'gamemode 0 {name}')
         BLOCKS = {'door': (('oak_door[facing=south,half=lower,hinge=left]', 'oak_door[facing=south,half=upper,hinge=left]') if new else ('wooden_door 1', 'wooden_door 8')), 'fence gate': (('oak_fence_gate[facing=south]',) if new else ('fence_gate 0',))}
+        AIM = {'door': (17, 29, 32, 43, 56, 52), 'fence gate': (25, 36, 37, 47, 57, 54)}      # down at the middle of it from that far up. The first round looked over the top
         for ms in ('0 0', '45 55 4'):
             lag(ms); time.sleep(1.5); g = 'no ping' if ms == '0 0' else '100 ms'
-            for what, jump in (('door', 1), ('fence gate', 1), ('door', 0)):
+            for what, jump in (('door', 1), ('fence gate', 1)) * 2:
                 for late in range(1, 7):
                     cmd(f'tp {name} 0.5 {y} 0.5 0 0'); cmd(f'fill -3 {y} -3 3 {y + 4} 18 air'); [cmd(f'setblock 0 {y + i} 10 minecraft:{q}') for i, q in enumerate(BLOCKS[what])]; time.sleep(1.2); n = len(con())
-                    off = 53 + late % 3; ev = [(4, 'grab', 'on'), (6, 'look', '0 8'), (30, 'down', 'forward'), (31, 'down', 'sprint')] + ([(off, 'down', 'jump'), (off + 3, 'up', 'jump')] if jump else []) + [(off + late, 'press', 'use'), (off + 22, 'up', 'sprint'), (off + 22, 'up', 'forward'), (off + 34, 'grab', 'off'), (off + 38, 'end', '')]
+                    off = 53 + late % 3; ev = [(4, 'grab', 'on'), (6, 'look', '0 8'), (30, 'down', 'forward'), (31, 'down', 'sprint')] + ([(off, 'down', 'jump'), (off + 3, 'up', 'jump')] if jump else []) + [(off + late - 1, 'look', f'0 {AIM[what][late - 1]}'), (off + late, 'press', 'use'), (off + 22, 'up', 'sprint'), (off + 22, 'up', 'forward'), (off + 34, 'grab', 'off'), (off + 38, 'end', '')]
                     open(f'/tmp/{p}.sched', 'w').write('\n'.join(f'{x} {y2} {c}'.strip() for x, y2, c in sorted(ev, key=lambda e: e[0])) + '\n')
                     k3 = subprocess.run(['/opt/jdk/bin/java', '-cp', '/stage/cobweb', 'KeyDriver', f'/tmp/{p}.sched'], env=dict(os.environ, JDWP_PORT=str(jdwp)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=90)
                     time.sleep(.6); f = re.findall(re.escape(name) + r' (?:§.)*failed (\w+)\*? \(x\d+\) ?([^\n]{0,60})', con()[n:]); c2 = {}; at = where()
