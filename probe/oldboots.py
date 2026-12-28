@@ -164,9 +164,28 @@ def one(p, k):
                 time.sleep(.5); f = re.findall(re.escape(name) + r' (?:§.)*failed (\w+)\*? \(x\d+\) ?([^\n]{0,70})', con()[n:]); c2 = {}
                 for a, b in f: c2.setdefault(a, []).append(b.strip())
                 hits.append(f'{act} / dig: ' + (', '.join(f'{a} {len(b)} ({b[0]})' for a, b in c2.items()) or 'nothing') + ('' if 'done' in k3.stdout else ' DRIVER ' + k3.stdout[-160:].replace('\n', ' '))); print(p, LABEL, hits[-1], flush=True)
+        def run(act, before):      # sprints ahead on stone in the world it's in, flags count from before the world change on
+            cmd(f'say flight {act}'); n = len(con()); before(); time.sleep(4)
+            ev = [(4, 'grab', 'on'), (6, 'look', '0 0'), (12, *F), (12, 'down', 'sprint'), (60, 'up', 'sprint'), (60, 'up', 'forward'), (66, 'grab', 'off'), (72, 'end', '')]
+            open(f'/tmp/{p}.sched', 'w').write('\n'.join(f'{a} {b} {c}'.strip() for a, b, c in ev) + '\n')
+            k3 = subprocess.run(['/opt/jdk/bin/java', '-cp', '/stage/cobweb', 'KeyDriver', f'/tmp/{p}.sched'], env=dict(os.environ, JDWP_PORT=str(jdwp)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=90)
+            time.sleep(.5); f = re.findall(re.escape(name) + r' (?:§.)*failed (\w+)\*? \(x\d+\) ?([^\n]{0,70})', con()[n:]); c2 = {}
+            for a, b in f: c2.setdefault(a, []).append(b.strip())
+            cmd(f'data get entity {name} Pos'); time.sleep(.6); at = re.findall(r'has the following entity data: \[([^\]]*)\]', con()[n:])
+            hits.append(f'{act}, ended at {at[-1] if at else "?"} / dig: ' + (', '.join(f'{a} {len(b)} ({b[0]})' for a, b in c2.items()) or 'nothing') + ('' if 'done' in k3.stdout else ' DRIVER ' + k3.stdout[-160:].replace('\n', ' '))); print(p, LABEL, hits[-1], flush=True)
         swim('no boots', 0); cmd(boots); time.sleep(1); swim('boots put on', 0)
         for _ in range(2):
             join(); swim('joined with the boots on', 0); swim('closed the inventory after that', 1)
+        if t >= (1, 16):      # ViaVersion sends all of its attributes again after every respawn packet, with a plain movement speed
+            cmd('gamerule keepInventory true'); cmd('gamerule doImmediateRespawn true'); cmd(f'spawnpoint {name} 0 {y + 6} 10')
+            for _ in range(2): cmd(f'kill {name}'); time.sleep(5); swim('died and still has the boots on', 0)
+            nether = 'execute in minecraft:the_nether run '
+            for c in ('forceload add -8 -8 8 40', 'fill -5 100 -3 5 106 34 air', 'fill -5 99 -3 5 99 34 stone'): cmd(nether + c); time.sleep(2.5)
+            for c in ('forceload add -8 32 8 100', f'fill -5 {y} 38 5 {y + 8} 70 air', f'fill -5 {y} 71 5 {y + 8} 100 air', f'fill -5 {y} 38 5 {y} 100 stone'): cmd(c); time.sleep(1.5)
+            there, back = f'{nether}tp {name} 0.5 100 0.5 0 0', f'execute in minecraft:overworld run tp {name} 0.5 {y + 1} 40.5 0 0'
+            for gear in ('no effect', 'speed 2'):
+                if gear != 'no effect': cmd(f'effect give {name} minecraft:speed 600 1 true'); time.sleep(1)
+                for _ in range(2): run(f'{gear}, into the nether', lambda: cmd(there)); run(f'{gear}, back again', lambda: cmd(back))
         r['eaten'] = ' ; '.join(hits)
     except Exception as e: r['first'] = f'{type(e).__name__}: {e}'[:200]
     c = con(); r['flags'] = len(re.findall(re.escape(name) + r' (?:§.)*failed', c))
