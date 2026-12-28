@@ -934,6 +934,17 @@ public class CheckManagerListener extends PacketListenerAbstract {
         return !type.isAir() && type.getHardness() != -1.0f && type != StateTypes.WATER && type != StateTypes.LAVA;
     }
 
+    // What the client puts there when it breaks a block
+    private static WrappedBlockState getStateAfterBreaking(@NotNull GrimPlayer player, @NotNull WrappedBlockState broken) {
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13) && Materials.isWaterSource(player.getClientVersion(), broken)) {
+            // Vanilla uses a method to grab water flowing, but as you can't break flowing water
+            // We can simply treat all waterlogged blocks or source blocks as source blocks
+            return StateTypes.WATER.createBlockState(CompensatedWorld.blockVersion);
+        }
+
+        return WrappedBlockState.getByGlobalId(0);
+    }
+
     private static void handleDigging(@NotNull GrimPlayer player, @NotNull PacketReceiveEvent event) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(event, "event");
@@ -962,7 +973,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         if (action == DiggingAction.FINISHED_DIGGING && isBreakable(blockBreak.block.getType())) {
             player.compensatedWorld.startPredicting();
-            player.compensatedWorld.updateBlock(blockBreak.position, 0);
+            player.compensatedWorld.updateBlock(blockBreak.position, getStateAfterBreaking(player, blockBreak.block));
             player.compensatedWorld.stopPredicting(packet);
         }
 
@@ -982,13 +993,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
                                 BlockModification.Cause.START_DIGGING
                         )
                 );
-                if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13) && Materials.isWaterSource(player.getClientVersion(), blockBreak.block)) {
-                    // Vanilla uses a method to grab water flowing, but as you can't break flowing water
-                    // We can simply treat all waterlogged blocks or source blocks as source blocks
-                    player.compensatedWorld.updateBlock(blockBreak.position, StateTypes.WATER.createBlockState(CompensatedWorld.blockVersion));
-                } else {
-                    player.compensatedWorld.updateBlock(blockBreak.position, 0);
-                }
+                player.compensatedWorld.updateBlock(blockBreak.position, getStateAfterBreaking(player, blockBreak.block));
                 player.compensatedWorld.stopPredicting(packet);
             }
         }

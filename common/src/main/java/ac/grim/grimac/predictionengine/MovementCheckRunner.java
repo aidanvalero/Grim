@@ -286,7 +286,10 @@ public class MovementCheckRunner extends GrimProcessor {
         player.lastInBed = player.isInBed;
 
         // Don't check sleeping players
-        if (player.isInBed) return;
+        if (player.isInBed) {
+            player.lastOnGround = player.onGround; // They keep it when they wake up
+            return;
+        }
 
         if (!player.inVehicle()) {
             player.speed = player.compensatedEntities.self.getAttributeValue(Attributes.MOVEMENT_SPEED);
