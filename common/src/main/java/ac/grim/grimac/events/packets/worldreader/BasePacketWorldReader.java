@@ -112,6 +112,7 @@ public class BasePacketWorldReader extends PacketListenerAbstract {
         double chunkCenterX = (chunkX << 4) + 8;
         double chunkCenterZ = (chunkZ << 4) + 8;
         boolean shouldPostTrans = Math.abs(player.x - chunkCenterX) < 16 && Math.abs(player.z - chunkCenterZ) < 16;
+        if (chunkX == 0 && chunkZ == 0) player.compensatedWorld.dbg("chunk sent full " + isGroundUp + " " + ac.grim.grimac.utils.latency.CompensatedWorld.at100(chunks) + " dim " + event.getUser().getDimensionType().getName() + " " + event.getPacketType());
 
         for (TeleportData teleports : player.getSetbackTeleportUtil().pendingTeleports) {
             if (teleports.getFlags().getMask() != 0) {
@@ -140,6 +141,7 @@ public class BasePacketWorldReader extends PacketListenerAbstract {
 
     public void unloadChunk(GrimPlayer player, int x, int z) {
         if (player == null) return;
+        if (x == 0 && z == 0) player.compensatedWorld.dbg("unload sent");
         player.compensatedWorld.removeChunkLater(x, z);
     }
 

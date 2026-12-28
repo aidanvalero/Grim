@@ -362,6 +362,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             if (correctTransaction && Math.abs(clamped.getX() - x) <= threshold && closeEnoughY && Math.abs(clamped.getZ() - z) <= threshold && correctRotations) {
                 pendingTeleports.poll();
                 hasAcceptedSpawnTeleport = true;
+                player.compensatedWorld.dbg("teleport accepted " + x + " " + y + " " + z + " t" + teleportPos.getTransaction() + " left " + pendingTeleports.size());
                 blockOffsets = false;
 
                 // Player has accepted their setback!

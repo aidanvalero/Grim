@@ -168,6 +168,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                 player.compensatedEntities.serverPositionsMap.clear();
             }
 
+            player.compensatedWorld.dbg("respawn sent " + respawn.getDimensionType().getName() + " change " + isWorldChange(player, respawn));
             player.addRealTimeTaskNow(player.cameraEntity::reset);
 
             player.addRealTimeTaskNext(() -> {
@@ -216,6 +217,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     player.checkManager.get(BadPacketsF.class).exemptNext = true;
                 }
 
+                player.compensatedWorld.dbg("respawn applied " + respawn.getDimensionType().getName() + " change " + isWorldChange(player, respawn));
                 // EVERYTHING gets reset on a cross dimensional teleport, clear chunks and entities!
                 if (isWorldChange(player, respawn)) {
                     player.compensatedEntities.entityMap.clear();

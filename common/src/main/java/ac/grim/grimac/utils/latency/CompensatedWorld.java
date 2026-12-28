@@ -706,9 +706,22 @@ public class CompensatedWorld implements PacketWorld {
         return false;
     }
 
+    // DEBUG ONLY, never merge
+    public final java.util.concurrent.ConcurrentLinkedDeque<String> dbg = new java.util.concurrent.ConcurrentLinkedDeque<>();
+    public void dbg(String s) {
+        while (dbg.size() > 90) dbg.poll();
+        dbg.add(System.currentTimeMillis() % 100000 + " r" + player.lastTransactionReceived.get() + " s" + player.lastTransactionSent.get() + " " + s);
+    }
+    public static String at100(com.github.retrooper.packetevents.protocol.world.chunk.BaseChunk[] chunks) {
+        StringBuilder b = new StringBuilder("sections ");
+        for (int i = 0; i < chunks.length; i++) if (chunks[i] != null) b.append(i).append(' ');
+        return b + "y100 " + (chunks.length > 6 && chunks[6] != null ? chunks[6].getBlockId(0, 4, 0) : -1);
+    }
+
     public void addToCache(Column chunk, int chunkX, int chunkZ, TileEntity[] tileEntities) {
         long chunkPosition = chunkPositionToLong(chunkX, chunkZ);
         player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
+            if (chunkX == 0 && chunkZ == 0) dbg("chunk put t" + chunk.transaction() + " " + at100(chunk.chunks()) + " before " + (chunks.get(chunkPosition) == null ? "nothing" : "t" + chunks.get(chunkPosition).transaction()));
             Column previous = chunks.get(chunkPosition);
             // When it's sent again (World#refreshChunk, FAWE) the client has it loaded the whole time
             Column column = previous == null ? chunk : chunk.withTransaction(previous.transaction());
@@ -809,6 +822,7 @@ public class CompensatedWorld implements PacketWorld {
         long chunkPosition = chunkPositionToLong(chunkX, chunkZ);
         player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
             Column column = chunks.remove(chunkPosition);
+            if (chunkX == 0 && chunkZ == 0) dbg("chunk removed, was " + (column == null ? "nothing" : "t" + column.transaction()));
             if (column != null) {
                 ChunkSectionCache.releaseColumnSections(column);
                 player.compensatedGeysers.removeChunk(chunkX, chunkZ, column.chunks().length);
