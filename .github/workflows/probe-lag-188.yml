@@ -15,9 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: stock, name: 'l0', group: 'paper-1.8.8', art: 'jars', rid: '52103737022'}
-          - {b: stock, name: 'l1', group: 'paper-1.8.8', art: 'jars', rid: '52103737022'}
-          - {b: stock, name: 'l2', group: 'paper-1.12.2', art: 'jars', rid: '52103737022'}
+          - {b: stock, name: 'k0', group: 'paper-1.8.8', art: 'jars', rid: '52103737022'}
+          - {b: stock, name: 'k1', group: 'paper-1.8.8', art: 'jars', rid: '52103737022'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -52,7 +51,7 @@ jobs:
             mkdir -p "out/$b"
             docker run --rm -e PYTHONUNBUFFERED=1 -v "$PWD/probe:/probe2:ro" -v "$PWD/jars:/jars:ro" -v "$PWD/rig/stage/cobweb:/stage/cobweb:ro" -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" \
               -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out/$b:/out" -e B="$b" -e GROUP grim-ci bash -c \
-              'export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null SDL_VIDEO_FORCE_EGL=1; Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 & sleep 1; python3 -I /probe2/lag.py /jars/$B.jar $B $GROUP'
+              'export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null SDL_VIDEO_FORCE_EGL=1; Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 & sleep 1; python3 -I /probe2/lagjoin.py /jars/$B.jar $B $GROUP'
             { echo "## $b"; echo; cat "out/$b/result.md"; echo; } >> "$GITHUB_STEP_SUMMARY"
             cat "out/$b/result.md"
           done
