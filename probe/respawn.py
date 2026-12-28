@@ -66,11 +66,11 @@ def one(p, k):
         held = (f'/mc/{p}-{CLIENT}/logs/latest.log', '240') if (1, 13) <= ct < (1, 20) else ('/dev/null', '0')      # these connect while they still load
         relay = subprocess.Popen(['python3', '-I', '/stage/fuzz/hold_join.py', str(front), str(port), *held], env=dict(os.environ, HOLD_LAG_FILE=lagf), stdout=open(f'{OUT}/relay-{p}-{CLIENT}.log', 'ab'), stderr=subprocess.STDOUT); time.sleep(1)
         cl = subprocess.Popen(['/opt/pmc/bin/portablemc', '--main-dir', '/cache/mc', 'start', '--mc-dir', f'/mc/{p}-{CLIENT}', CLIENT, '-u', name, '--join-server', 'localhost', '--join-server-port', str(front),
-                                   '--jvm', '/opt/jre8/bin/java' if ct < (1, 17) else '/opt/jre17/bin/java', '--resolution', '320x240'], stdout=open(f'{OUT}/client-{p}-{CLIENT}.log', 'wb'), stderr=subprocess.STDOUT, start_new_session=True,
+                                   '--jvm', '/opt/jre8/bin/java' if ct < (1, 17) else '/opt/jdk/bin/java' if ct >= (26,) else '/opt/jre17/bin/java', '--resolution', '320x240'], stdout=open(f'{OUT}/client-{p}-{CLIENT}.log', 'wb'), stderr=subprocess.STDOUT, start_new_session=True,
                                   env=dict(os.environ, JAVA_TOOL_OPTIONS=f'-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:{jdwp}'))
         if not until(name + r' ?\[.*logged in with entity id', 240, lambda: cl.poll() is not None): raise RuntimeError('client never got in')
         r['in'] = 'yes'; time.sleep(12); new = t >= (1, 13); cmd(f'gamemode survival {name}' if new else f'gamemode 0 {name}')
-        open(f'/tmp/{p}-{CLIENT}.names', 'w').write(open(f'/stage/cobweb/names-{CLIENT}.properties').read())
+        names = f'/stage/cobweb/names-{CLIENT}.properties'; open(f'/tmp/{p}-{CLIENT}.names', 'w').write(open(names).read() if os.path.exists(names) else '')      # 26.x has its real names
         def where():
             n = len(con()); cmd(f'rig where {name}'); end = time.time() + 5
             while time.time() < end:
@@ -81,7 +81,7 @@ def one(p, k):
         def fly(act, sprint, ticks, change=None):      # keys down for that long, the world change (if any) about a second and a half in
             n = len(con()); a = where(); ev = [(1, 'grab', 'on'), (2, 'look', '0 0'), (3, 'down', 'forward')] + ([(3, 'down', 'sprint'), (3 + ticks, 'up', 'sprint')] if sprint else []) + [(3 + ticks, 'up', 'forward'), (9 + ticks, 'grab', 'off'), (12 + ticks, 'end', '')]
             open(f'/tmp/{p}-{CLIENT}.sched', 'w').write('\n'.join(f'{x} {y2} {c}'.strip() for x, y2, c in ev) + '\n')
-            k3 = subprocess.Popen(['/opt/jdk/bin/java', '-cp', '/stage/cobweb', 'KeyDriver', f'/tmp/{p}-{CLIENT}.sched', f'/tmp/{p}-{CLIENT}.names'], env=dict(os.environ, JDWP_PORT=str(jdwp)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            k3 = subprocess.Popen(['/opt/jdk/bin/java', '-cp', '/stage/cobweb', 'KeyDriver', f'/tmp/{p}-{CLIENT}.sched'] + ([f'/tmp/{p}-{CLIENT}.names'] if ct < (26,) else []), env=dict(os.environ, JDWP_PORT=str(jdwp)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             if change: time.sleep(2.2); a = None; cmd(f'rig world {name} {change}'); time.sleep(.2); a = where()
             o = k3.communicate(timeout=90)[0]; time.sleep(.6); b = where(); f = re.findall(re.escape(name) + r' (?:§.)*failed (\w+)\*? \(x\d+\) ?([^\n]{0,40})', con()[n:]); c2 = {}
             for x, v2 in f: c2.setdefault(x, []).append(v2.strip())
