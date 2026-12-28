@@ -72,6 +72,7 @@ class SetbackTeleportUtilTest {
         teleport(2, 7);
         teleport(3, 20);
         assertEquals(overtake, teleports.checkTeleportQueue(1, 64, 0, 0, 0).isTeleport());
+        received.set(11); // some can come in between the two as well
         assertEquals(overtake, teleports.checkTeleportQueue(2, 64, 0, 0, 0).isTeleport());
         verify(ignored, times(overtake ? 0 : 2)).flag();
     }
