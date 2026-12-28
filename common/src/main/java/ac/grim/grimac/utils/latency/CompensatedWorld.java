@@ -239,7 +239,8 @@ public class CompensatedWorld implements PacketWorld {
         this.currentlyChangedBlocks = new LinkedList<>(); // Reset variable without changing original
 
         // We don't need to simulate any packets, it is native to the version we are on
-        if (PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_19)) {
+        final ServerVersion version = PacketEvents.getAPI().getServerManager().getVersion();
+        if (version.isNewerThanOrEquals(ServerVersion.V_1_19)) {
             // Pull the confirmation ID out of the packet
             int confirmationId = 0;
             if (wrapper instanceof WrapperPlayClientPlayerBlockPlacement playerBlockPlacement) {
@@ -254,12 +255,14 @@ public class CompensatedWorld implements PacketWorld {
         } else {
             // ViaVersion is updated and runs tasks with bukkit which is correct
             // So we must wait for the bukkit thread to start ticking so via can "confirm" it.
+            // On 1.9 to 1.13.2 it does that one tick later (BukkitAckSequenceProvider)
+            final long delay = version.isNewerThanOrEquals(ServerVersion.V_1_9) && version.isOlderThan(ServerVersion.V_1_14) ? 2 : 1;
             //
             // no need to support Folia on this one because Folia is 1.19+ only
-            GrimAPI.INSTANCE.getScheduler().getGlobalRegionScheduler().run(GrimAPI.INSTANCE.getGrimPlugin(), () -> {
+            GrimAPI.INSTANCE.getScheduler().getGlobalRegionScheduler().runDelayed(GrimAPI.INSTANCE.getGrimPlugin(), () -> {
                 // And then we jump back to the netty thread to simulate that Via sent the confirmation
                 player.runSafely(() -> applyBlockChanges(toApplyBlocks));
-            });
+            }, delay);
         }
     }
 
