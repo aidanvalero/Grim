@@ -87,8 +87,8 @@ def one(p, k):
             hits.append(f'{act} / moved {((b[1] - a[1]) ** 2 + (b[3] - a[3]) ** 2) ** .5:.2f} in {b[0]}, flags ' + (', '.join(f'{x} {len(v2)} ({v2[0]})' for x, v2 in c2.items()) or 'none') + ('' if 'done' in o else ' DRIVER ' + o[-160:].replace('\n', ' '))); print(p, LABEL, hits[-1], flush=True)
         for ms in ('0 0', '45 55 4'):
             lag(ms); time.sleep(1.5); g = 'no ping' if ms == '0 0' else '100 ms'
-            for k2 in range(-3, 7):
-                for rep in range(2):
+            for k2 in range(-1, 4):
+                for rep in range(4):
                     cmd(f'rig world {name} first'); cmd(f'tp {name} 0.5 {y} 0.5 0 0'); cmd(f'clear {name}'); cmd(f'replaceitem entity {name} slot.hotbar.0 minecraft:golden_apple 16'); cmd(f'replaceitem entity {name} slot.hotbar.1 minecraft:potion 1 0'); time.sleep(1.6)
                     n = len(con()); a = where(); go = 20; sw = go + 32 + k2
                     ev = [(4, 'grab', 'on'), (6, 'look', '0 0'), (8, 'press', 'hotbar 0'), (12, 'down', 'forward'), (go, 'down', 'use'), (sw, 'press', 'hotbar 1'), (sw + 30, 'up', 'use'), (sw + 34, 'up', 'forward'), (sw + 40, 'grab', 'off'), (sw + 44, 'end', '')]
