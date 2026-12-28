@@ -21,12 +21,17 @@ import java.util.Set;
 
 public class PreViaCheckManagerListener extends PacketListenerAbstract {
 
-    // Efficiency, Aqua Affinity, Depth Strider, Swift Sneak and Soul Speed
+    // Efficiency, Aqua Affinity, Depth Strider and Swift Sneak
     private static final Set<Attribute> ENCHANTMENT_ATTRIBUTES = Set.of(Attributes.MINING_EFFICIENCY, Attributes.SUBMERGED_MINING_SPEED,
-            Attributes.WATER_MOVEMENT_EFFICIENCY, Attributes.SNEAKING_SPEED, Attributes.MOVEMENT_EFFICIENCY);
+            Attributes.WATER_MOVEMENT_EFFICIENCY, Attributes.SNEAKING_SPEED);
 
     public PreViaCheckManagerListener() {
         super(PacketListenerPriority.LOW);
+    }
+
+    static boolean isFromVia(WrapperPlayServerUpdateAttributes.Property property) {
+        // Soul Speed is the movement speed, that's the only one the server has too. But its base is 0.1F there
+        return ENCHANTMENT_ATTRIBUTES.contains(property.getAttribute()) || property.getAttribute() == Attributes.MOVEMENT_SPEED && property.getValue() == 0.1;
     }
 
     @Override
@@ -79,9 +84,9 @@ public class PreViaCheckManagerListener extends PacketListenerAbstract {
         if (packetType == PacketType.Play.Server.UPDATE_ATTRIBUTES && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21)
                 && PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_21)) {
             final WrapperPlayServerUpdateAttributes attributes = new WrapperPlayServerUpdateAttributes(event);
-            if (attributes.getEntityId() == player.entityID && attributes.getProperties().stream().anyMatch(property -> ENCHANTMENT_ATTRIBUTES.contains(property.getAttribute()))) {
+            if (attributes.getEntityId() == player.entityID && attributes.getProperties().stream().anyMatch(PreViaCheckManagerListener::isFromVia)) {
                 player.sendTransaction();
-                // All of them, after a respawn it resets the movement speed too
+                // All of them, after a respawn it sends the movement speed too, without sprinting and effects
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> player.compensatedEntities.updateAttributes(player.entityID, attributes.getProperties()));
             }
         }
