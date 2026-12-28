@@ -27,7 +27,7 @@ def via():
 
 
 def one(p, k):
-    p, CLIENT = p.split(':'); ct = tuple(int(x) for x in CLIENT.split('.')); kind, v = p.split('-', 1); t = tuple(int(x) for x in v.split('.')); name = f'L{k}' + re.sub(r'\W', '', p)[-12:]
+    p, CLIENT = p.split(':'); ct = tuple(int(x) for x in CLIENT.split('.')); kind, v = p.split('-', 1); t = tuple(int(x) for x in v.split('.')); name = f'AidanFuzz{k + 1}'
     d, port, jdwp, front, lagf = f'/srv/{p}-{CLIENT}', 25600 + k, 5006 + k, 25700 + k, f'/tmp/lag-{k}'
     os.makedirs(d + '/plugins'); r = {'platform': f'{p}:{CLIENT}', 'starts': 'no', 'grim': 'no', 'in': 'no', 'eaten': '-', 'commands': '-', 'flags': '-', 'errors': '-', 'first': ''}
     if kind == 'spigot': os.link(f'/probe2/{p}.jar', d + '/server.jar') if os.stat('/probe2').st_dev == os.stat(d).st_dev else open(d + '/server.jar', 'wb').write(open(f'/probe2/{p}.jar', 'rb').read())
@@ -90,7 +90,7 @@ def one(p, k):
         def speed(): cmd(f'effect give {name} minecraft:speed 600 1 true' if new else f'effect {name} minecraft:speed 600 1 true'); time.sleep(2.5)
         # 12-28: teleported 1200 blocks away and back while it keeps sprinting. Grim prints what it predicted and what the client did for every tick
         cmd(f'grim consoledebug {name}'); time.sleep(1)
-        for ms in ('0 0', '45 55 4'):
+        for ms in ('0 0',):
             lag(ms); time.sleep(1.5); g = 'no ping' if ms == '0 0' else '100 ms'
             for rep in range(4):
                 clear(); cmd(f'rig world {name} first'); time.sleep(1.5); cmd(f'tp {name} 1200.5 103 0.5'); [(cmd('fill 1196 100 -4 1204 100 34 minecraft:stone'), time.sleep(.15)) for _ in range(3)]; time.sleep(2.5); cmd(f'say FLIGHT {g} {rep}'); fly(f'{g}, no effect, back from far away', 1, 60, 'first')
@@ -109,6 +109,8 @@ def one(p, k):
     cmd('stop')
     try: srv.wait(30)
     except subprocess.TimeoutExpired: os.killpg(srv.pid, signal.SIGKILL)
+    import glob, shutil
+    for f3 in glob.glob(d + '/**/rec-*.txt', recursive=True) + glob.glob('/tmp/**/rec-' + name + '*.txt', recursive=True): shutil.copy(f3, f'{OUT}/{p}-{CLIENT}-' + os.path.basename(f3))
     open(f'{OUT}/{p}-{CLIENT}.log', 'w', encoding='utf-8').write(c if len(c) < 9000000 else c[:150000] + '\n[...]\n' + c[-8000000:])
     subprocess.run(['rm', '-rf', d, f'/mc/{p}-{CLIENT}'])
     return r
