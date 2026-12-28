@@ -2,7 +2,7 @@
 # 12-28: "Invalid packet" at a join. Since 26.4 the client has to confirm the compression first, so on servers without Paper's compression event our encoder and
 #   ViaVersion's move while packets are on their way. If Grim sends a ping during the first one, that first packet goes past ViaVersion. RigWorlds.jar makes
 #   teleports come right then: one a tick after the join (what a spawn plugin does), or one on every tick for two seconds
-#   kick.py <grim jar> <label> <platform>...
+#   kick.py <grim jar> <label> <platform>...      <platform>+pe has the packetevents plugin next to Grim, so two copies move on the same channel
 import json, os, queue, re, signal, subprocess, sys, threading, time, urllib.parse, urllib.request
 JAR, LABEL, TODO = sys.argv[1], sys.argv[2], sys.argv[3:]
 CLIENT, VIA = '26.4.1', '5.13.2'
@@ -18,6 +18,12 @@ def get(u):
             time.sleep(8 * (i + 1))
 
 
+def second():
+    q = urllib.parse.urlencode({'loaders': '["spigot"]'})
+    v = next(v for v in json.loads(get(f'https://api.modrinth.com/v2/project/packetevents/version?{q}')) if v['version_type'] == 'release')
+    open('/tmp/pe.jar', 'wb').write(get(next(f['url'] for f in v['files'] if 'sources' not in f['filename'])))
+
+
 def via():
     q = urllib.parse.urlencode({'loaders': '["paper"]'})
     v = next(v for v in json.loads(get(f'https://api.modrinth.com/v2/project/viaversion/version?{q}')) if v['version_number'] == VIA)
@@ -25,12 +31,12 @@ def via():
 
 
 def one(p, k):
-    kind, v = p.split('-', 1); t = tuple(int(x) for x in v.split('.')); name = f'L{k}' + re.sub(r'\W', '', p)[-12:]
+    p0 = p.removesuffix('+pe'); kind, v = p0.split('-', 1); t = tuple(int(x) for x in v.split('.')); name = f'L{k}' + re.sub(r'\W', '', p)[-12:]
     d, port, jdwp, front, lagf = f'/srv/{p}', 25600 + k, 5006 + k, 25700 + k, f'/tmp/lag-{k}'
     os.makedirs(d + '/plugins'); r = {'platform': p, 'starts': 'no', 'grim': 'no', 'in': 'no', 'eaten': '-', 'commands': '-', 'flags': '-', 'errors': '-', 'first': ''}
-    if kind == 'spigot': os.link(f'/probe2/{p}.jar', d + '/server.jar') if os.stat('/probe2').st_dev == os.stat(d).st_dev else open(d + '/server.jar', 'wb').write(open(f'/probe2/{p}.jar', 'rb').read())
+    if kind == 'spigot': open(d + '/server.jar', 'wb').write(open(f'/probe2/{p0}.jar', 'rb').read())
     else: open(d + '/server.jar', 'wb').write(get(json.loads(get(f'https://fill.papermc.io/v3/projects/{kind}/versions/{v}/builds'))[0]['downloads']['server:default']['url']))
-    for a, b in ((JAR, 'grim.jar'), ('/tmp/via.jar', 'ViaVersion.jar'), ('/probe2/RigWorlds.jar', 'RigWorlds.jar')): open(f'{d}/plugins/{b}', 'wb').write(open(a, 'rb').read())
+    for a, b in ((JAR, 'grim.jar'), ('/tmp/via.jar', 'ViaVersion.jar'), ('/probe2/RigWorlds.jar', 'RigWorlds.jar')) + ((('/tmp/pe.jar', 'packetevents.jar'),) if p != p0 else ()): open(f'{d}/plugins/{b}', 'wb').write(open(a, 'rb').read())
     os.makedirs(d + '/plugins/GrimAC', exist_ok=True); open(d + '/plugins/GrimAC/punishments.yml', 'w').write(open('/stage/punishments.yml').read())
     os.makedirs(d + '/plugins/ViaVersion', exist_ok=True); open(d + '/plugins/ViaVersion/config.yml', 'w').write('fix-1_21-placement-rotation: false\n')
     java = '/opt/jdk/bin/java' if t >= (26,) else '/opt/jdk21/bin/java' if t >= (1, 20, 5) else '/opt/jre17/bin/java'
@@ -86,7 +92,7 @@ def one(p, k):
                 if m: return m[1], float(m[2]), float(m[3]), float(m[4])
                 time.sleep(.1)
             return ('?', 0.0, 0.0, 0.0)
-        for mode, times in (('tick', 4), ('every', 6)):
+        for mode, times in (('tick', 8), ('every', 2)):
             for i in range(times):
                 cmd(f'rig join {mode}'); n = len(con())
                 try: join(); why = ''
@@ -125,7 +131,7 @@ def lane(k, q):
             json.dump(rows, open(f'{OUT}/platforms-{LABEL}.json', 'w'), indent=1)
 
 
-via(); subprocess.run(['/opt/pmc/bin/portablemc', '--main-dir', '/cache/mc', 'start', CLIENT, '--dry'], stdout=open(OUT + '/pmc.log', 'wb'), stderr=subprocess.STDOUT)
+via(); second(); subprocess.run(['/opt/pmc/bin/portablemc', '--main-dir', '/cache/mc', 'start', CLIENT, '--dry'], stdout=open(OUT + '/pmc.log', 'wb'), stderr=subprocess.STDOUT)
 q = queue.Queue(); [q.put(p) for p in TODO]
 lanes = [threading.Thread(target=lane, args=(k, q)) for k in range(2)]
 for x in lanes: x.start(); time.sleep(5)
