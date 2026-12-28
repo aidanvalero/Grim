@@ -111,8 +111,9 @@ public class CompensatedWorld implements PacketWorld {
 
     public void handlePredictionConfirmation(int prediction) {
         if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_18_2)) return; // No predictions
-        // Nothing predicted and nothing waiting to be
-        if (serverIsCurrentlyProcessingThesePredictions.isEmpty() && player.placeUseItemPackets.isEmpty()) return;
+        // Nothing predicted and nothing waiting to be. On Fabric servers up to 1.18.2 Via confirms it before the packet gets to us
+        if (serverIsCurrentlyProcessingThesePredictions.isEmpty() && player.placeUseItemPackets.isEmpty()
+                && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_19)) return;
 
         // A place or use item is only replayed at the client's next movement packet or transaction, so the server can
         // acknowledge it before we have predicted it. Look the predictions up once the client has this packet,
@@ -151,11 +152,6 @@ public class CompensatedWorld implements PacketWorld {
                 this.unackedActions.removeFirst();
             }
         });
-    }
-
-    private void applyBlockChanges(@NotNull List<@NotNull Vector3i> toApplyBlocks) {
-        player.sendTransaction();
-        player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> revertPredictions(toApplyBlocks));
     }
 
     private void revertPredictions(@NotNull List<@NotNull Vector3i> toApplyBlocks) {
@@ -238,29 +234,17 @@ public class CompensatedWorld implements PacketWorld {
         List<Vector3i> toApplyBlocks = this.currentlyChangedBlocks; // We must now track the client applying the server predicted blocks
         this.currentlyChangedBlocks = new LinkedList<>(); // Reset variable without changing original
 
-        // We don't need to simulate any packets, it is native to the version we are on
-        if (PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_19)) {
-            // Pull the confirmation ID out of the packet
-            int confirmationId = 0;
-            if (wrapper instanceof WrapperPlayClientPlayerBlockPlacement playerBlockPlacement) {
-                confirmationId = playerBlockPlacement.getSequence();
-            } else if (wrapper instanceof WrapperPlayClientUseItem useItem) {
-                confirmationId = useItem.getSequence();
-            } else if (wrapper instanceof WrapperPlayClientPlayerDigging playerDigging) {
-                confirmationId = playerDigging.getSequence();
-            }
-
-            serverIsCurrentlyProcessingThesePredictions.put(confirmationId, toApplyBlocks);
-        } else {
-            // ViaVersion is updated and runs tasks with bukkit which is correct
-            // So we must wait for the bukkit thread to start ticking so via can "confirm" it.
-            //
-            // no need to support Folia on this one because Folia is 1.19+ only
-            GrimAPI.INSTANCE.getScheduler().getGlobalRegionScheduler().run(GrimAPI.INSTANCE.getGrimPlugin(), () -> {
-                // And then we jump back to the netty thread to simulate that Via sent the confirmation
-                player.runSafely(() -> applyBlockChanges(toApplyBlocks));
-            });
+        // Pull the confirmation ID out of the packet
+        int confirmationId = 0;
+        if (wrapper instanceof WrapperPlayClientPlayerBlockPlacement playerBlockPlacement) {
+            confirmationId = playerBlockPlacement.getSequence();
+        } else if (wrapper instanceof WrapperPlayClientUseItem useItem) {
+            confirmationId = useItem.getSequence();
+        } else if (wrapper instanceof WrapperPlayClientPlayerDigging playerDigging) {
+            confirmationId = playerDigging.getSequence();
         }
+
+        serverIsCurrentlyProcessingThesePredictions.put(confirmationId, toApplyBlocks);
     }
 
     public void clearPredictions() {
