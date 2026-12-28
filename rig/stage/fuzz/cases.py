@@ -2926,6 +2926,7 @@ def cube_feed(seed):
         t = 14
         for k in range(6):
             off, dist, at = r.uniform(.17, .225) * r.choice((-1, 1)), r.uniform(1.4, 2.6), r.uniform(.12, .38)
+            if seed >= 12: off, dist, at = r.uniform(-.05, .05), r.uniform(2.5, 2.56), .12      # just in reach of its real front, that's Reach
             pitch = math.degrees(math.atan((1.62 - at) / dist))
             ev += [(t, 'rcon', f'summon minecraft:sulfur_cube {ox + .5 + off:.4f} {y + 1} {oz + .5 + dist + .245:.4f} {{NoAI:1b,Silent:1b,Size:0,Age:-24000,Health:1000f,attributes:[{{id:"minecraft:max_health",base:1000}}],Tags:["{tag}"]}}'),
                    (t + 1, 'flick', f'0 {pitch:.3f}'), (t + 12, 'lclick' if hit else 'press', '' if hit else 'use'), (t + 20, 'rcon', f'kill @e[tag={tag}]')]
