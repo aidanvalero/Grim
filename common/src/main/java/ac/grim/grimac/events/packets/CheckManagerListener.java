@@ -621,6 +621,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
             WrapperPlayClientPlayerBlockPlacement packet = new WrapperPlayClientPlayerBlockPlacement(event);
+            packet.setSequence(player.packetStateData.lastSequence);
             player.lastBlockPlaceUseItem = System.currentTimeMillis();
 
             ItemStack placedWith = player.inventory.getHeldItem();
@@ -689,6 +690,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         if (event.getPacketType() == PacketType.Play.Client.USE_ITEM) {
             WrapperPlayClientUseItem packet = new WrapperPlayClientUseItem(event);
+            packet.setSequence(player.packetStateData.lastSequence);
             player.placeUseItemPackets.add(new BlockPlaceSnapshot(packet, player.isSneaking));
             player.lastBlockPlaceUseItem = System.currentTimeMillis();
         }
@@ -938,6 +940,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         Objects.requireNonNull(event, "event");
 
         final WrapperPlayClientPlayerDigging packet = new WrapperPlayClientPlayerDigging(event);
+        packet.setSequence(player.packetStateData.lastSequence);
         final DiggingAction action = packet.getAction();
 
         if (action != DiggingAction.START_DIGGING

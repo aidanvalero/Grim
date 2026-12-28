@@ -9,6 +9,11 @@ import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.ConnectionState;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerBlockPlacement;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientUseItem;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAcknowledgeBlockChanges;
 import org.jetbrains.annotations.NotNull;
 
 public class PreViaCheckManagerListener extends PacketListenerAbstract {
@@ -40,6 +45,17 @@ public class PreViaCheckManagerListener extends PacketListenerAbstract {
 
         if (CheckManagerListener.isNonVanillaPluginMessage(event)) return; // we don't care about this packet
 
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_19)) {
+            final PacketTypeCommon packetType = event.getPacketType();
+            if (packetType == PacketType.Play.Client.PLAYER_DIGGING) {
+                player.packetStateData.lastSequence = new WrapperPlayClientPlayerDigging(event).getSequence();
+            } else if (packetType == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
+                player.packetStateData.lastSequence = new WrapperPlayClientPlayerBlockPlacement(event).getSequence();
+            } else if (packetType == PacketType.Play.Client.USE_ITEM) {
+                player.packetStateData.lastSequence = new WrapperPlayClientUseItem(event).getSequence();
+            }
+        }
+
         player.checkManager.onPreViaPacketReceive(event);
     }
 
@@ -60,6 +76,11 @@ public class PreViaCheckManagerListener extends PacketListenerAbstract {
         if (packetType == PacketType.Play.Server.OPEN_WINDOW || packetType == PacketType.Play.Server.OPEN_HORSE_WINDOW) {
             player.sendTransaction();
             player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> player.serverOpenedInventoryThisTick = true);
+        }
+
+        // From the server since 1.19, from ViaVersion before that
+        if (packetType == PacketType.Play.Server.ACKNOWLEDGE_BLOCK_CHANGES) {
+            player.compensatedWorld.handlePredictionConfirmation(new WrapperPlayServerAcknowledgeBlockChanges(event).getSequence());
         }
 
         if (packetType == PacketType.Play.Server.BUNDLE) {
