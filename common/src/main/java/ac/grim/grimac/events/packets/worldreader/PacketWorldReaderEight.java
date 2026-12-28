@@ -56,10 +56,15 @@ public class PacketWorldReaderEight extends BasePacketWorldReader {
         BitSet mask = BitSet.valueOf(new long[]{(long) wrapper.readUnsignedShort()});
         int size = wrapper.readVarInt(); // Ignore size
 
-        final Chunk_v1_9[] chunks = new Chunk_v1_9[16];
-        this.readChunk((ByteBuf) event.getByteBuf(), chunks, mask);
+        if (groundUp && mask.isEmpty()) {
+            // 1.8 doesn't have a packet for unloading, the client drops the chunk when none of its sections come with it
+            this.unloadChunk(player, chunkX, chunkZ);
+        } else {
+            final Chunk_v1_9[] chunks = new Chunk_v1_9[16];
+            this.readChunk((ByteBuf) event.getByteBuf(), chunks, mask);
 
-        this.addChunkToCache(event, player, chunks, groundUp, chunkX, chunkZ, null);
+            this.addChunkToCache(event, player, chunks, groundUp, chunkX, chunkZ, null);
+        }
 
         event.setLastUsedWrapper(null); // Make sure this incomplete packet isn't sent
     }

@@ -1,18 +1,25 @@
 package ac.grim.grimac.utils.latency;
 
+import ac.grim.grimac.events.packets.worldreader.PacketWorldReaderEight;
 import ac.grim.grimac.manager.SetbackTeleportUtil;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.predictionengine.blockeffects.CompensatedGeysers;
 import ac.grim.grimac.utils.chunks.Column;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.PacketEventsAPI;
+import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.manager.server.ServerManager;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.world.chunk.BaseChunk;
 import com.github.retrooper.packetevents.settings.PacketEventsSettings;
 import com.github.retrooper.packetevents.util.LogManager;
 import io.github.retrooper.packetevents.impl.netty.NettyManagerImpl;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -98,6 +105,27 @@ class ChunkSentAgainTest {
         answer(9);
         assertSame(changed, world.getChunk(0, 0).chunks());
         assertFalse(teleports.insideUnloadedChunk());
+    }
+
+    // PacketPlayOutMapChunk(chunk, true, 0)
+    @Test
+    void theWay18UnloadsThem() {
+        sendChunkBehind(5);
+        answer(6);
+        ByteBuf packet = Unpooled.buffer().writeInt(0).writeInt(0).writeBoolean(true).writeShort(0);
+        ByteBufHelper.writeVarInt(packet, 256);
+        packet.writeZero(256);
+        PacketSendEvent event = mock(PacketSendEvent.class);
+        when(event.getUser()).thenReturn(mock(User.class));
+        when(event.getServerVersion()).thenReturn(ServerVersion.V_1_8_8);
+        when(event.getPacketType()).thenReturn(PacketType.Play.Server.CHUNK_DATA);
+        when(event.getByteBuf()).thenReturn(packet);
+        sent.set(9);
+        new PacketWorldReaderEight().handleMapChunk(player, event);
+        assertNotNull(world.getChunk(0, 0));
+        answer(9);
+        assertNull(world.getChunk(0, 0));
+        assertTrue(teleports.insideUnloadedChunk());
     }
 
     @Test
