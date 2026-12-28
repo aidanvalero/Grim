@@ -202,6 +202,9 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     } else {
                         player.lastSprintingForSpeed = false;
                     }
+                } else if (player.vehicleData.lastDummy) {
+                    // The new client player keeps the sprint it had, and it stopped sprinting on the seat without sending it
+                    player.isSprinting = player.lastSprinting;
                 }
 
                 player.checkManager.get(BadPacketsE.class).handleRespawn(); // Reminder ticks reset
@@ -239,7 +242,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     player.checkManager.get(BadPacketsF.class).lastSprinting = false; // Pre 1.14 clients set this to false when creating new entity
                     // TODO: What the fuck viaversion, why do you throw out keep all metadata?
                     // The server doesn't even use it... what do we do?
-                    player.compensatedEntities.hasSprintingAttributeEnabled = false;
+                    player.compensatedEntities.setSprintingAttribute(false);
                 }
                 player.pose = Pose.STANDING;
                 if (!keepTrackedData || player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2)) {
@@ -255,7 +258,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                 if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16) && !this.hasFlag(respawn, KEEP_ATTRIBUTES)) {
                     // Reset attributes if not kept
                     player.compensatedEntities.self.resetAttributes();
-                    player.compensatedEntities.hasSprintingAttributeEnabled = false;
+                    player.compensatedEntities.setSprintingAttribute(false);
                 }
             });
         }
