@@ -82,19 +82,18 @@ def one(p, k):
             n = len(con()); a = where(); ev = [(1, 'grab', 'on'), (2, 'look', '0 0'), (3, 'down', 'forward')] + ([(3, 'down', 'sprint'), (3 + ticks, 'up', 'sprint')] if sprint else []) + [(3 + ticks, 'up', 'forward'), (9 + ticks, 'grab', 'off'), (12 + ticks, 'end', '')]
             open(f'/tmp/{p}-{CLIENT}.sched', 'w').write('\n'.join(f'{x} {y2} {c}'.strip() for x, y2, c in ev) + '\n')
             k3 = subprocess.Popen(['/opt/jdk/bin/java', '-cp', '/stage/cobweb', 'KeyDriver', f'/tmp/{p}-{CLIENT}.sched'] + ([f'/tmp/{p}-{CLIENT}.names'] if ct < (26,) else []), env=dict(os.environ, JDWP_PORT=str(jdwp)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            if change: time.sleep(2.2); a = None; cmd(f'rig world {name} {change}'); time.sleep(.2); a = where()
+            if change: time.sleep(2.2); a = None; cmd(f'rig die {name}' if change == 'DIE' else f'rig world {name} {change}'); time.sleep(.2); a = where()
             o = k3.communicate(timeout=90)[0]; time.sleep(.6); b = where(); f = re.findall(re.escape(name) + r' (?:§.)*failed (\w+)\*? \(x\d+\) ?([^\n]{0,40})', con()[n:]); c2 = {}
             for x, v2 in f: c2.setdefault(x, []).append(v2.strip())
             hits.append(f'{act} / moved {((b[1] - a[1]) ** 2 + (b[3] - a[3]) ** 2) ** .5:.2f} in {b[0]}, flags ' + (', '.join(f'{x} {len(v2)} ({v2[0]})' for x, v2 in c2.items()) or 'none') + ('' if 'done' in o else ' DRIVER ' + o[-160:].replace('\n', ' '))); print(p, LABEL, hits[-1], flush=True)
         clear = lambda: cmd(f'effect clear {name}' if new else f'effect {name} clear')
         def speed(): cmd(f'effect give {name} minecraft:speed 600 1 true' if new else f'effect {name} minecraft:speed 600 1 true'); time.sleep(2.5)
-        for ms in ('0 0', '45 55 4'):      # 12-28, fix/attributes-from-via: only the world changes, Via resets the movement speed there
+        for ms in ('0 0', '45 55 4'):      # 12-28, fix/chunk-sent-again: the old world's chunks get unloaded before the respawn, #1510
             lag(ms); time.sleep(1.5); g = 'no ping' if ms == '0 0' else '100 ms'
-            for rep in range(3):
-                clear(); cmd(f'rig world {name} first'); time.sleep(2.5); fly(f'{g}, no effect, changed worlds in a sprint', 1, 80, 'second')
-                clear(); cmd(f'rig world {name} first'); time.sleep(2.5); speed(); cmd(f'rig world {name} second'); time.sleep(2)
-                fly(f'{g}, speed 2, changed worlds, then walking', 0, 40); fly(f'{g}, speed 2, and sprinting after that', 1, 40)
-                cmd(f'rig world {name} first'); time.sleep(2); fly(f'{g}, speed 2, changed worlds in a sprint', 1, 80, 'second')
+            for rep in range(4):
+                cmd(f'rig world {name} first'); time.sleep(2.5); fly(f'{g}, no effect, changed worlds in a sprint', 1, 70, 'second')
+                cmd(f'rig world {name} second'); time.sleep(1.5); fly(f'{g}, no effect, changed worlds walking', 0, 60, 'first')
+                cmd(f'rig world {name} first'); time.sleep(1.5); fly(f'{g}, no effect, died walking', 0, 80, 'DIE'); time.sleep(1)
         r['eaten'] = ' ; '.join(hits)
     except Exception as e: r['first'] = f'{type(e).__name__}: {e}'[:200]
     c = con(); r['flags'] = len(re.findall(re.escape(name) + r' (?:§.)*failed', c))
