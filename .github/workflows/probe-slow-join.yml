@@ -1,9 +1,9 @@
-name: probe-old-tools
+name: probe-slow-join
 # GrimAnticheat/Grim #3139 (item use resets through the server's packet queue) on many server versions: 2.0, the PR on it, and the PR with
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/old-tools']
+    branches: ['probe/slow-join']
 permissions:
   contents: read
   actions: read
@@ -15,10 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: stock, name: 't0', group: 'paper-1.8.8', art: 'jars', rid: '52204871981', script: oldtools}
-          - {b: pr, name: 't0', group: 'paper-1.8.8', art: 'jars', rid: '52204871981', script: oldtools}
-          - {b: stock, name: 't1', group: 'paper-1.12.2', art: 'jars', rid: '52204871981', script: oldtools}
-          - {b: pr, name: 't1', group: 'paper-1.12.2', art: 'jars', rid: '52204871981', script: oldtools}
+          - {b: stock, name: 's0', group: 'paper-1.8.8', art: 'jars', rid: '52206297698', script: slowjoin}
+          - {b: pr, name: 's0', group: 'paper-1.8.8', art: 'jars', rid: '52206297698', script: slowjoin}
+          - {b: stock, name: 's1', group: 'paper-1.8.8', art: 'jars', rid: '52206297698', script: slowjoin}
+          - {b: pr, name: 's1', group: 'paper-1.8.8', art: 'jars', rid: '52206297698', script: slowjoin}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
