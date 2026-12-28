@@ -93,9 +93,9 @@ def one(p, k):
         cmd('scoreboard objectives add hurt ' + ('minecraft.custom:minecraft.damage_taken' if new else 'stat.damageTaken'))
         def hurt():
             n = len(con()); cmd(f'scoreboard players get {name} hurt' if new else f'scoreboard players list {name}'); time.sleep(.6); m = re.search(name + r' has (\d+) ' if new else r'hurt: (\d+)', con()[n:]); return int(m[1]) if m else 0
-        cmd(f'rig world {name} first'); time.sleep(4)      # the area has to be loaded
+        cmd(f'rig world {name} first'); time.sleep(4)      # stone below, the floor is one block thick and the sand would fall
         for x in (-2, 0, 2):
-            for y3, b3 in ((100, 'sand'), (101, 'cactus'), (102, 'cactus')): cmd(f'setblock {x} {y3} 4 minecraft:{b3}'); time.sleep(.1)
+            for y3, b3 in ((99, 'stone'), (100, 'sand'), (101, 'cactus'), (102, 'cactus')): cmd(f'setblock {x} {y3} 4 minecraft:{b3}'); time.sleep(.1)
         for ms in ('0 0', '145 155'):
             lag(ms); time.sleep(1.5); g = 'no ping' if ms == '0 0' else '300 ms'
             for seed in range(14):
