@@ -148,9 +148,9 @@ def one(p, k):
         MOVE = {'standing': [], 'walking': [(24, 'down', 'forward')], 'sprinting': [(22, 'down', 'forward'), (23, 'down', 'sprint')], 'jumping': [(22, 'down', 'forward'), (24, 'down', 'jump')], 'sneaking': [(22, 'down', 'sneak'), (24, 'down', 'forward')]}
         part = int(os.environ.get('BASE', '0')); todo = [(a, m) for m in MOVE for a in A]
         for n4, (act, how) in enumerate(todo):
-            if n4 % 4 != part % 4: continue
+            if act != 'dig the ground': continue
             slot, pitch, ev = A[act]; ev = [(3, 'press', f'hotbar {slot}'), (4, 'grab', 'on'), (6, 'look', f'0 {pitch}')] + MOVE[how] + ev + [(82, 'up', x[2]) for x in MOVE[how]] + [(84, 'grab', 'off'), (100, 'end', '')]
-            for rep in range(2):
+            for rep in range(5):
                 cmd(f'clear {name}'); cmd(f'effect {name} clear'); cmd('kill @e[type=!Player]' if t < (1, 11) else 'kill @e[type=!player]'); cmd(f'fill -10 {y} -10 10 {y + 7} 10 minecraft:air'); cmd(f'fill -10 {y} 11 10 {y + 7} 28 minecraft:air')
                 cmd(f'fill -10 {y - 1} -10 10 {y - 1} 28 minecraft:grass'); cmd(f'tp {name} 0.5 {y} 0.5 0 0')
                 for q, it in enumerate(KIT): cmd(f'replaceitem entity {name} slot.hotbar.{q} minecraft:{it} ' + ('64' if it in ('cobblestone', 'golden_apple', 'dirt', 'arrow') else '1'))
