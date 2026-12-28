@@ -222,13 +222,13 @@ CASES = {
 }
 
 # 12-27: what a tool is fast on for a client that has its own list (before 1.17). mine-stone is the control
-CASES.update({
-    'mine-piston': {'make': lambda c: line(c, DIA5, 'piston[facing=up]', 90, 3), 'expect': '0'},
-    'mine-piston-top': {'make': lambda c: dig_column(c, DIA5, 'piston[facing=up]'), 'expect': '0'},
-    'mine-silverfish': {'make': lambda c: line(c, DIA5, 'infested_stone', 110, 3), 'expect': '0'},
-    'mine-leaves-hoe': {'make': lambda c: line(c, 'minecraft:diamond_hoe', 'oak_leaves[persistent=true]', 60, 3), 'expect': '0'},
-    'mine-stone': {'make': lambda c: line(c, DIA5, 'stone', 40, 3), 'expect': '0'},
-})
+CASES.update({f'{n}-{v}': {'make': m, 'version': v, 'expect': '0'} for v in ('1.8.9', '1.12.2', '1.14.4') for n, m in {
+    'mine-piston': lambda c: line(c, DIA5, 'piston[facing=up]', 90, 3),
+    'mine-piston-top': lambda c: dig_column(c, DIA5, 'piston[facing=up]'),
+    'mine-silverfish': lambda c: line(c, DIA5, 'infested_stone', 110, 3),
+    'mine-leaves-hoe': lambda c: line(c, 'minecraft:diamond_hoe', 'oak_leaves[persistent=true]', 60, 3),
+    'mine-stone': lambda c: line(c, DIA5, 'stone', 40, 3),
+}.items()})
 
 def door_swim(seed, dry=False):
     # 12-23, vakore's forum thread "Door False Flag" (clip from 12-12): sprint swimming along the floor of a pond with
