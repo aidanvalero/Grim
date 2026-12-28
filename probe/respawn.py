@@ -88,17 +88,13 @@ def one(p, k):
             hits.append(f'{act} / moved {((b[1] - a[1]) ** 2 + (b[3] - a[3]) ** 2) ** .5:.2f} in {b[0]}, flags ' + (', '.join(f'{x} {len(v2)} ({v2[0]})' for x, v2 in c2.items()) or 'none') + ('' if 'done' in o else ' DRIVER ' + o[-160:].replace('\n', ' '))); print(p, LABEL, hits[-1], flush=True)
         clear = lambda: cmd(f'effect clear {name}' if new else f'effect {name} clear')
         def speed(): cmd(f'effect give {name} minecraft:speed 600 1 true' if new else f'effect {name} minecraft:speed 600 1 true'); time.sleep(2.5)
-        for ms in ('0 0', '45 55 4'):
+        for ms in ('0 0', '45 55 4'):      # 12-28, fix/attributes-from-via: only the world changes, Via resets the movement speed there
             lag(ms); time.sleep(1.5); g = 'no ping' if ms == '0 0' else '100 ms'
-            for gear in ('no effect', 'speed 2'):
-                for rep in range(2):
-                    clear(); cmd(f'rig world {name} first'); time.sleep(2.5)
-                    if gear != 'no effect': speed()
-                    cmd(f'rig world {name} second'); time.sleep(2)
-                    fly(f'{g}, {gear}, changed worlds, then walking', 0, 40); fly(f'{g}, {gear}, and sprinting after that', 1, 40)
-                    cmd(f'rig world {name} first'); time.sleep(2); fly(f'{g}, {gear}, changed worlds in a sprint', 1, 100, 'second')
-                    if gear != 'no effect': clear(); speed()
-                    cmd(f'rig die {name}'); time.sleep(3.5); fly(f'{g}, {gear}, died, then walking', 0, 40)
+            for rep in range(3):
+                clear(); cmd(f'rig world {name} first'); time.sleep(2.5); fly(f'{g}, no effect, changed worlds in a sprint', 1, 80, 'second')
+                clear(); cmd(f'rig world {name} first'); time.sleep(2.5); speed(); cmd(f'rig world {name} second'); time.sleep(2)
+                fly(f'{g}, speed 2, changed worlds, then walking', 0, 40); fly(f'{g}, speed 2, and sprinting after that', 1, 40)
+                cmd(f'rig world {name} first'); time.sleep(2); fly(f'{g}, speed 2, changed worlds in a sprint', 1, 80, 'second')
         r['eaten'] = ' ; '.join(hits)
     except Exception as e: r['first'] = f'{type(e).__name__}: {e}'[:200]
     c = con(); r['flags'] = len(re.findall(re.escape(name) + r' (?:§.)*failed', c))

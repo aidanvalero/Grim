@@ -3,7 +3,7 @@ name: probe-old-server-acts
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/old-server-worlds']
+    branches: ['probe/attributes-from-via']
 permissions:
   contents: read
   actions: read
@@ -15,10 +15,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: stock, name: 'r0', group: 'paper-1.16.5:26.4.1 paper-1.18.2:26.4.1', art: 'jars', rid: '52279674990', script: respawn, base: '0'}
-          - {b: stock, name: 'r1', group: 'paper-1.8.8:26.4.1 paper-1.12.2:26.4.1', art: 'jars', rid: '52279674990', script: respawn, base: '0'}
-          - {b: pr, name: 'r0', group: 'paper-1.16.5:26.4.1 paper-1.18.2:26.4.1', art: 'jars', rid: '52279674990', script: respawn, base: '0'}
-          - {b: pr, name: 'r1', group: 'paper-1.8.8:26.4.1 paper-1.12.2:26.4.1', art: 'jars', rid: '52279674990', script: respawn, base: '0'}
+          - {b: stock, name: 'a0', group: 'paper-1.10.2:26.4.1 paper-1.11.2:26.4.1 paper-1.12.2:26.4.1 paper-1.13.2:26.4.1', art: 'jars', rid: '52295768843', script: respawn, base: '0'}
+          - {b: stock, name: 'a1', group: 'paper-1.14.4:26.4.1 paper-1.15.2:26.4.1 paper-1.16.5:26.4.1 paper-1.17.1:26.4.1', art: 'jars', rid: '52295768843', script: respawn, base: '0'}
+          - {b: stock, name: 'a2', group: 'paper-1.18.2:26.4.1 paper-1.19.4:26.4.1 paper-1.20.4:26.4.1 paper-1.8.8:26.4.1', art: 'jars', rid: '52295768843', script: respawn, base: '0'}
+          - {b: stock, name: 'w0', group: 'paper-1.18.2', art: 'jars', rid: '52295768843', script: oldboots, base: '0'}
+          - {b: stock, name: 'spigot', group: 'spigot-1.20.4', art: 'jars', rid: '52295768843', script: oldboots, base: '0'}
+          - {b: pr, name: 'a0', group: 'paper-1.10.2:26.4.1 paper-1.11.2:26.4.1 paper-1.12.2:26.4.1 paper-1.13.2:26.4.1', art: 'jars', rid: '52295768843', script: respawn, base: '0'}
+          - {b: pr, name: 'a1', group: 'paper-1.14.4:26.4.1 paper-1.15.2:26.4.1 paper-1.16.5:26.4.1 paper-1.17.1:26.4.1', art: 'jars', rid: '52295768843', script: respawn, base: '0'}
+          - {b: pr, name: 'a2', group: 'paper-1.18.2:26.4.1 paper-1.19.4:26.4.1 paper-1.20.4:26.4.1 paper-1.8.8:26.4.1', art: 'jars', rid: '52295768843', script: respawn, base: '0'}
+          - {b: pr, name: 'w0', group: 'paper-1.18.2', art: 'jars', rid: '52295768843', script: oldboots, base: '0'}
+          - {b: pr, name: 'spigot', group: 'spigot-1.20.4', art: 'jars', rid: '52295768843', script: oldboots, base: '0'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
