@@ -709,7 +709,10 @@ public class CompensatedWorld implements PacketWorld {
     public void addToCache(Column chunk, int chunkX, int chunkZ, TileEntity[] tileEntities) {
         long chunkPosition = chunkPositionToLong(chunkX, chunkZ);
         player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
-            Column previous = chunks.put(chunkPosition, ChunkSectionCache.shareColumnSections(chunk));
+            Column previous = chunks.get(chunkPosition);
+            // When it's sent again (World#refreshChunk, FAWE) the client has it loaded the whole time
+            Column column = previous == null ? chunk : chunk.withTransaction(previous.transaction());
+            chunks.put(chunkPosition, ChunkSectionCache.shareColumnSections(column));
             if (previous != null) ChunkSectionCache.releaseColumnSections(previous);
             player.compensatedGeysers.addChunkToCache(chunk, tileEntities, minHeight);
         });
