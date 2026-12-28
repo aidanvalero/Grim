@@ -3,26 +3,49 @@ name: probe-old-server-acts
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/worlds-2']
+    branches: ['probe/kick']
 permissions:
   contents: read
   actions: read
 jobs:
+  jars:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: GrimAnticheat/Grim, ref: 'fa128eb0d', path: grim, fetch-depth: 0, persist-credentials: false}
+      - run: git clone -q --branch fix/packets-past-via https://github.com/aidanvalero/packetevents.git pe
+      - uses: actions/cache@v4
+        with: {path: gradle-home, key: 'gradle-join-${{ github.run_id }}', restore-keys: gradle-}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: ''}
+      - name: build Grim on its packetevents and on the branch's
+        run: |
+          set -o pipefail
+          mkdir -p jars gradle-home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home \
+            -v "$PWD/grim:/grim" -v "$PWD/pe:/pe" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" -v "$PWD/probe:/probe2:ro" grim-ci \
+            bash /probe2/build_pe_grim.sh /grim /pe /out | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: jars, path: jars/}
   run:
+    needs: jars
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {b: stock, name: 'w1', group: 'paper-1.21.11 paper-26.3', art: 'jars', rid: '52280736599', script: worlds, base: '0'}
-          - {b: stock, name: 'w2', group: 'paper-26.4.1 paper-1.20.1', art: 'jars', rid: '52280736599', script: worlds, base: '0'}
-          - {b: pr, name: 'w1', group: 'paper-1.21.11 paper-26.3', art: 'jars', rid: '52280736599', script: worlds, base: '0'}
-          - {b: pr, name: 'w2', group: 'paper-26.4.1 paper-1.20.1', art: 'jars', rid: '52280736599', script: worlds, base: '0'}
+          - {b: 'stock fixed', name: 'k0', group: 'paper-1.18.2 paper-1.16.5', script: kick, base: '0'}
+          - {b: 'stock fixed', name: 'k1', group: 'paper-1.12.2 paper-1.8.8', script: kick, base: '0'}
+          - {b: 'stock fixed', name: 'spigot', group: 'spigot-1.20.4', script: kick, base: '0'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: '${{ matrix.art }}', path: jars, run-id: '${{ matrix.rid }}', github-token: '${{ github.token }}'}
+        with: {name: jars, path: jars}
       - uses: actions/cache@v4
         with: {path: mc-cache, key: mc-probe-old-26.4.1-26.3-portablemc-5.0.6-v1}
       - uses: docker/setup-buildx-action@v3
