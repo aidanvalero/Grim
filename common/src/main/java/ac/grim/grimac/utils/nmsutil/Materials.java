@@ -288,6 +288,9 @@ public class Materials {
         // Waterlogged rails were added in 1.17
         if (clientVersion.isOlderThan(ClientVersion.V_1_17) && BlockTags.RAILS.contains(type))
             return false;
+        // Waterlogged leaves were added in 1.19
+        if (clientVersion.isOlderThan(ClientVersion.V_1_19) && BlockTags.LEAVES.contains(type))
+            return false;
         // Nice check to see if waterlogged :)
         return state.hasProperty(StateValue.WATERLOGGED) && state.isWaterlogged();
     }
