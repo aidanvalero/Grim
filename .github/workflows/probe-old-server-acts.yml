@@ -3,7 +3,7 @@ name: probe-old-server-acts
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/changing-worlds']
+    branches: ['probe/void-worlds']
 permissions:
   contents: read
   actions: read
@@ -15,16 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: pr, name: 'a0', group: 'paper-1.10.2:26.4.1 paper-1.11.2:26.4.1 paper-1.12.2:26.4.1 paper-1.13.2:26.4.1', art: 'jars', rid: '52304829209', script: respawn, base: '0'}
-          - {b: pr, name: 'a1', group: 'paper-1.15.2:26.4.1 paper-1.16.5:26.4.1 paper-1.17.1:26.4.1 paper-1.8.8:26.4.1', art: 'jars', rid: '52304829209', script: respawn, base: '0'}
-          - {b: pr, name: 'a2', group: 'paper-1.18.2:26.4.1 paper-1.19.4:26.4.1 paper-1.20.4:26.4.1', art: 'jars', rid: '52304829209', script: respawn, base: '0'}
-          - {b: pr, name: 'w0', group: 'paper-1.18.2', art: 'jars', rid: '52304829209', script: oldboots, base: '0'}
-          - {b: stock, name: 'o0', group: 'paper-1.8.8:1.8.9 paper-1.12.2:1.12.2 paper-1.13.2:1.18.1 paper-1.15.2:1.18.1', art: 'jars', rid: '52304829209', script: respawn, base: '0'}
-          - {b: pr, name: 'o0', group: 'paper-1.8.8:1.8.9 paper-1.12.2:1.12.2 paper-1.13.2:1.18.1 paper-1.15.2:1.18.1', art: 'jars', rid: '52304829209', script: respawn, base: '0'}
-          - {b: stock, name: 'n0', group: 'paper-1.21.11:26.4.1 paper-26.3:26.4.1', art: 'jars', rid: '52304829209', script: respawn, base: '0'}
-          - {b: pr, name: 'n0', group: 'paper-1.21.11:26.4.1 paper-26.3:26.4.1', art: 'jars', rid: '52304829209', script: respawn, base: '0'}
-          - {b: stock, name: 's0', group: 'paper-1.16.5 paper-1.18.2 paper-1.20.4', art: 'jars', rid: '52304829209', script: soulboots, base: '0'}
-          - {b: pr, name: 's0', group: 'paper-1.16.5 paper-1.18.2 paper-1.20.4', art: 'jars', rid: '52304829209', script: soulboots, base: '0'}
+          - {b: stock, name: 'v0', group: 'paper-1.8.8:1.8.9 paper-1.8.8:26.4.1', art: 'jars', rid: '52309508852', script: voidfly, base: '0'}
+          - {b: pr, name: 'v0', group: 'paper-1.8.8:1.8.9 paper-1.8.8:26.4.1', art: 'jars', rid: '52309508852', script: voidfly, base: '0'}
+          - {b: pr, name: 'before', group: 'paper-1.8.8:1.8.9 paper-1.8.8:26.4.1', art: 'jars', rid: '52304829209', script: voidfly, base: '0'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
