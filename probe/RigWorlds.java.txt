@@ -1,16 +1,19 @@
 package rig;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Difficulty;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.WorldCreator;
 import org.bukkit.WorldType;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -19,6 +22,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 //   /rig join <off|event|tick>          what happens on a join: nothing, to the second world in the join event (EssentialsSpawn), or one tick later
 //   /rig again <player> <every> <times> <radius>   World#refreshChunk for the chunks around the player
 //   /rig world <player> <second|first> [entities]  teleport to the other world, with some armor stands next to where they end up
+//   /rig die <player>                   dies and respawns half a second later
 //   /rig where <player>
 public class RigWorlds extends JavaPlugin implements Listener {
     private World second;
@@ -29,6 +33,11 @@ public class RigWorlds extends JavaPlugin implements Listener {
         second = Bukkit.createWorld(new WorldCreator("second").type(WorldType.FLAT).generateStructures(false));
         for (int x = -4; x <= 4; x++) for (int z = -4; z <= 6; z++) keep(x, z);
         second.setTime(6000);
+        for (World world : Bukkit.getWorlds()) {      // spawn-monsters=false is only for the first one, they push the player around and kill it
+            world.setSpawnFlags(false, false);
+            world.setDifficulty(Difficulty.PEACEFUL);
+            for (Entity entity : world.getEntities()) if (!(entity instanceof Player)) entity.remove();
+        }
         getServer().getPluginManager().registerEvents(this, this);
         getLogger().info("second world ready, feet at " + feet(second));
     }
@@ -59,6 +68,11 @@ public class RigWorlds extends JavaPlugin implements Listener {
         if (join.equals("tick")) Bukkit.getScheduler().runTask(this, () -> player.teleport(spot(second)));
     }
 
+    @EventHandler
+    public void onDeath(PlayerDeathEvent event) {
+        getLogger().info("DIED " + event.getEntity().getName() + " " + event.getDeathMessage());
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
         Location a = event.getFrom(), b = event.getTo();
@@ -80,20 +94,28 @@ public class RigWorlds extends JavaPlugin implements Listener {
         switch (args[0]) {
             case "again" -> {
                 int every = Integer.parseInt(args[2]), radius = Integer.parseInt(args[4]);
-                int[] left = {Integer.parseInt(args[3])}, id = {0};
+                int[] left = {Integer.parseInt(args[3])}, id = {0}, sent = {0, 0};
                 id[0] = Bukkit.getScheduler().scheduleSyncRepeatingTask(this, () -> {
                     if (left[0]-- <= 0 || !player.isOnline()) {
                         Bukkit.getScheduler().cancelTask(id[0]);
+                        getLogger().info("AGAIN " + player.getName() + " " + sent[0] + " of " + sent[1]);
                         return;
                     }
                     int x = player.getLocation().getBlockX() >> 4, z = player.getLocation().getBlockZ() >> 4;
-                    for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) player.getWorld().refreshChunk(x + dx, z + dz);
+                    for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
+                        sent[1]++;
+                        if (player.getWorld().refreshChunk(x + dx, z + dz)) sent[0]++;
+                    }
                 }, 1, every);
             }
             case "world" -> {
                 World to = args[2].equals("second") ? second : Bukkit.getWorlds().get(0);
                 if (args.length > 3) for (int i = 0; i < 3; i++) to.spawn(spot(to).add(i - 1, 0, 3), org.bukkit.entity.ArmorStand.class);
                 player.teleport(spot(to));
+            }
+            case "die" -> {      // and press respawn half a second later, for every client
+                player.setHealth(0);
+                Bukkit.getScheduler().runTaskLater(this, () -> player.spigot().respawn(), 10);
             }
             default -> {
             }
