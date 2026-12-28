@@ -140,11 +140,11 @@ def one(p, k):
         cmd(f'gamemode survival {name}' if new else f'gamemode 0 {name}'); SH = 'diamond_shovel'
         # looking at the ground ahead, straight down, straight down with a slow tool. pitch, item, movement keys, how long the key is held
         W, S, J, N = ('down', 'forward'), ('down', 'sprint'), ('down', 'jump'), ('down', 'sneak')
-        A = {'dig ahead, walking': (50, SH, [(24, *W)], 60), 'dig straight down': (90, SH, [], 60), 'dig straight down, no tool': (90, 'stick', [], 110), 'dig down, walking': (70, SH, [(24, *W)], 60), 'dig ahead, sprinting': (50, SH, [(22, *W), (23, *S)], 60), 'dig down, jumping': (90, SH, [(24, *J)], 70), 'dig down, sneaking': (75, SH, [(22, *N), (24, *W)], 60)}
+        A = {'dig ahead, walking': (50, SH, [(24, *W)], 60), 'dig straight down': (90, SH, [], 60), 'dig straight down, no tool': (90, 'stick', [], 110), 'dig down, walking': (70, SH, [(24, *W)], 60), 'dig ahead, sprinting': (50, SH, [(22, *W), (23, *S)], 60), 'dig down, instantly': (90, 'EFF5', [], 60), 'dig down, instantly, walking': (75, 'EFF5', [(24, *W)], 60), 'dig down, jumping': (90, SH, [(24, *J)], 70), 'dig down, sneaking': (75, SH, [(22, *N), (24, *W)], 60)}
         for rep in range(4):
             for act, (pitch, item, keys2, hold) in A.items():
-                cmd(f'clear {name}'); cmd(f'fill -4 {y} -4 4 {y + 12} 12 minecraft:air'); cmd(f'fill -4 {y} -4 4 {y + 5} 12 minecraft:dirt'); cmd(f'fill -4 {y} 13 4 {y + 5} 26 minecraft:dirt'); cmd(f'fill -4 {y + 6} 13 4 {y + 12} 26 minecraft:air')
-                cmd(f'tp {name} 0.5 {y + 6} 0.5 0 0'); cmd(give(0, item, 1))
+                cmd(f'clear {name}'); cmd(f'fill -4 {y} -4 4 {y + 26} 12 minecraft:air'); cmd(f'fill -4 {y} -4 4 {y + 19} 12 minecraft:dirt'); cmd(f'fill -4 {y} 13 4 {y + 19} 26 minecraft:dirt'); cmd(f'fill -4 {y + 20} 13 4 {y + 26} 26 minecraft:air')
+                cmd(f'tp {name} 0.5 {y + 20} 0.5 0 0'); cmd(give(0, item, 1) if item != 'EFF5' else give(0, 'diamond_shovel', '1 0 {ench:[{id:32s,lvl:5s}]}') if not new else give(0, 'diamond_shovel{Enchantments:[{id:"minecraft:efficiency",lvl:5}]}', 1))
                 if t != (1, 9, 4): cmd(f'effect give {name} minecraft:saturation 60 1 true' if new else f'effect {name} minecraft:saturation 60 1 true')      # 1.9.4 kicks for an effect
                 time.sleep(1.3); n = len(con()); ev = [(4, 'grab', 'on'), (6, 'look', f'0 {pitch}')] + keys2 + [(30, 'down', 'attack'), (30 + hold, 'up', 'attack')] + [(32 + hold, 'up', x[2]) for x in keys2] + [(36 + hold, 'grab', 'off'), (50 + hold, 'end', '')]
                 open(f'/tmp/{p}.sched', 'w').write('\n'.join(f'{a} {b} {c}'.strip() for a, b, c in sorted(ev, key=lambda e: e[0])) + '\n')

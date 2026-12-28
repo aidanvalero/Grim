@@ -3,7 +3,7 @@ name: probe-old-server-acts
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/old-server-dig-2']
+    branches: ['probe/old-server-dig-3']
 permissions:
   contents: read
   actions: read
@@ -15,10 +15,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: stock, name: 'h0', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52212987632', script: olddig, base: '0'}
-          - {b: stock, name: 'h1', group: 'paper-1.9.4 paper-1.13.2', art: 'jars', rid: '52212987632', script: olddig, base: '0'}
-          - {b: stock, name: 'h2', group: 'paper-1.16.5 paper-1.18.2', art: 'jars', rid: '52212987632', script: olddig, base: '0'}
-          - {b: stock, name: 'h3', group: 'paper-1.19.4 paper-1.21.4', art: 'jars', rid: '52212987632', script: olddig, base: '0'}
+          - {b: stock, name: 'm0', group: 'paper-1.12.2 paper-1.13.2', art: 'jars', rid: '52217508190', script: olddig, base: '0'}
+          - {b: stock, name: 'm1', group: 'paper-1.9.4 paper-1.10.2', art: 'jars', rid: '52217508190', script: olddig, base: '0'}
+          - {b: stock, name: 'm2', group: 'paper-1.8.8 paper-1.16.5', art: 'jars', rid: '52217508190', script: olddig, base: '0'}
+          - {b: stock, name: 'm3', group: 'paper-1.11.2 paper-1.18.2', art: 'jars', rid: '52217508190', script: olddig, base: '0'}
+          - {b: pr, name: 'm0', group: 'paper-1.12.2 paper-1.13.2', art: 'jars', rid: '52217508190', script: olddig, base: '0'}
+          - {b: pr, name: 'm1', group: 'paper-1.9.4 paper-1.10.2', art: 'jars', rid: '52217508190', script: olddig, base: '0'}
+          - {b: pr, name: 'm2', group: 'paper-1.8.8 paper-1.16.5', art: 'jars', rid: '52217508190', script: olddig, base: '0'}
+          - {b: pr, name: 'm3', group: 'paper-1.11.2 paper-1.18.2', art: 'jars', rid: '52217508190', script: olddig, base: '0'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
