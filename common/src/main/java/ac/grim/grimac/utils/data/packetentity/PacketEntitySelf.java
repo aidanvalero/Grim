@@ -42,7 +42,8 @@ public class PacketEntitySelf extends PacketEntity {
     protected void initAttributes(GrimPlayer player) {
         super.initAttributes(player);
         if (player.getClientVersion().isOlderThan(ClientVersion.V_1_8)) {
-            setAttribute(Attributes.STEP_HEIGHT, 0.5f);
+            // As the default, resetting the attributes has to keep it
+            attributeMap.put(Attributes.STEP_HEIGHT, ValuedAttribute.ranged(0.5f, 0, 10).requiredVersion(player, ClientVersion.V_1_20_5));
         }
 
         getAttribute(Attributes.SCALE).orElseThrow().withSetRewriter((oldValue, newValue) -> {

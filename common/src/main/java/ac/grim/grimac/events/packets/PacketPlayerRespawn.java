@@ -58,22 +58,24 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
         super(PacketListenerPriority.HIGH);
     }
 
-    private boolean hasFlag(WrapperPlayServerRespawn respawn, byte flag) {
-        // This packet was added in 1.16
-        if (flag == KEEP_ATTRIBUTES) {
-            // On versions older than 1.15, via does not keep all attributes.
-            // https://github.com/ViaVersion/ViaVersion/blob/master/common/src/main/java/com/viaversion/viaversion/protocols/v1_15_2to1_16/rewriter/EntityPacketRewriter1_16.java#L124
-            if (PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_15)) {
-                return false;
-            }
-        } else if (flag == KEEP_TRACKED_DATA) {
-            // But for metadata, via DOES keep all data
-            if (PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_15)) {
-                return true;
-            }
+    static boolean keepsTrackedData(ServerVersion server, byte keptData) {
+        // There are flags since 1.16. On older servers ViaVersion always keeps the data
+        return server.isOlderThan(ServerVersion.V_1_16) || (keptData & KEEP_TRACKED_DATA) != 0;
+    }
+
+    static boolean keepsAttributes(ClientVersion client, ServerVersion server, byte keptData) {
+        if (client.isNewerThanOrEquals(ClientVersion.V_1_15) && client.isOlderThan(ClientVersion.V_1_16)) {
+            return true; // 1.15 clients always copy them to the new player
         }
 
-        return (respawn.getKeptData() & flag) != 0;
+        if (server.isOlderThan(ServerVersion.V_1_16)) {
+            // Clients before 1.15 never do, and ViaVersion has the newer ones do what the server's version does
+            // https://github.com/ViaVersion/ViaVersion/blob/master/common/src/main/java/com/viaversion/viaversion/protocols/v1_15_2to1_16/rewriter/EntityPacketRewriter1_16.java#L124
+            return client.isNewerThanOrEquals(ClientVersion.V_1_16) && server.isNewerThanOrEquals(ServerVersion.V_1_15);
+        }
+
+        // If a 1.16+ server says to keep them ViaBackwards sends them to the older clients again
+        return (keptData & KEEP_ATTRIBUTES) != 0;
     }
 
     @Override
@@ -185,7 +187,8 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
 
                 player.checkManager.get(BadPacketsM.class).onRespawn();
 
-                final boolean keepTrackedData = this.hasFlag(respawn, KEEP_TRACKED_DATA);
+                final ServerVersion server = PacketEvents.getAPI().getServerManager().getVersion();
+                final boolean keepTrackedData = keepsTrackedData(server, respawn.getKeptData());
 
                 if (!keepTrackedData) {
                     player.food = 20;
@@ -199,10 +202,11 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_19_4)) {
                         player.isSprinting = false;
                         player.vehicleData.camelSprintingState = SprintingState.STOPPED;
-                    } else {
-                        player.lastSprintingForSpeed = false;
                     }
                 }
+
+                // The new player hasn't ticked yet, so it has no last sprinting even if it keeps sprinting
+                player.lastSprintingForSpeed = false;
 
                 player.checkManager.get(BadPacketsE.class).handleRespawn(); // Reminder ticks reset
                 player.checkManager.get(BadPacketsG.class).handleRespawn();
@@ -252,7 +256,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     player.compensatedWorld.setDimension(respawn.getDimensionType(), event.getUser());
                 }
 
-                if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16) && !this.hasFlag(respawn, KEEP_ATTRIBUTES)) {
+                if (!keepsAttributes(player.getClientVersion(), server, respawn.getKeptData())) {
                     // Reset attributes if not kept
                     player.compensatedEntities.self.resetAttributes();
                     player.compensatedEntities.hasSprintingAttributeEnabled = false;
