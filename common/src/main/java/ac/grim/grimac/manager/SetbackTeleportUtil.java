@@ -71,6 +71,9 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     @Getter
     private SetBackData requiredSetBack = null;
     private long lastWorldResync = 0;
+    // 1.20.2+ clients join in the configuration phase, and until that's over Via only lets pings through from servers up to 1.20.1
+    // So they've already answered this transaction when they get the teleports from before it
+    private int lastTransactionInConfiguration = -1;
 
     public SetbackTeleportUtil(GrimPlayer player) {
         super(player);
@@ -336,6 +339,12 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         // If the player is in a vehicle when teleported, they will exit their vehicle
         TeleportAcceptData teleportData = new TeleportAcceptData();
 
+        int received = player.lastTransactionReceived.get();
+        if (lastTransactionInConfiguration == -1) {
+            boolean isTeleportHeldBack = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20_2) && PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_20_2);
+            lastTransactionInConfiguration = isTeleportHeldBack ? received : 0;
+        }
+
         TeleportData teleportPos;
         while ((teleportPos = pendingTeleports.peek()) != null) {
             double trueTeleportX = (teleportPos.isRelativeX() ? player.x : 0) + teleportPos.getLocation().getX();
@@ -348,8 +357,9 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             double yRoundingTolerance = player.getClientVersion().isOlderThan(ClientVersion.V_1_8) ? 1e-7 : 0; // 1.7 rounding
             boolean closeEnoughY = Math.abs(clamped.getY() - y) <= yRoundingTolerance + threshold;
             boolean correctRotations = teleportPos.isValidRotation(player.getClientVersion(), yaw, pitch);
+            boolean correctTransaction = received == teleportPos.getTransaction() || received == lastTransactionInConfiguration && received > teleportPos.getTransaction();
 
-            if (player.lastTransactionReceived.get() == teleportPos.getTransaction() && Math.abs(clamped.getX() - x) <= threshold && closeEnoughY && Math.abs(clamped.getZ() - z) <= threshold && correctRotations) {
+            if (correctTransaction && Math.abs(clamped.getX() - x) <= threshold && closeEnoughY && Math.abs(clamped.getZ() - z) <= threshold && correctRotations) {
                 pendingTeleports.poll();
                 hasAcceptedSpawnTeleport = true;
                 blockOffsets = false;
@@ -364,7 +374,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
                 teleportData.setTeleportData(teleportPos);
                 teleportData.setTeleport(true);
                 break;
-            } else if (player.lastTransactionReceived.get() > teleportPos.getTransaction()) {
+            } else if (received > teleportPos.getTransaction()) {
                 // The player ignored the teleport (and this teleport matters), resynchronize
                 player.checkManager.get(BadPacketsN.class).flag();
                 pendingTeleports.poll();
