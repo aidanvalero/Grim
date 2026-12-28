@@ -50,6 +50,7 @@ public class KeyDriver {
     record Step(int tick, String action, String arg) {}
 
     // OptiFine fast math, built exactly like Grim's OptifineFastMath: 4096 entries rounded to 8 decimals
+    static float lastLook = Float.NaN;                      // the yaw the last "look" set
     static final float[] OPT = new float[4096];
     static { for (int k = 0; k < 4096; k++) OPT[k] = (float) ((double) Math.round(StrictMath.sin(k * Math.PI * 2d / 4096d) * 1.0E8d) / 1.0E8d); }
     static List<Value> vanillaSin;
@@ -282,7 +283,11 @@ public class KeyDriver {
                             ObjectReference player = (ObjectReference) mc.getValue(mcClass.fieldByName(n.getProperty("player")));
                             ReferenceType entity = vm.classesByName(n.getProperty("entity")).get(0);
                             String[] yp = s.arg().split(" ");
-                            for (String f : new String[]{"yaw", "prevYaw"}) player.setValue(entity.fieldByName(n.getProperty(f)), vm.mirrorOf(Float.parseFloat(yp[0])));
+                            // After a teleport that turned them, going back to exactly the yaw the client sent last isn't sent (yRotLast doesn't know
+                            // about teleports), so the server keeps the teleport's. A mouse doesn't land there, scenarios that set it every tick do
+                            float aim = Float.parseFloat(yp[0]), seen = ((FloatValue) player.getValue(entity.fieldByName(n.getProperty("yaw")))).value();
+                            if (aim == lastLook && seen != aim) aim += 0.01f; else lastLook = aim;
+                            for (String f : new String[]{"yaw", "prevYaw"}) player.setValue(entity.fieldByName(n.getProperty(f)), vm.mirrorOf(aim));
                             for (String f : new String[]{"pitch", "prevPitch"}) player.setValue(entity.fieldByName(n.getProperty(f)), vm.mirrorOf(Float.parseFloat(yp[1])));
                         }
                         // What the death screen's Respawn button does: EntityPlayerSP.respawnPlayer, then close the screen
@@ -380,6 +385,7 @@ public class KeyDriver {
                             String field = switch (k[0]) {
                                 case "swap" -> "keySwapHands";
                                 case "drop" -> "keyDrop";
+                                case "use" -> "keyUse";                    // one right click, "down use" can only click every 4 ticks
                                 case "hotbar" -> "keyHotbarSlots";
                                 default -> throw new IllegalArgumentException("press " + s.arg());
                             };
