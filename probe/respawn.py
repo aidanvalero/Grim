@@ -88,17 +88,11 @@ def one(p, k):
             hits.append(f'{act} / moved {((b[1] - a[1]) ** 2 + (b[3] - a[3]) ** 2) ** .5:.2f} in {b[0]}, flags ' + (', '.join(f'{x} {len(v2)} ({v2[0]})' for x, v2 in c2.items()) or 'none') + ('' if 'done' in o else ' DRIVER ' + o[-160:].replace('\n', ' '))); print(p, LABEL, hits[-1], flush=True)
         clear = lambda: cmd(f'effect clear {name}' if new else f'effect {name} clear')
         def speed(): cmd(f'effect give {name} minecraft:speed 600 1 true' if new else f'effect {name} minecraft:speed 600 1 true'); time.sleep(2.5)
-        for ms in ('0 0', '45 55 4'):
-            lag(ms); time.sleep(1.5); g = 'no ping' if ms == '0 0' else '100 ms'
-            for gear in ('no effect', 'speed 2'):
-                for rep in range(2):
-                    clear(); cmd(f'rig world {name} first'); time.sleep(2.5)
-                    if gear != 'no effect': speed()
-                    cmd(f'rig world {name} second'); time.sleep(2)
-                    fly(f'{g}, {gear}, changed worlds, then walking', 0, 40); fly(f'{g}, {gear}, and sprinting after that', 1, 40)
-                    cmd(f'rig world {name} first'); time.sleep(2); fly(f'{g}, {gear}, changed worlds in a sprint', 1, 100, 'second')
-                    if gear != 'no effect': clear(); speed()
-                    cmd(f'rig die {name}'); time.sleep(3.5); fly(f'{g}, {gear}, died, then walking', 0, 40)
+        lag('45 55 4'); time.sleep(1.5); g = '100 ms'      # only what flagged: arriving in the other world in a sprint, and standing still
+        for rep in range(14):
+            cmd(f'rig world {name} first'); time.sleep(2.5); fly(f'{g}, changed worlds in a sprint', 1, 70, 'second')
+            cmd(f'rig world {name} first'); time.sleep(2.5); n = len(con()); cmd(f'rig world {name} second'); time.sleep(1.5)
+            hits.append(f'{g}, changed worlds standing / flags ' + (', '.join(re.findall(re.escape(name) + r' (?:\u00a7.)*failed (\w+)', con()[n:])) or 'none')); print(p, LABEL, hits[-1], flush=True)
         r['eaten'] = ' ; '.join(hits)
     except Exception as e: r['first'] = f'{type(e).__name__}: {e}'[:200]
     c = con(); r['flags'] = len(re.findall(re.escape(name) + r' (?:§.)*failed', c))
@@ -114,7 +108,7 @@ def one(p, k):
     cmd('stop')
     try: srv.wait(30)
     except subprocess.TimeoutExpired: os.killpg(srv.pid, signal.SIGKILL)
-    open(f'{OUT}/{p}-{CLIENT}.log', 'w', encoding='utf-8').write(c if len(c) < 400000 else c[:150000] + '\n[...]\n' + c[-250000:])
+    open(f'{OUT}/{p}-{CLIENT}.log', 'w', encoding='utf-8').write(c if len(c) < 3000000 else c[:150000] + '\n[...]\n' + c[-250000:])
     subprocess.run(['rm', '-rf', d, f'/mc/{p}-{CLIENT}'])
     return r
 
