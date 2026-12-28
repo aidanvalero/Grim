@@ -3,7 +3,7 @@ name: probe-join-fix
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/join-fix-2']
+    branches: ['probe/join-fix-3']
 permissions:
   contents: read
   actions: read
@@ -15,9 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: pr, name: 'g0', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52212987632', script: joinflags}
-          - {b: pr, name: 'g1', group: 'paper-1.16.5 paper-1.18.2', art: 'jars', rid: '52212987632', script: joinflags}
-          - {b: pr, name: 'g2', group: 'paper-1.20.1 paper-1.9.4', art: 'jars', rid: '52212987632', script: joinflags}
+          - {b: stock, name: 'g0', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52387777357', script: joinflags}
+          - {b: pr, name: 'g0', group: 'paper-1.8.8 paper-1.12.2', art: 'jars', rid: '52387777357', script: joinflags}
+          - {b: stock, name: 'g1', group: 'paper-1.16.5 paper-1.18.2 paper-1.20.1', art: 'jars', rid: '52387777357', script: joinflags}
+          - {b: pr, name: 'g1', group: 'paper-1.16.5 paper-1.18.2 paper-1.20.1', art: 'jars', rid: '52387777357', script: joinflags}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
