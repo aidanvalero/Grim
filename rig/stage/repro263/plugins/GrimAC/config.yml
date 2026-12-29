@@ -198,6 +198,7 @@ debug-pipeline-on-join: false
 
 # Enables experimental checks
 experimental-checks: false
+experimental-chunk-sharing: true
 
 reset-item-usage-on-item-update: true
 reset-item-usage-on-attack: true
