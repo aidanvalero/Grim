@@ -511,7 +511,13 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9) && player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4)) {
             player.packetStateData.setSlowedByUsingItem(false);
             player.packetStateData.slowedByUsingItemTransaction = player.lastTransactionReceived.get();
-            player.packetStateData.ticksUntilUseReset = PacketStateData.USE_RESET_TICKS;
+            if (player.isResetItemUsageOnItemUpdate()) {
+                GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
+                        GrimAPI.INSTANCE.getGrimPlugin(),
+                        player.platformPlayer,
+                        () -> GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer)
+                );
+            }
         }
     }
 
