@@ -25,6 +25,9 @@
 //       sent=<P|R|PR|G|->: the tick packet the PREVIOUS client tick sent (position, rotation, both, on-ground only, none),
 //       read off LocalPlayer.sendPosition's own bookkeeping. Before it, water=<1|0>: whether the client had the
 //       player in water at its last fluid check (Entity.wasTouchingWater, wasInWater before 1.16)
+//     "<tick> screens on|off": like a real keyboard. Opening any screen releases every key (KeyMapping.releaseAll), closing it presses
+//       the ones still held again (MouseHandler.grabMouse -> KeyMapping.setAll). Without it held keys stay down through the loading
+//       screen of a world change or a respawn, no player can do that
 //     "<tick> press swap|drop|hotbar <0-8>": one press of a key that acts on the press (swap hands, drop, a hotbar slot),
 //       which this tick's handleKeybinds picks up like the real key
 //     names.properties: obfuscated names for pre-26.1 clients (see mappings.py); Mojang names otherwise
@@ -140,7 +143,8 @@ public class KeyDriver {
             mouse = mouseField == null ? null : (ObjectReference) mc.getValue(mouseField);
             mouseGrabbed = mouse == null ? null : mouse.referenceType().fieldByName(n.getProperty("mouseGrabbed", "mouseGrabbed"));
         }
-        boolean grab = false;
+        boolean grab = false, screens = false, wasShut = false;
+        BreakpointRequest keyBp = null;      // the loading screen closes in the middle of a client tick, right before the player's own tick
         String exactFile = System.getenv("EXACT_TRACE");
         java.io.PrintWriter exact = exactFile == null ? null : new java.io.PrintWriter(Files.newBufferedWriter(Path.of(exactFile)), true);
         // TRACE_FILE=<path> (26.x clients, Mojang names): one line per client tick with the player's real state at the
@@ -183,6 +187,11 @@ public class KeyDriver {
                 if (!(e instanceof BreakpointEvent)) continue;
                 if (hitOut != null && ((BreakpointEvent) e).request() == lerpBp) {
                     hitOut.println("U " + clientTick + " " + System.nanoTime() + ht.lerpLine((BreakpointEvent) e));
+                    continue;
+                }
+                if (keyBp != null && ((BreakpointEvent) e).request() == keyBp) {
+                    boolean shut = screens && screenOpen(mc, mcClass, n);
+                    for (var k : want.entrySet()) keys.get(k.getKey()).setValue(isDown, vm.mirrorOf(k.getValue() && !shut));
                     continue;
                 }
                 if (((BreakpointEvent) e).request() != bp) {
@@ -367,6 +376,17 @@ public class KeyDriver {
                             ObjectReference player = (ObjectReference) mc.getValue(mcClass.fieldByName(n.getProperty("player")));
                             player.invokeMethod(th, player.referenceType().methodsByName("closeContainer", "()V").get(0), List.of(), ObjectReference.INVOKE_SINGLE_THREADED);
                         }
+                        case "screens" -> {
+                            screens = s.arg().equals("on");
+                            if (screens && keyBp == null) {
+                                ClassType lp = (ClassType) vm.classesByName(n.getProperty("localPlayer")).get(0);
+                                Method pt = lp.concreteMethodByName(n.getProperty("playerTick"), "()V");
+                                if (pt == null || !pt.declaringType().equals(lp)) throw new IllegalStateException("LocalPlayer has no tick() of its own under the name " + n.getProperty("playerTick"));
+                                keyBp = vm.eventRequestManager().createBreakpointRequest(pt.location());
+                                keyBp.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+                                keyBp.enable();
+                            }
+                        }
                         case "grab" -> {
                             grab = s.arg().equals("on");
                             if (!grab) mouse.setValue(mouseGrabbed, vm.mirrorOf(false));
@@ -406,7 +426,10 @@ public class KeyDriver {
                     }
                 }
                 // Re-applied every tick so nothing in the client can clear a held key between ticks
-                for (var k : want.entrySet()) keys.get(k.getKey()).setValue(isDown, vm.mirrorOf(k.getValue()));
+                boolean shut = screens && screenOpen(mc, mcClass, n);
+                for (var k : want.entrySet()) keys.get(k.getKey()).setValue(isDown, vm.mirrorOf(k.getValue() && !shut));
+                if (screens && shut != wasShut) System.out.println("screen " + (shut ? "opened" : "closed") + " on client tick " + clientTick);
+                wasShut = shut;
                 if (grab) mouse.setValue(mouseGrabbed, vm.mirrorOf(true));
                 if (trace != null) trace.println(t + " " + traceLine(vm, mc, mcClass) + " keys shift=" + (want.get("sneak") ? 1 : 0));
                 if (exact != null) exact.println(t + " " + clientTick + (holding ? " hold " : " run ") + exactLine(vm, mc, mcClass, n) + " keys="
@@ -438,6 +461,14 @@ public class KeyDriver {
             rconThread.join(2000);
         }
         System.out.println("done after " + t + " ticks" + (hits + misses > 0 ? ", attacks: " + hits + " hit, " + misses + " missed" : ""));
+    }
+
+    // Whether any screen is open: Minecraft.screen, newer 26.x versions keep it on Gui
+    static boolean screenOpen(ObjectReference mc, ClassType mcClass, Properties n) {
+        Field f = mcClass.fieldByName(n.getProperty("screen", "screen"));
+        if (f != null) return mc.getValue(f) != null;
+        ObjectReference gui = (ObjectReference) mc.getValue(mcClass.fieldByName("gui"));
+        return gui.getValue(gui.referenceType().fieldByName("screen")) != null;
     }
 
     // State left by the previous client tick: position, deltaMovement (the velocity this tick starts from), onGround,

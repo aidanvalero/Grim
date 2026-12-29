@@ -3270,6 +3270,20 @@ for _v in (None, *KEYS_ON, '1.20.1', '1.20.4'):
     for _s in range(len(LOW)):
         BY_NAME[f'low-{_s}' + (f'-{_v}' if _v else '')] = {'make': low(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
 
+# 12-29: the same world changes, deaths and tight spots with keys like a real keyboard has them. The loading screen releases them all and they come back when it closes,
+# the cases above hold them down right through it, no player can do that
+def real(make_case):
+    def make(client):
+        sc, before, after = make_case(client)
+        return sc | {'events': sorted(sc['events'] + [(1, 'screens', 'on')], key=lambda e: e[0])}, before, after
+    return make
+
+
+for _v in (None, *KEYS_ON, '1.20.1', '1.20.4'):
+    for _f, _g in (('foot', on_foot), ('dying', dying), ('low', low)):
+        for _s in range(8):
+            BY_NAME[f'real-{_f}-{_s}' + (f'-{_v}' if _v else '')] = {'make': real(_g(_s)), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
 # 12-29: nightly find 6811000080. Since 1.21.9 you can sprint in shallow water. A sprint there has no gravity, so after a few ticks there's no speed down left and the client isn't on the
 # ground anymore, it can't step up a slab at the end of the pool. Grim tests for ground with .0000001 down, took that for a movement down and expected the step
 POOL = ('stone_slab', 'oak_stairs[facing=north]', 'stone_slab[waterlogged=true]', 'stonecutter', 'daylight_detector', 'oak_stairs[facing=east]', 'oak_trapdoor[half=bottom]', 'stone')
