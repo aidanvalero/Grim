@@ -142,6 +142,9 @@ public class MovementCheckRunner extends GrimProcessor {
             }
         }
 
+        // The client keeps its own ground state through a teleport. Ours can be from a tick where they didn't have the blocks yet
+        if (!player.packetStateData.packetPlayerOnGround) player.lastOnGround = false;
+
         player.uncertaintyHandler.lastTeleportTicks.reset();
         player.fireworks.possibleVelocities.clear();
 
