@@ -3325,6 +3325,23 @@ for _v in ('1.18.2',):
     for _f, _g in (('foot', on_foot), ('dying', dying)):
         for _s in range(8): BY_NAME[f'real-{_f}-{_s}-{_v}'] = {'make': real(_g(_s)), 'expect': 'an honest client, nothing may flag', 'version': _v}
 
+# 12-29: the same teleports with a wall that touches them on one side, +x is left at yaw 0
+WALL = ((1, ('forward',)), (-1, ('forward',)), (1, ('forward', 'sprint')), (-1, ('forward', 'sprint')), (1, ('forward', 'left')), (-1, ('forward', 'right')), (1, ()), (1, ('forward', 'jump')))
+
+
+def wall(seed):
+    def make(client):
+        side, keys = WALL[seed % 8]; sc, before, after = same(0)(client); ox, oz = fuzz.origin(client); p = f'AidanFuzz{client}'
+        tp = f'tp {p} {ox + 0.5 + 0.2 * side:.1f} {fuzz.FLOOR_Y + 1} {oz + 0.5}'
+        ev = [(t, a, tp if a == 'rcon' else x) for t, a, x in sc['events'] if a not in ('down', 'up')] + [(4, 'rcon', tp)] + [(10, 'down', k) for k in keys] + [(150, 'up', k) for k in keys]
+        return sc | {'build': [('fill', (side, 1, -3, side, 4, 14), 'stone')], 'events': sorted(ev, key=lambda e: e[0])}, before, after
+    return make
+
+
+for _v in (None, *KEYS_ON, '1.18.2', '1.20.1', '1.20.4'):
+    for _s in range(8):
+        BY_NAME[f'wall-{_s}' + (f'-{_v}' if _v else '')] = {'make': wall(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
 # 12-29: nightly find 6811000080. Since 1.21.9 you can sprint in shallow water. A sprint there has no gravity, so after a few ticks there's no speed down left and the client isn't on the
 # ground anymore, it can't step up a slab at the end of the pool. Grim tests for ground with .0000001 down, took that for a movement down and expected the step
 POOL = ('stone_slab', 'oak_stairs[facing=north]', 'stone_slab[waterlogged=true]', 'stonecutter', 'daylight_detector', 'oak_stairs[facing=east]', 'oak_trapdoor[half=bottom]', 'stone')
