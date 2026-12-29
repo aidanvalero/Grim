@@ -3129,6 +3129,29 @@ for _v in (None, *KEYS_ON):
         BY_NAME[f'seat-{_s}' + (f'-{_v}' if _v else '')] = {'make': seat(*_q), 'expect': 'Simulation when the server takes them off, until #3006 merges'} | ({'version': _v} if _v else {})
 
 
+# 12-28: what a shield is worth after a hit it blocked. It's held up all the time, six times two hits come from the front, the second one 2 to 9 ticks after the first. Vanilla blocks both,
+# a use that starts over on the server needs 5 ticks before it blocks again. How many get through is in the health the client gets
+def shield_pair(seed):
+    def make(client):
+        r = random.Random(f'shield-pair-{seed}')
+        ox, oz = fuzz.origin(client); p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+        yaw, turn, gap = r.uniform(-180, 180), r.choice([-1, 1]) * r.uniform(7, 11), 2 + seed % 8
+        ev = [(1, 'grab', 'on'), (8, 'down', 'forward')] + [(t, 'flick', f'{yaw + turn * t:.4f} 0') for t in range(4, 214)]
+        ev += [(2, 'rcon', f'item replace entity {p} weapon.mainhand with minecraft:diamond_sword'), (2, 'rcon', f'item replace entity {p} weapon.offhand with minecraft:shield'), (2, 'rcon', f'effect give {p} minecraft:saturation 1 5 true')]
+        hit = f'execute at {p} rotated as {p} rotated ~ 0 positioned ^ ^1 ^2.6 run damage {p} 3 minecraft:mob_attack at ~ ~ ~'
+        ev += [(16, 'down', 'use'), (208, 'up', 'use')]
+        for t in range(34, 204, 28): ev += [(t, 'rcon', hit), (t + gap, 'rcon', hit)]
+        ev += [(214, 'up', 'forward'), (216, 'grab', 'off')]
+        clean = [f'clear {p}', f'effect give {p} minecraft:instant_health 1 5 true', f'kill @e[type=!minecraft:player,x={ox - 14},y={y - 4},z={oz - 14},dx=28,dy=16,dz=28]']
+        return {'build': [], 'effects': [], 'yaw': yaw, 'ticks': 220, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(16):
+        BY_NAME[f'shield-pair-{_s}' + (f'-{_v}' if _v else '')] = {'make': shield_pair(_s), 'expect': 'nothing: a shield that is held up'} | ({'version': _v} if _v else {})
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
