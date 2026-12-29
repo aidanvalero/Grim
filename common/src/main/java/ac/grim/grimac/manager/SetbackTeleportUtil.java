@@ -71,6 +71,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     @Getter
     private SetBackData requiredSetBack = null;
     private long lastWorldResync = 0;
+    private double sameSpotOffset = -0.0003;
 
     public SetbackTeleportUtil(GrimPlayer player) {
         super(player);
@@ -220,6 +221,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             simulateFriction(clientVel);
         }
 
+        position = leaveSameSpot(position);
         player.boundingBox = oldBB; // reset back to the new bounding box
 
         if (!hasAcceptedSpawnTeleport || player.isFlying)
@@ -232,6 +234,15 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
 
         SetBackData data = new SetBackData(new TeleportData(position, 0, 0, null, RelativeFlag.YAW.or(RelativeFlag.PITCH), player.lastTransactionSent.get(), 0), player.yaw, player.pitch, clientVel, player.inVehicle(), false);
         sendSetback(data);
+    }
+
+    // Teleported back to the same spot they do the same first step again, and the client only sends a position that's more than
+    // 0.0002 away from the last one it sent. We'd miss that step, so put them a bit to the side, and back the next time.
+    // Not up, the server takes that for a jump. Before 1.18.2 the 0.03 already covers it
+    public Vector3d leaveSameSpot(Vector3d position) {
+        if (player.isPointThree() || requiredSetBack == null || !position.equals(requiredSetBack.getTeleportData().getLocation())) return position;
+        sameSpotOffset = -sameSpotOffset;
+        return position.withX(position.getX() + sameSpotOffset);
     }
 
     private boolean isOnGround(Vector3d position) {
