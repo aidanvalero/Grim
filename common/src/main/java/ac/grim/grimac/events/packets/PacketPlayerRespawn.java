@@ -165,6 +165,8 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
             // Also invalidate previous positions
             player.getSetbackTeleportUtil().hasAcceptedSpawnTeleport = false;
             player.getSetbackTeleportUtil().lastKnownGoodPosition = null;
+            // They can still tick in the old world, or in the new one before that teleport
+            player.getSetbackTeleportUtil().blockOffsets = true;
 
             // clear server entity positions when the world changes
             if (isWorldChange(player, respawn)) {
