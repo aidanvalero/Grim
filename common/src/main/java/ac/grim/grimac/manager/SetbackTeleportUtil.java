@@ -128,7 +128,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     }
 
     /**
-     * @return Whether there was a setback waiting for their second step
+     * @return Whether a setback that waited for their second step went out
      */
     public boolean sendHeldSetback() {
         if (heldSetback == null) return false;
@@ -141,9 +141,10 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             requiredSetBack.setComplete(true);
             requiredSetBack.tick();
             blockOffsets = !hasAcceptedSpawnTeleport;
-        } else {
-            sendSetback(setback);
+            return false;
         }
+
+        sendSetback(setback);
         return true;
     }
 
