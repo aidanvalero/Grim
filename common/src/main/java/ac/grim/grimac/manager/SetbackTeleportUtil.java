@@ -71,6 +71,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     @Getter
     private SetBackData requiredSetBack = null;
     private long lastWorldResync = 0;
+    private double sameSpotOffset = 0;
 
     public SetbackTeleportUtil(GrimPlayer player) {
         super(player);
@@ -219,6 +220,12 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
 
             simulateFriction(clientVel);
         }
+
+        // Back on the same spot they do the same first step again, and the client doesn't send a position that's the same as
+        // the last one it sent (within 0.0002 since 1.18.2). We'd miss that step, so go a bit up and down again
+        boolean sameSpot = !simulateNextTickPosition && position.equals(requiredSetBack.getTeleportData().getLocation());
+        sameSpotOffset = !sameSpot ? 0 : sameSpotOffset > 0 ? -0.0003 : 0.0003;
+        position = position.withY(position.getY() + sameSpotOffset);
 
         player.boundingBox = oldBB; // reset back to the new bounding box
 
