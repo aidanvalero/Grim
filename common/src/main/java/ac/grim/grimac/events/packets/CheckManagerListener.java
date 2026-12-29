@@ -832,9 +832,6 @@ public class CheckManagerListener extends PacketListenerAbstract {
             // This may need to be secured later, although nothing that is very important relies on this
             // 1.8 ghost clients can't abuse this anyway
             player.uncertaintyHandler.lastPointThree.reset();
-
-            // No second step, they stand still or ride something by now
-            if (player.getSetbackTeleportUtil().isWaitingForSecondStep()) player.getSetbackTeleportUtil().executeUnloadedChunkResync();
         }
 
         // Checks can be configured to observe a packet without modifying it.
