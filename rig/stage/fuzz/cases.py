@@ -3362,6 +3362,22 @@ for _v in (None, *KEYS_ON, '1.18.2', '1.20.1', '1.20.4'):
     for _s in range(8):
         BY_NAME[f'real-far-{_s}' + (f'-{_v}' if _v else '')] = {'make': far(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
 
+# 12-29: a hit 0 to 7 ticks after every far teleport, while the chunks aren't there yet. The knockback has to reach them and may not flag. Hits from different sides, so that
+# the one before can't be mistaken for the next one
+def hit(seed):
+    def make(client):
+        sc, before, after = far(0 if seed % 2 else 1)(client); ox, oz = fuzz.origin(client); p, y, fx = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, ox + 6000
+        ev = list(sc['events'])
+        for i, (t, x, z) in enumerate(((28, fx + 0.5, oz + 0.5), (78, ox + 0.5, oz - 14.5), (128, fx + 0.5, oz + 0.5), (178, ox + 0.5, oz - 14.5))):
+            ev.append((t + seed % 8, 'rcon', f'damage {p} 1 minecraft:mob_attack at {x + (2 if i % 2 else -2)} {y} {z - 1}'))
+        return sc | {'events': sorted(ev, key=lambda e: e[0])}, before + [f'effect give {p} minecraft:regeneration 60 3 true'], after + [f'effect clear {p}']
+    return make
+
+
+for _v in (None, *KEYS_ON, '1.18.2', '1.20.1', '1.20.4'):
+    for _s in range(8):
+        BY_NAME[f'real-hit-{_s}' + (f'-{_v}' if _v else '')] = {'make': hit(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
 # 12-29: does the server count a jump while they change worlds or respawn without jumping. The count goes to the client as chat, "JUMPS <n>" in the recording
 def jumpstat(seed):
     def make(client):
