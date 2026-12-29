@@ -8,6 +8,7 @@ import ac.grim.grimac.checks.impl.badpackets.BadPacketsN;
 import ac.grim.grimac.checks.type.PostPredictionListener;
 import ac.grim.grimac.platform.api.entity.GrimEntity;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.PlayerBaseTick;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngine;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineElytra;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineNormal;
@@ -226,9 +227,8 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         // wouldn't come down by themselves. Before 1.18.2 it would have to be 0.03
         boolean sameSpot = !player.isPointThree() && position.equals(requiredSetBack.getTeleportData().getLocation());
         sameSpotOffset = !sameSpot ? 0 : sameSpotOffset > 0 ? -0.0005 : 0.0005;
-        // Not into the ceiling
-        if (sameSpotOffset > 0 && !Collisions.isEmpty(player, GetBoundingBox.getPlayerBoundingBox(player, position.getX(), position.getY() + sameSpotOffset, position.getZ()).expand(-SimpleCollisionBox.COLLISION_EPSILON))) {
-            sameSpotOffset = 0;
+        if (sameSpotOffset > 0 && !PlayerBaseTick.canEnterPose(player, player.pose, position.getX(), position.getY() + sameSpotOffset, position.getZ())) {
+            sameSpotOffset = 0; // Not into the ceiling
         }
         position = position.withY(position.getY() + sameSpotOffset);
 
