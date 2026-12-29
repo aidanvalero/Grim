@@ -106,14 +106,19 @@ def one(job):
             if os.path.isfile(f) and re.search(r'\.(yml|yaml|bak|old|json)(\.|$)|backup', f): os.makedirs(os.path.dirname(f'{OUT}/{tag}/files-{step}/{os.path.relpath(f, G)}'), exist_ok=True); shutil.copy(f, f'{OUT}/{tag}/files-{step}/{os.path.relpath(f, G)}')
         r['steps'][-1]['files'] = sorted(os.path.relpath(f, G) for f in glob.glob(G + '/**/*', recursive=True) if os.path.isfile(f))
 
+    def log_all():                                              # 2.3.73 only saves a violation from the 100th on, so it would have nothing to carry over
+        f = f'{G}/punishments.yml'; x = open(f, encoding='utf-8').read(); open(f, 'w', encoding='utf-8').write(re.sub(r'"\d+:\d+ \[log\]"', '"1:1 [log]"', x))
+
     db = {'mysql': ('MYSQL', 3306, 'root'), 'postgres': ('POSTGRESQL', 5432, 'postgres')}.get(store); base = 'grim' + re.sub(r'\D', '', frm)
     s = start('/tmp/old.jar', f'{frm}-first')
+    if frm == '2.3.73' and not db: stop(s); log_all(); s = start('/tmp/old.jar', f'{frm}-logs-all')
     if db:                                                      # the owner points it at their database, the way each version wants it, and restarts
         stop(s)
         if frm == '2.3.73': edit('config.yml', [(r'^( +)type: SQLITE', rf'\1type: {db[0]}'), (r'^( +)port: 3306', rf'\1port: {db[1]}'), (r'^( +)database: grim\b', rf'\1database: {base}'), (r'^( +)username: root', rf'\1username: {db[2]}'), (r'^( +)password: ""', r'\1password: "grim"')])
         else:
             edit('database.yml', [(rf'^( +){c}: sqlite', rf'\1{c}: {store}') for c in ('violation', 'session', 'player-identity', 'setting')])
             f = f'databases/{store}.yml'; edit(f, [(r'^( +)host: .*', r'\1host: "localhost"'), (r'^( +)database: .*', rf'\1database: "{base}"'), (r'^( +)user: .*', rf'\1user: "{db[2]}"'), (r'^( +)password: .*', r'\1password: "grim"')])
+        if frm == '2.3.73': log_all()
         s = start('/tmp/old.jar', f'{frm}-{store}')
     play(s, 3); s['history'] = ask(f'grim history {name}', 4); stop(s); keep('old')
     # what an owner changes: a comment, two values, their own punishment group
@@ -121,13 +126,14 @@ def one(job):
     if frm != '2.3.73': edit('database.yml', [(r'^( +)entries-per-page: 15', r'\1entries-per-page: 6'), (r'^( +)server-name: .*', r'\1server-name: "lobby-1"')])
     else: edit('config.yml', [(r'^( +)entries-per-page: 15', r'\1entries-per-page: 6'), (r'^( +)server-name: .*', r'\1server-name: lobby-1')])
     edit('punishments.yml', [(r'^Punishments:\s*\n', 'Punishments:\n  OurOwn:\n    remove-violations-after: 60\n    checks:\n      - "Reach"\n    commands:\n      - "3:0 say our own punishment"\n')])
+    edit('messages.yml', [(r'^prefix: .*', 'prefix: "&cOurServer &8»"')]); edit('discord.yml', [(r'^webhook: .*', 'webhook: "https://discord.com/api/webhooks/1/ours"')])
     keep('edited')
     s = start(NEW, 'new'); s['history before'] = ask(f'grim history {name}', 4); play(s, 2); s['history'] = ask(f'grim history {name}', 4); s['reload'] = ask('grim reload', 3); stop(s); keep('new')
     s = start(NEW, 'new-again'); s['history'] = ask(f'grim history {name}', 4); stop(s); keep('new-again')
     s = start('/tmp/old.jar', f'back-to-{frm}'); s['history'] = ask(f'grim history {name}', 4); stop(s); keep('back')
     new = {f: open(f'{G}/{f}', encoding='utf-8', errors='replace').read() for f in ('config.yml', 'database.yml', 'punishments.yml')}
     n = lambda f: open(f'{OUT}/{tag}/files-new/{f}', encoding='utf-8', errors='replace').read()
-    r['kept'] = {'setbackvl: 7': 'setbackvl: 7' in n('config.yml'), 'the comment at the end': 'ask Kim first' in n('config.yml'), 'own punishment': 'our own punishment' in n('punishments.yml'), 'entries-per-page: 6': bool(re.search(r'entries-per-page: 6', n('database.yml'))), 'server-name': 'lobby-1' in n('database.yml'),
+    r['kept'] = {'our prefix': 'OurServer' in n('messages.yml'), 'our webhook': 'webhooks/1/ours' in n('discord.yml'), 'setbackvl: 7': 'setbackvl: 7' in n('config.yml'), 'the comment at the end': 'ask Kim first' in n('config.yml'), 'own punishment': 'our own punishment' in n('punishments.yml'), 'entries-per-page: 6': bool(re.search(r'entries-per-page: 6', n('database.yml'))), 'server-name': 'lobby-1' in n('database.yml'),
                  'routes': re.findall(r'^    (?:violation|session|player-identity|setting|blob): \S+', n('database.yml'), re.M), 'versions': {f: re.findall(r'^config-version: (\d+)', n(f), re.M) for f in ('config.yml', 'database.yml')}}
     subprocess.run(['rm', '-rf', d, f'/mc/{tag}']); return r
 

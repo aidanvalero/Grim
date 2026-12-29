@@ -2,7 +2,7 @@ name: probe-update
 # Updating Grim on a server that already has a config and a history: 2.3.74 and 2.3.73 to 2.0 93ec74dc8, SQLite, MySQL and Postgres (probe/update.py)
 on:
   push:
-    branches: ['probe/update-1']
+    branches: ['probe/update-2']
 permissions:
   contents: read
   actions: read
@@ -13,14 +13,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        from: ['2.3.74', '2.3.73']
-        store: [sqlite, mysql, postgres]
+        include:
+          - {from: '2.3.73', store: sqlite}
+          - {from: '2.3.73', store: mysql}
+          - {from: '2.3.74', store: sqlite}
     services:
       mysql:
-        image: mysql:8.4
-        env: {MYSQL_ROOT_PASSWORD: grim}
+        image: mariadb:11.4
+        env: {MARIADB_ROOT_PASSWORD: grim}
         ports: ['3306:3306']
-        options: --name my --health-cmd "mysqladmin ping -pgrim" --health-interval 5s --health-timeout 5s --health-retries 30
+        options: --name my --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-timeout 5s --health-retries 30
       postgres:
         image: postgres:17
         env: {POSTGRES_PASSWORD: grim}
@@ -35,7 +37,7 @@ jobs:
         with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: ''}
       - name: a database for each old version
         run: |
-          for v in 2374 2373; do docker exec my mysql -uroot -pgrim -e "CREATE DATABASE grim$v"; docker exec pg createdb -U postgres grim$v; done
+          for v in 2374 2373; do docker exec my mariadb -uroot -pgrim -e "CREATE DATABASE grim$v"; docker exec pg createdb -U postgres grim$v; done
       - name: the update
         run: |
           mkdir -p mc-cache out
@@ -46,7 +48,7 @@ jobs:
         if: always()
         run: |
           D=grim$(echo '${{ matrix.from }}' | tr -d .)
-          docker exec my mysql -uroot -pgrim -N -e "SELECT table_name FROM information_schema.tables WHERE table_schema='$D'" 2>/dev/null | while read t; do echo "mysql $t $(docker exec my mysql -uroot -pgrim -N -e "SELECT COUNT(*) FROM \`$D\`.\`$t\`" 2>/dev/null)"; done | tee -a out/tables.txt
+          docker exec my mariadb -uroot -pgrim -N -e "SELECT table_name FROM information_schema.tables WHERE table_schema='$D'" 2>/dev/null | while read t; do echo "mysql $t $(docker exec my mariadb -uroot -pgrim -N -e "SELECT COUNT(*) FROM \`$D\`.\`$t\`" 2>/dev/null)"; done | tee -a out/tables.txt
           docker exec pg psql -U postgres -d $D -At -c "SELECT schemaname||'.'||relname FROM pg_stat_user_tables" | while read t; do echo "postgres $t $(docker exec pg psql -U postgres -d $D -At -c "SELECT COUNT(*) FROM $t")"; done | tee -a out/tables.txt
       - uses: actions/upload-artifact@v4
         if: always()
