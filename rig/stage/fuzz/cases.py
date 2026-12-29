@@ -3288,9 +3288,9 @@ for _v in (None, *KEYS_ON, '1.20.1', '1.20.4'):
 # so nothing tells the server that the keys are up
 def letgo(seed):
     def make(client):
-        sc, before, after = on_foot(seed)(client); keys = ON_FOOT[seed % len(ON_FOOT)]
+        sc, before, after = on_foot(0)(client); keys, late = ('forward',) if seed < 4 else ('forward', 'sprint'), 1 + seed % 4
         ev = [e for e in sc['events'] if e[1] not in ('down', 'up')] + [(1, 'screens', 'on')] + [(8, 'down', k) for k in keys]
-        ev += [(t + 1, 'up', k) for t in (28, 78, 128, 178) for k in keys] + [(t + 30, 'down', k) for t in (28, 78, 128) for k in keys]
+        ev += [(t + late, 'up', k) for t in (28, 78, 128, 178) for k in keys] + [(t + 30, 'down', k) for t in (28, 78, 128) for k in keys]
         return sc | {'events': sorted(ev, key=lambda e: e[0])}, before, after
     return make
 
