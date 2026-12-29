@@ -160,6 +160,8 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
             // Also invalidate previous positions
             player.getSetbackTeleportUtil().hasAcceptedSpawnTeleport = false;
             player.getSetbackTeleportUtil().lastKnownGoodPosition = null;
+            // They can still tick in the old world, or in the new one before that teleport
+            player.getSetbackTeleportUtil().blockOffsets = true;
 
             // clear server entity positions when the world changes
             if (isWorldChange(player, respawn)) {
@@ -169,8 +171,10 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
             player.addRealTimeTaskNow(player.cameraEntity::reset);
 
             player.addRealTimeTaskNext(() -> {
-                // From 1.16 to 1.19, this doesn't get set to false for whatever reason
-                if (player.getClientVersion().isOlderThan(ClientVersion.V_1_16) || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20)) {
+                final boolean keepTrackedData = this.hasFlag(respawn, KEEP_TRACKED_DATA);
+
+                // From 1.16 to 1.19 they always take it with them, since 1.20 only if the packet says so. They don't send it again then
+                if (player.getClientVersion().isOlderThan(ClientVersion.V_1_16) || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20) && !keepTrackedData) {
                     player.isSneaking = false;
                 }
 
@@ -185,14 +189,16 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
 
                 player.checkManager.get(BadPacketsM.class).onRespawn();
 
-                final boolean keepTrackedData = this.hasFlag(respawn, KEEP_TRACKED_DATA);
+                // Up to 1.21.5 they start without any keys and only send it if that's not true
+                if (!keepTrackedData || player.getClientVersion().isOlderThan(ClientVersion.V_1_21_6)) {
+                    player.packetStateData.knownInput = KnownInput.DEFAULT;
+                }
 
                 if (!keepTrackedData) {
                     player.food = 20;
                     player.powderSnowFrozenTicks = 0;
                     player.compensatedEntities.self.hasGravity = true;
                     player.playerEntityHasGravity = true;
-                    player.packetStateData.knownInput = KnownInput.DEFAULT;
                     player.checkManager.get(ElytraFrequency.class).exempt = true;
 
                     // 1.19.4 uses current sprinting, older versions use last sprinting
