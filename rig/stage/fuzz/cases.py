@@ -3473,6 +3473,30 @@ def tick_rate_still_back(client, rate, n):
 
 BY_NAME.update({f'tickrate-2-flip-{o}': {'make': lambda c, o=o: tick_rate_flip(c, 2, o), 'expect': 'nothing may flag'} for o in range(4)})
 BY_NAME.update({f'tickrate-5-still-back-{n}': {'make': lambda c, n=n: tick_rate_still_back(c, 5, n), 'expect': 'nothing may flag'} for n in (14, 17, 19, 23)})
+def tick_rate_unfreeze(client, rate, n):
+    # 12-29: stand still at the low rate while the game is frozen, then it runs again. Clients without tick ends only send something every 20 ticks
+    ev = [(1, 'grab', 'on'), (10, 'rcon', f'tick rate {rate}')]
+    for i in range(3): ev += [(20 + (n + 30) * i, 'rcon', 'tick freeze'), (20 + (n + 30) * i + n, 'rcon', 'tick unfreeze')]
+    ev += [(20 + (n + 30) * 3, 'rcon', 'tick rate 20')]
+    return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 40 + (n + 30) * 3, 'events': ev})
+
+
+def tick_rate_ride(client, low, off):
+    # 12-29: the same rate drops as tickrate-2-flip on a horse, a rider sends two packets a tick
+    p, tag = f'AidanFuzz{client}', f'tr{client}'
+    ox, oz = fuzz.origin(client); y = fuzz.FLOOR_Y + 1
+    ev = [(1, 'grab', 'on'), (4, 'rcon', f'summon minecraft:horse {ox + .5} {y} {oz + .5} {{Tame:1b,Silent:1b,Tags:["{tag}"],equipment:{{saddle:{{id:"minecraft:saddle",count:1}}}}}}'), (10, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]'), (20, 'down', 'forward')]
+    ev += [(20 + 10 * i, 'look', str(90.0 * ((i + 1) % 4))) for i in range(30)]
+    for i in range(12): ev += [(40 + off + 24 * i, 'rcon', f'tick rate {low}'), (44 + off + 24 * i, 'rcon', 'tick rate 20')]
+    ev += [(335, 'up', 'forward'), (336, 'rcon', 'tick rate 20'), (338, 'rcon', f'ride {p} dismount')]
+    sc, before, after = _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 345, 'events': ev})
+    return sc, before + [f'kill @e[tag={tag}]'], after + [f'kill @e[tag={tag}]']
+
+
+BY_NAME.update({f'tickrate-5-unfreeze-{n}' + (f'-{v}' if v else ''): {'make': lambda c, n=n: tick_rate_unfreeze(c, 5, n), 'expect': 'nothing may flag'} | ({'version': v} if v else {}) for n in (44, 57, 63) for v in (None, *KEYS_ON)})
+BY_NAME.update({f'tickrate-1-ride-{o}' + (f'-{v}' if v else ''): {'make': lambda c, o=o: tick_rate_ride(c, 1, o), 'expect': 'nothing may flag'} | ({'version': v} if v else {}) for o in (0, 2) for v in (None, *KEYS_ON)})
+BY_NAME.update({f'tickrate-5-step-{v}': {'make': lambda c: tick_rate_step(c, 5), 'version': v, 'expect': 'nothing may flag'} for v in KEYS_ON})
+BY_NAME.update({f'tickrate-5-still-back-{n}-{v}': {'make': lambda c, n=n: tick_rate_still_back(c, 5, n), 'version': v, 'expect': 'nothing may flag'} for n in (14, 23) for v in KEYS_ON})
 BY_NAME.update({
     'tickrate-5-walk': {'make': lambda c: tick_rate_walk(c, 5), 'expect': 'nothing may flag'},
     'tickrate-10': {'make': lambda c: tick_rate(c, 10), 'expect': 'nothing may flag'},
