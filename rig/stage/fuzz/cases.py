@@ -3200,3 +3200,27 @@ def pick(spec):
     if unknown:
         raise SystemExit(f'unknown cases {unknown}, known: {names}')
     return spec.split(',')
+
+# 12-29: into another world and back on foot with the keys held all the way, like a portal, /spawn or a lobby. Right after it Grim can have the chunk before the client does:
+# the client falls for a tick, Grim thinks it landed, and that ground stayed through the teleport that puts them back
+ON_FOOT = (('forward',), ('forward', 'sprint'), ('forward', 'sprint', 'jump'), ('forward', 'left'), ('forward', 'sneak'), (), ('back',), ('forward', 'jump'))
+
+
+def on_foot(seed):
+    def make(client):
+        ox, oz = fuzz.origin(client); p, y, keys = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, ON_FOOT[seed % len(ON_FOOT)]
+        nether, wait = 'execute in minecraft:the_nether run ', seed // len(ON_FOOT)
+        there = nether + f'tp {p} {ox + 0.5} 201 {oz + 0.5} 180 10'
+        back = f'execute in minecraft:overworld run tp {p} {ox + 0.5} {y} {oz - 14.5} 180 10'
+        ev = [(0, 'flick', '180.0 10.0'), (1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y} {oz - 14.5} 180 10')] + [(8, 'down', k) for k in keys]
+        ev += [(28 + wait, 'rcon', there), (78 + wait, 'rcon', back), (128 + wait, 'rcon', there), (178 + wait, 'rcon', back)]
+        ev += [(228, 'up', k) for k in keys] + [(230, 'grab', 'off')]
+        lane = [('fill', (-2, 1, -32, 2, 6, -4), 'air'), ('fill', (-2, 0, -32, 2, 0, -4), 'grass_block')]
+        before = [f'clear {p}', nether + f'forceload add {ox - 8} {oz - 34} {ox + 8} {oz + 34}', nether + f'fill {ox - 8} 200 {oz - 34} {ox + 8} 200 {oz + 34} minecraft:stone', nether + f'fill {ox - 8} 201 {oz - 34} {ox + 8} 206 {oz + 34} minecraft:air']
+        return {'build': lane, 'effects': [], 'yaw': 180.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, before, [f'execute in minecraft:overworld run tp {p} {ox + 0.5} {y} {oz + 0.5} 0 0']
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(16):
+        BY_NAME[f'on-foot-{_s}' + (f'-{_v}' if _v else '')] = {'make': on_foot(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
