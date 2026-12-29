@@ -136,7 +136,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         final SetBackData setback = heldSetback;
         heldSetback = null;
 
-        if (isExempt() || player.gamemode == GameMode.SPECTATOR || player.inVehicle()) {
+        if (isExempt() || player.gamemode == GameMode.SPECTATOR || player.inVehicle() || player.compensatedEntities.serverPlayerVehicle != null) {
             // They respawned, sat down or are allowed to do this by now, so it's like there never was one
             requiredSetBack.setComplete(true);
             requiredSetBack.tick();
