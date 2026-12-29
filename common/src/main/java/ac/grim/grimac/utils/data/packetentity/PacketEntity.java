@@ -262,6 +262,8 @@ public class PacketEntity extends TypedPacketEntity {
         interpolation.confirm(Integer.MAX_VALUE); // It most likely got the last packet too
         for (onMovement(true); wasInterpolated && locations.size() <= 10; onMovement(true)) locations.add(getPossibleLocationBoxes());
         int steps = locations.size() - 1;
+        // If it was there already for sure, they send where it really is
+        final int hiddenTicks = steps > 0 ? Math.max(steps, 3) : 0;
         // It ends up exactly there, 26.4+ has some room for rounding around it
         final Vector3d serverPosition = trackedServerPosition.getPos();
         final Vector3dm target = VectorUtils.cutBoxToVector(serverPosition.getX(), serverPosition.getY(), serverPosition.getZ(), locations.get(steps));
@@ -280,7 +282,7 @@ public class PacketEntity extends TypedPacketEntity {
             start = start.clone().subtract(target.clone().subtract(start).multiply(1D / steps));
             steps++;
         }
-        return new VehicleLerp(start, target, steps, onGround, path);
+        return new VehicleLerp(start, target, steps, hiddenTicks, onGround, path);
     }
 
     public SimpleCollisionBox getPossibleCollisionBoxes() {

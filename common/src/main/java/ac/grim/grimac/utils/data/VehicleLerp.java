@@ -26,11 +26,11 @@ public final class VehicleLerp {
     // 26.3+ living entities go through every point they got from the server, these are relative to the target
     private final @Nullable List<Vector3dm> path;
 
-    public VehicleLerp(Vector3dm position, Vector3dm target, int steps, boolean onGround, @Nullable List<Vector3dm> path) {
+    public VehicleLerp(Vector3dm position, Vector3dm target, int steps, int hiddenTicksLeft, boolean onGround, @Nullable List<Vector3dm> path) {
         this.position = position;
         this.target = target;
         this.steps = steps;
-        this.hiddenTicksLeft = Math.max(steps, 3);
+        this.hiddenTicksLeft = hiddenTicksLeft;
         this.onGround = onGround;
         this.path = path;
     }
