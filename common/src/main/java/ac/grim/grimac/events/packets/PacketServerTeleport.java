@@ -106,6 +106,15 @@ public class PacketServerTeleport extends PacketListenerAbstract {
                 }
             }
 
+            if (!player.inVehicle() && !teleport.isRelativeFlag(RelativeFlag.X) && !teleport.isRelativeFlag(RelativeFlag.Y) && !teleport.isRelativeFlag(RelativeFlag.Z)) {
+                double y = player.getSetbackTeleportUtil().leaveSameSpot(new Vector3d(posX, posY, posZ)).getY();
+                if (y != posY) {
+                    posY = y;
+                    teleport.setY(posY);
+                    event.markForReEncode(true);
+                }
+            }
+
             // 1.21.2+ client ignore teleports if player is inside vehicle, ABSOLUTE CINEMA MOJANG
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2) && player.compensatedEntities.serverPlayerVehicle != null) {
                 Vector3d pos = player.getSetbackTeleportUtil().lastKnownGoodPosition.getPos();
