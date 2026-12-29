@@ -305,8 +305,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             // Min value is 10000000000000000000000000000000 in binary, this makes sure the number is always < 0
             int teleportId = random.nextInt() | Integer.MIN_VALUE;
             data.setPlugin(false);
-            // The server takes a move up from the ground for a jump
-            data.setOnGround(isOnGround(position.withY(position.getY() - Math.max(0, sameSpotOffset))));
+            data.setOnGround(isOnGround(position));
             data.getTeleportData().setTeleportId(teleportId);
             data.getTeleportData().setTransaction(player.lastTransactionSent.get());
 
@@ -320,7 +319,8 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             final Object channel = player.user.getChannel();
             final boolean ownTick = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_26_3);
             if (ownTick) PacketEvents.getAPI().getProtocolManager().receivePacketSilently(channel, new WrapperPlayClientClientTickEnd());
-            PacketEvents.getAPI().getProtocolManager().receivePacketSilently(channel, new WrapperPlayClientPlayerPosition(new Vector3d(position.getX(), y, position.getZ()), data.isOnGround()));
+            // The server would take the bit up for a jump
+            PacketEvents.getAPI().getProtocolManager().receivePacketSilently(channel, new WrapperPlayClientPlayerPosition(new Vector3d(position.getX(), y - Math.max(0, sameSpotOffset), position.getZ()), data.isOnGround()));
             if (ownTick) PacketEvents.getAPI().getProtocolManager().receivePacketSilently(channel, new WrapperPlayClientClientTickEnd());
             PacketEvents.getAPI().getProtocolManager().sendPacketSilently(player.user.getChannel(), new WrapperPlayServerPlayerPositionAndLook(position.getX(), position.getY(), position.getZ(), 0, 0, data.getTeleportData().getFlags().getMask(), teleportId, false));
             // Dual fire: packet-level signal for anticheat compat (GrimTeleportEvent),
