@@ -226,8 +226,9 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         // wouldn't come down by themselves. Before 1.18.2 it would have to be 0.03
         boolean sameSpot = !player.isPointThree() && position.equals(requiredSetBack.getTeleportData().getLocation());
         sameSpotOffset = !sameSpot ? 0 : sameSpotOffset > 0 ? -0.0005 : 0.0005;
-        if (sameSpotOffset > 0 && !Collisions.isEmpty(player, GetBoundingBox.getPlayerBoundingBox(player, position.getX(), position.getY() + sameSpotOffset, position.getZ()))) {
-            sameSpotOffset = 0; // Not into the ceiling
+        // Not into the ceiling
+        if (sameSpotOffset > 0 && !Collisions.isEmpty(player, GetBoundingBox.getPlayerBoundingBox(player, position.getX(), position.getY() + sameSpotOffset, position.getZ()).expand(-SimpleCollisionBox.COLLISION_EPSILON))) {
+            sameSpotOffset = 0;
         }
         position = position.withY(position.getY() + sameSpotOffset);
 
