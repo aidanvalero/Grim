@@ -124,7 +124,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             waitingForSecondStep = false;
 
             // They respawned or sat down in the meantime, so it's not needed anymore
-            if (!hasAcceptedSpawnTeleport || player.inVehicle()) {
+            if (lastKnownGoodPosition == null || player.inVehicle()) {
                 blockOffsets = !hasAcceptedSpawnTeleport;
                 requiredSetBack.setComplete(true);
                 return;
