@@ -222,9 +222,10 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         }
 
         // Back on the same spot they do the same first step again, and the client doesn't send the same position twice.
-        // We'd miss that step, so go a bit up and down again. For older clients the 0.03 already covers it
-        boolean sameSpot = !simulateNextTickPosition && !player.isPointThree() && position.equals(requiredSetBack.getTeleportData().getLocation());
-        sameSpotOffset = !sameSpot ? 0 : sameSpotOffset > 0 ? -0.0003 : 0.0003;
+        // We'd miss that step, so go a bit up and down again. It has to be more than 0.0002 for them to send it, and more than
+        // 0.00032 or they don't come down from there. For older clients the 0.03 already covers it
+        boolean sameSpot = !player.isPointThree() && position.equals(requiredSetBack.getTeleportData().getLocation());
+        sameSpotOffset = !sameSpot ? 0 : sameSpotOffset > 0 ? -0.0005 : 0.0005;
         position = position.withY(position.getY() + sameSpotOffset);
 
         player.boundingBox = oldBB; // reset back to the new bounding box
