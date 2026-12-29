@@ -76,6 +76,9 @@ public class CompensatedTickingState extends GrimProcessor implements PreViaPack
             possibleTickingStates.removeIf(tickingState -> tickingState.tick == this.tick);
             possibleTickingStates.add(new ClientTickingState(nanosPerTick, frozen, this.tick));
 
+            // A still client below 1.21.2 only sends something every 20 ticks, don't wait for that
+            if (!frozen) mustBeFrozen = false;
+
             minNanosPerTick = Math.min(minNanosPerTick, nanosPerTick);
             maxNanosPerTick = Math.max(maxNanosPerTick, nanosPerTick);
             receivedNewTickingStateThisTick = true;
