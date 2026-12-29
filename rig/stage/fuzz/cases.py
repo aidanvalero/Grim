@@ -3343,6 +3343,22 @@ for _v in (None, *KEYS_ON, '1.18.2', '1.20.1', '1.20.4'):
     for _s in range(8):
         BY_NAME[f'wall-{_s}' + (f'-{_v}' if _v else '')] = {'make': wall(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
 
+# 12-29: teleported far away in the same world and back, like /spawn or /home. No loading screen there, the client walks on in chunks it doesn't have yet
+def far(seed):
+    def make(client):
+        sc, _, _ = on_foot(seed)(client); ox, oz = fuzz.origin(client); p, y, fx = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, ox + 6000
+        o = 'execute in minecraft:overworld run '; back = o + f'tp {p} {ox + 0.5} {y} {oz - 14.5} 180 10'; there = o + f'tp {p} {fx + 0.5} {y} {oz + 0.5} 180 10'
+        ev = [e for e in sc['events'] if not (e[1] == 'rcon' and e[0] > 20)] + [(1, 'screens', 'on'), (28, 'rcon', there), (78, 'rcon', back), (128, 'rcon', there), (178, 'rcon', back)]
+        before = [f'clear {p}', o + f'forceload add {fx - 8} {oz - 34} {fx + 8} {oz + 34}', o + f'fill {fx - 8} {y - 1} {oz - 34} {fx + 8} {y - 1} {oz + 34} minecraft:stone',
+                  o + f'fill {fx - 8} {y} {oz - 34} {fx + 8} {y + 5} {oz + 34} minecraft:air']
+        return sc | {'events': sorted(ev, key=lambda e: e[0])}, before, [o + f'tp {p} {ox + 0.5} {y} {oz + 0.5} 0 0']
+    return make
+
+
+for _v in (None, *KEYS_ON, '1.18.2', '1.20.1', '1.20.4'):
+    for _s in range(8):
+        BY_NAME[f'real-far-{_s}' + (f'-{_v}' if _v else '')] = {'make': far(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
 # 12-29: does the server count a jump while they change worlds or respawn without jumping. The count goes to the client as chat, "JUMPS <n>" in the recording
 def jumpstat(seed):
     def make(client):
