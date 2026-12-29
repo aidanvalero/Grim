@@ -17,6 +17,7 @@ public class VehicleData {
     public BoatEntityStatus oldStatus;
     public double waterLevel;
     public float deltaRotation;
+    public int mountTransaction = 0; // Once they answered it they know about the last seat packet
     public float nextVehicleHorizontal = 0f;
     public float nextVehicleForward = 0f;
     public float vehicleHorizontal = 0f;
@@ -28,6 +29,4 @@ public class VehicleData {
     public final Deque<IntToObjectPair<JumpableEntity>> pendingJumps = new ArrayDeque<>();
     public final ConcurrentLinkedQueue<IntToObjectPair<Vector3d>> vehicleTeleports = new ConcurrentLinkedQueue<>();
     public SprintingState camelSprintingState = SprintingState.STOPPED;
-    // Once they answered this one they know about the last seat packet with them on it
-    public int mountTransaction = 0;
 }
