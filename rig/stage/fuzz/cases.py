@@ -3299,6 +3299,32 @@ for _v in (None, *KEYS_ON, '1.20.1', '1.20.4'):
     for _s in range(8):
         BY_NAME[f'letgo-{_s}' + (f'-{_v}' if _v else '')] = {'make': letgo(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
 
+# 12-29: his #3108's cases (tp-same-spot, tp-same-spot-look and respawn-walk from 202c40cc3) with more keys. The server teleports them to one fixed spot again and again,
+# a freeze command or a region border does that. 1 also turns .1 every tick, 2 is three deaths while walking
+SAME = (('forward',), ('forward',), ('forward',), ('forward', 'sprint'), ('forward', 'jump'), ('forward', 'sneak'), (), ('back', 'left'))
+
+
+def same(seed):
+    def make(client):
+        ox, oz = fuzz.origin(client); p, keys = f'AidanFuzz{client}', SAME[seed % 8]; tp = f'tp {p} {ox + 0.5} {fuzz.FLOOR_Y + 1} {oz + 0.5}'
+        if seed % 8 == 2:
+            ev = [(1, 'grab', 'on'), (1, 'screens', 'on'), (10, 'down', 'forward')] + [(70 + 40 * i, 'rcon', f'kill {p}') for i in range(3)]
+            ev += [(20 + 14 * i, 'look', str(90.0 * ((i + 1) % 4))) for i in range(12)] + [(195, 'up', 'forward')]
+            return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 220, 'events': ev}, [], []
+        ev = [(1, 'grab', 'on')] + [(10, 'down', k) for k in keys] + [(30 + i, 'rcon', tp) for i in range(12)] + [(70 + 2 * i, 'rcon', tp) for i in range(8)]
+        ev += [(110 + 3 * i, 'rcon', tp) for i in range(6)] + [(150, 'up', k) for k in keys]
+        if seed % 8 == 1: ev += [(29 + i, 'flick', f'{0.1 * (i % 2):.1f} 0') for i in range(100)]
+        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 165, 'events': sorted(ev, key=lambda e: e[0])}, [], []
+    return make
+
+
+for _v in (None, *KEYS_ON, '1.18.2', '1.20.1', '1.20.4'):
+    for _s in range(8):
+        BY_NAME[f'same-{_s}' + (f'-{_v}' if _v else '')] = {'make': same(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+for _v in ('1.18.2',):
+    for _f, _g in (('foot', on_foot), ('dying', dying)):
+        for _s in range(8): BY_NAME[f'real-{_f}-{_s}-{_v}'] = {'make': real(_g(_s)), 'expect': 'an honest client, nothing may flag', 'version': _v}
+
 # 12-29: nightly find 6811000080. Since 1.21.9 you can sprint in shallow water. A sprint there has no gravity, so after a few ticks there's no speed down left and the client isn't on the
 # ground anymore, it can't step up a slab at the end of the pool. Grim tests for ground with .0000001 down, took that for a movement down and expected the step
 POOL = ('stone_slab', 'oak_stairs[facing=north]', 'stone_slab[waterlogged=true]', 'stonecutter', 'daylight_detector', 'oak_stairs[facing=east]', 'oak_trapdoor[half=bottom]', 'stone')
