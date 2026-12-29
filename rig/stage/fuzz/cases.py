@@ -3332,7 +3332,8 @@ WALL = ((1, ('forward',)), (-1, ('forward',)), (1, ('forward', 'sprint')), (-1, 
 def wall(seed):
     def make(client):
         side, keys = WALL[seed % 8]; sc, before, after = same(0)(client); ox, oz = fuzz.origin(client); p = f'AidanFuzz{client}'
-        tp = f'tp {p} {ox + 0.5 + 0.2 * side:.1f} {fuzz.FLOOR_Y + 1} {oz + 0.5}'
+        half = 0.30000001192092896      # half of .6f. At a rounded .7 the box is 1.2e-8 inside the wall and Paper takes back every step from there, 2.0 loops then
+        tp = f'tp {p} {ox + 1 - half if side > 0 else ox + half!r} {fuzz.FLOOR_Y + 1} {oz + 0.5}'
         ev = [(t, a, tp if a == 'rcon' else x) for t, a, x in sc['events'] if a not in ('down', 'up')] + [(4, 'rcon', tp)] + [(10, 'down', k) for k in keys] + [(150, 'up', k) for k in keys]
         return sc | {'build': [('fill', (side, 1, -3, side, 4, 14), 'stone')], 'events': sorted(ev, key=lambda e: e[0])}, before, after
     return make
