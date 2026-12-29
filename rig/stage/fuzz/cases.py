@@ -3152,6 +3152,33 @@ for _v in (None, *KEYS_ON):
         BY_NAME[f'shield-pair-{_s}' + (f'-{_v}' if _v else '')] = {'make': shield_pair(_s), 'expect': 'nothing: a shield that is held up'} | ({'version': _v} if _v else {})
 
 
+# 12-29: the shield is held up all along and its slot gets updated twice 1 to 3 ticks apart. The client clicks again right after the first one, so after the second it has to wait up to 4 ticks.
+# The server teleports them to where they are once or twice in between, the answer to that is a movement packet too. The server may never take the shield down
+def shield_tp(seed):
+    def make(client):
+        r = random.Random(f'shield-tp-{seed}')
+        ox, oz = fuzz.origin(client); p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+        yaw, turn = r.uniform(-180, 180), r.choice([-1, 1]) * r.uniform(7, 11)
+        ev = [(1, 'grab', 'on'), (8, 'down', 'forward')] + [(t, 'flick', f'{yaw + turn * t:.4f} 0') for t in range(4, 214)]
+        ev += [(2, 'rcon', f'item replace entity {p} weapon.mainhand with minecraft:diamond_sword'), (2, 'rcon', f'item replace entity {p} weapon.offhand with minecraft:shield')]
+        ev += [(16, 'down', 'use'), (208, 'up', 'use')]
+        t, n = 32, 1
+        while t < 196:
+            gap = r.randint(1, 3)
+            ev += [(t, 'rcon', f'item replace entity {p} weapon.offhand with minecraft:shield[damage={n}]'), (t + gap, 'rcon', f'item replace entity {p} weapon.offhand with minecraft:shield[damage={n + 1}]')]
+            ev += [(t + gap + d, 'rcon', f'execute as {p} at @s run tp @s ~ ~ ~') for d in r.sample(range(0, 4), r.randint(1, 2))]
+            n += 2; t += r.randint(11, 16)
+        ev += [(214, 'up', 'forward'), (216, 'grab', 'off')]
+        clean = [f'clear {p}', f'kill @e[type=!minecraft:player,x={ox - 14},y={y - 4},z={oz - 14},dx=28,dy=16,dz=28]']
+        return {'build': [], 'effects': [], 'yaw': yaw, 'ticks': 220, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(16):
+        BY_NAME[f'shield-tp-{_s}' + (f'-{_v}' if _v else '')] = {'make': shield_tp(_s), 'expect': 'nothing: a shield that is held up'} | ({'version': _v} if _v else {})
+
+
 # Held in place, like a freeze or a countdown that cancels every move: the server puts them back on the same spot whenever they left it while they hold the keys.
 # The client doesn't send a position when it ends a tick where the last one it sent was, a teleport in between doesn't change that
 HELD_BACK = (('forward',), ('forward', 'sprint'), ('forward', 'turn'), ('back',), ('forward', 'jump'), ('forward', 'left'), ('forward', 'sneak'), ('forward', 'sprint', 'turn'))
