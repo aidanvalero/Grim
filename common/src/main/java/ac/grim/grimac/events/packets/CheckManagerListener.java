@@ -712,6 +712,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
         if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END && player.supportsEndTick()) {
             player.serverOpenedInventoryThisTick = false;
             if (player.packetStateData.tickEndsSinceBaseTick < 2) player.packetStateData.tickEndsSinceBaseTick++;
+            if (!player.packetStateData.didSendMovementBeforeTickEnd && isRepeatingLastMovement(player)) {
+                handleFlying(player, 0, 0, 0, player.yaw, player.pitch, false, false, player.packetStateData.packetPlayerOnGround, new TeleportAcceptData());
+            }
             if (!player.packetStateData.didSendMovementBeforeTickEnd) {
                 // The player didn't send a movement packet, so we can predict this like we had idle tick on 1.8
                 player.packetStateData.didLastLastMovementIncludePosition = player.packetStateData.didLastMovementIncludePosition;
@@ -819,6 +822,15 @@ public class CheckManagerListener extends PacketListenerAbstract {
         player.packetStateData.lastClaimedPosition = position;
     }
 
+    // A teleport doesn't change what the client sent last. If it puts them back to where their last movement started
+    // and they do the same one again, they end up where they last said they are and don't send that
+    private static boolean isRepeatingLastMovement(@NotNull GrimPlayer player) {
+        final Vector3d from = player.packetStateData.lastSentFrom, to = player.packetStateData.lastSentPosition;
+        return !player.inVehicle() && !player.packetStateData.lastPacketWasTeleport
+                && player.x == from.getX() && player.y == from.getY() && player.z == from.getZ()
+                && !from.equals(to);
+    }
+
     private static void handleFlying(GrimPlayer player, double x, double y, double z, float yaw, float pitch, boolean hasPosition, boolean hasLook, boolean onGround, @NotNull TeleportAcceptData teleportData) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(teleportData, "teleportData");
@@ -827,6 +839,14 @@ public class CheckManagerListener extends PacketListenerAbstract {
         player.lastTickPitch = player.pitch;
 
         long now = System.currentTimeMillis();
+
+        // They were where they said they are, so they didn't send it
+        if (!hasPosition && isRepeatingLastMovement(player)) {
+            hasPosition = true;
+            x = player.packetStateData.lastSentPosition.getX();
+            y = player.packetStateData.lastSentPosition.getY();
+            z = player.packetStateData.lastSentPosition.getZ();
+        }
 
         if (!hasPosition) {
             // This may need to be secured later, although nothing that is very important relies on this
@@ -854,6 +874,11 @@ public class CheckManagerListener extends PacketListenerAbstract {
         // We can set the new pos after the places
         if (hasPosition) {
             player.packetStateData.lastClaimedPosition = new Vector3d(x, y, z);
+
+            if (!player.packetStateData.lastPacketWasTeleport && !player.packetStateData.lastPacketWasOnePointSeventeenDuplicate) {
+                player.packetStateData.lastSentFrom = new Vector3d(player.x, player.y, player.z);
+                player.packetStateData.lastSentPosition = player.packetStateData.lastClaimedPosition;
+            }
         }
 
         // This stupid mechanic has been measured with 0.03403409022229198 y velocity... DAMN IT MOJANG, use 0.06 to be safe...

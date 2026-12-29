@@ -35,6 +35,9 @@ public class PacketStateData {
     public boolean didSendMovementBeforeTickEnd = false;
     public KnownInput knownInput = KnownInput.DEFAULT;
     public Vector3d lastClaimedPosition = Vector3d.zero();
+    // The last movement they sent, where it started and where it ended. Teleports aren't in here
+    public Vector3d lastSentFrom = Vector3d.zero();
+    public Vector3d lastSentPosition = Vector3d.zero();
     public boolean lastHealthUpdateWasDead;
     public byte lastFood;
     public boolean lastServerTransWasValid = false;
