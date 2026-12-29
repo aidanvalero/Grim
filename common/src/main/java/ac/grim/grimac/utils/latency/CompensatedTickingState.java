@@ -29,6 +29,7 @@ public class CompensatedTickingState extends GrimProcessor implements PreViaPack
     // +20 on this.tick is arbitrary, it's set to more than 10 to prevent underflow (and some more, just to be safe)
     private int tick = Integer.MIN_VALUE + 20;
     private int lastDroppedTick = Integer.MIN_VALUE; // should be at most the value of this.tick
+    private int confirmedTick = Integer.MIN_VALUE; // older ticking states can be dropped once the client ticks again
     private @Range(from = DEFAULT_NANOS_PER_TICK, to = MAX_NANOS_PER_TICK) int minNanosPerTick = DEFAULT_NANOS_PER_TICK;
     private @Range(from = DEFAULT_NANOS_PER_TICK, to = MAX_NANOS_PER_TICK) int maxNanosPerTick = DEFAULT_NANOS_PER_TICK;
 
@@ -77,13 +78,17 @@ public class CompensatedTickingState extends GrimProcessor implements PreViaPack
             // If the client answers a transaction, they must be using the newest ticking state...
             // unless they received the newest ticking state in the same frame as this transaction,
             // in which case, they are using the previous one.
-            dropBefore(this.tick - 1);
+            // Their next tick can still be a mix of both, the client keeps
+            // what it already waited for it when the tick rate changes.
+            confirmedTick = this.tick - 1;
         } else if (isTickPacket(event.getPacketType())) {
+            dropBefore(confirmedTick);
             this.tick++;
             // if the client receives a tick rate change during a lag spike,
             // the client can use the old value for up to 10 ticks. Thanks Mojang.
             // They also cannot answer any transactions during these 10 ticks.
-            dropBefore(this.tick - 10);
+            // The tick after those can be a mix of both as well.
+            dropBefore(this.tick - 11);
 
             if (receivedNewTickingStateThisTick) {
                 receivedNewTickingStateThisTick = false;
