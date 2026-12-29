@@ -3225,6 +3225,23 @@ for _v in (None, *KEYS_ON, '1.20.1', '1.20.4'):
     for _s in range(16):
         BY_NAME[f'on-foot-{_s}' + (f'-{_v}' if _v else '')] = {'make': on_foot(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
 
+# 12-29: dying with the keys held, the server has immediate respawn on. Four deaths, always back to the same spawn point
+def dying(seed):
+    def make(client):
+        ox, oz = fuzz.origin(client); p, y, keys = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, ON_FOOT[seed % len(ON_FOOT)]
+        ev = [(0, 'flick', '180.0 10.0'), (1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y} {oz - 14.5} 180 10')] + [(8, 'down', k) for k in keys]
+        ev += [(t, 'rcon', f'kill {p}') for t in (28, 78, 128, 178)]
+        ev += [(228, 'up', k) for k in keys] + [(230, 'grab', 'off')]
+        lane = [('fill', (-2, 1, -32, 2, 6, -4), 'air'), ('fill', (-2, 0, -32, 2, 0, -4), 'grass_block')]
+        before = [f'clear {p}', f'execute in minecraft:overworld run spawnpoint {p} {ox} {y} {oz - 15} 180']
+        return {'build': lane, 'effects': [], 'yaw': 180.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, before, [f'execute in minecraft:overworld run tp {p} {ox + 0.5} {y} {oz + 0.5} 0 0']
+    return make
+
+
+for _v in (None, *KEYS_ON, '1.20.1', '1.20.4'):
+    for _s in range(8):
+        BY_NAME[f'dying-{_s}' + (f'-{_v}' if _v else '')] = {'make': dying(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
 # 12-29: nightly find 6811000080. Since 1.21.9 you can sprint in shallow water. A sprint there has no gravity, so after a few ticks there's no speed down left and the client isn't on the
 # ground anymore, it can't step up a slab at the end of the pool. Grim tests for ground with .0000001 down, took that for a movement down and expected the step
 POOL = ('stone_slab', 'oak_stairs[facing=north]', 'stone_slab[waterlogged=true]', 'stonecutter', 'daylight_detector', 'oak_stairs[facing=east]', 'oak_trapdoor[half=bottom]', 'stone')
