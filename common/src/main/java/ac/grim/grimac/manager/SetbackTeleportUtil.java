@@ -71,6 +71,8 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     @Getter
     private SetBackData requiredSetBack = null;
     private long lastWorldResync = 0;
+    @Getter
+    private boolean waitingForSecondStep = false;
 
     public SetbackTeleportUtil(GrimPlayer player) {
         super(player);
@@ -110,6 +112,30 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             return; // We don't care about spectators, they don't flag
         if (lastKnownGoodPosition == null) return; // Player hasn't spawned yet
         blockMovementsUntilResync(false, true);
+    }
+
+    /**
+     * Back on the same spot they take the same first step again, and since 1.18.2 the client doesn't send a position it has just sent.
+     * We'd miss that step, so only set them back after their second one
+     */
+    public void executeUnloadedChunkResync() {
+        if (lastKnownGoodPosition == null) return; // Player hasn't spawned yet
+
+        if (waitingForSecondStep) {
+            waitingForSecondStep = blockOffsets = false;
+            requiredSetBack.setComplete(true);
+        } else if (!player.isPointThree() && !player.inVehicle() && hasAcceptedSpawnTeleport && requiredSetBack.isComplete()
+                && (player.x != player.lastX || player.y != player.lastY || player.z != player.lastZ)
+                // The setback has to send these again, so it can't wait until they're taken
+                && player.checkManager.getKnockbackHandler().getFutureKnockback().first() == null
+                && player.checkManager.getExplosionHandler().getFutureExplosion() == null) {
+            // Until then it blocks everything, like a setback they didn't accept yet
+            waitingForSecondStep = blockOffsets = true;
+            requiredSetBack.setComplete(false);
+            return;
+        }
+
+        executeNonSimulatingForceResync();
     }
 
     public void executeNonSimulatingSetback() {
@@ -482,6 +508,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
 
         data = new TeleportData(safePosition, 0, 0, velocity, RelativeFlag.YAW.or(RelativeFlag.PITCH), transaction, teleportId);
         requiredSetBack = new SetBackData(data, player.yaw, player.pitch, null, false, plugin);
+        waitingForSecondStep = false;
 
         this.lastKnownGoodPosition = new SetbackPosWithVector(safePosition, new Vector3dm());
     }
