@@ -83,13 +83,13 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
         // Chronologically in the future
         if (!firstBreadMap.isEmpty()) {
             VelocityData data = firstBreadMap.peek();
-            return new Pair<>(data, data != null ? data.vector : null);
+            return new Pair<>(data, data != null ? data.vector.clone() : null);
         }
 
         // Less in the future
         if (!lastKnockbackKnownTaken.isEmpty()) {
             VelocityData data = lastKnockbackKnownTaken.peek();
-            return new Pair<>(data, data != null ? data.vector : null);
+            return new Pair<>(data, data != null ? data.vector.clone() : null);
         }
 
         // Uncertain, might be in the future
