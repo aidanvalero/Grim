@@ -220,6 +220,12 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             simulateFriction(clientVel);
         }
 
+        // Put back to the same spot they make the same first step again, and since 1.18.2 the client doesn't send a position
+        // within 0.0002 of the last one it sent. We would miss that step, from a bit higher up they always send it
+        if (!simulateNextTickPosition && isResync && position.equals(requiredSetBack.getTeleportData().getLocation())) {
+            position = position.withY(position.getY() + 0.0003);
+        }
+
         player.boundingBox = oldBB; // reset back to the new bounding box
 
         if (!hasAcceptedSpawnTeleport || player.isFlying)
