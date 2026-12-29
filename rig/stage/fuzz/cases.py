@@ -3242,6 +3242,34 @@ for _v in (None, *KEYS_ON, '1.20.1', '1.20.4'):
     for _s in range(8):
         BY_NAME[f'dying-{_s}' + (f'-{_v}' if _v else '')] = {'make': dying(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
 
+# 12-29: changing worlds into a tight spot on both sides. Ceiling block at head height (rel 2) or one above it, water in the lane or not, how far over the floor they arrive, keys
+LOW = (('stone_slab[type=top]', 2, False, 0, ('forward', 'sneak')), ('stone_slab[type=top]', 2, False, 0, ('forward',)), ('stone', 2, False, 0, ('forward',)),
+       ('oak_trapdoor[half=top,open=false]', 2, False, 0, ('forward',)), ('oak_trapdoor[half=top,open=false]', 2, False, 0, ('forward', 'sprint', 'jump')),
+       ('stone', 3, True, 0.2, ('forward', 'jump')), ('stone', 3, True, 0.2, ('jump',)), ('stone', 3, False, 0.2, ('forward', 'jump')))
+
+
+def low(seed):
+    def make(client):
+        ceil, at, wet, up, keys = LOW[seed % len(LOW)]; ox, oz = fuzz.origin(client); p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+        nether = 'execute in minecraft:the_nether run '; there = nether + f'tp {p} {ox + 0.5} {201 + up} {oz + 0.5} 180 10'
+        back = f'execute in minecraft:overworld run tp {p} {ox + 0.5} {y + up} {oz - 14.5} 180 10'
+        ev = [(0, 'flick', '180.0 10.0'), (1, 'grab', 'on'), (2, 'rcon', back)] + [(8, 'down', k) for k in keys]
+        ev += [(28, 'rcon', there), (78, 'rcon', back), (128, 'rcon', there), (178, 'rcon', back)]
+        ev += [(228, 'up', k) for k in keys] + [(230, 'grab', 'off')]
+        lane = [('fill', (-2, 1, -32, 2, 6, -4), 'glass'), ('fill', (-1, 1, -31, 1, 5, -5), 'air'), ('fill', (-2, 0, -32, 2, 0, -4), 'grass_block'), ('fill', (-1, at, -31, 1, at, -5), ceil)]
+        if wet: lane.append(('fill', (-1, 1, -31, 1, 2, -5), 'water'))
+        n = lambda x1, y1, z1, x2, y2, z2, b: nether + f'fill {ox + x1} {200 + y1} {oz + z1} {ox + x2} {200 + y2} {oz + z2} minecraft:{b}'
+        before = [f'clear {p}', nether + f'forceload add {ox - 8} {oz - 34} {ox + 8} {oz + 34}', n(-8, 0, -34, 8, 0, 34, 'stone'), n(-8, 1, -34, 8, 6, 34, 'air'),
+                  n(-2, 1, -28, 2, 6, 6, 'glass'), n(-1, 1, -27, 1, 5, 5, 'air'), n(-1, at, -27, 1, at, 5, ceil)] + ([n(-1, 1, -27, 1, 2, 5, 'water')] if wet else [])
+        after = [f'execute in minecraft:overworld run tp {p} {ox + 0.5} {y} {oz + 0.5} 0 0', n(-8, 1, -34, 8, 6, 34, 'air')]
+        return {'build': lane, 'effects': [], 'yaw': 180.0, 'ticks': 234, 'events': sorted(ev, key=lambda e: e[0])}, before, after
+    return make
+
+
+for _v in (None, *KEYS_ON, '1.20.1', '1.20.4'):
+    for _s in range(len(LOW)):
+        BY_NAME[f'low-{_s}' + (f'-{_v}' if _v else '')] = {'make': low(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
 # 12-29: nightly find 6811000080. Since 1.21.9 you can sprint in shallow water. A sprint there has no gravity, so after a few ticks there's no speed down left and the client isn't on the
 # ground anymore, it can't step up a slab at the end of the pool. Grim tests for ground with .0000001 down, took that for a movement down and expected the step
 POOL = ('stone_slab', 'oak_stairs[facing=north]', 'stone_slab[waterlogged=true]', 'stonecutter', 'daylight_detector', 'oak_stairs[facing=east]', 'oak_trapdoor[half=bottom]', 'stone')
