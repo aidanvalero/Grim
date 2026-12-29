@@ -134,8 +134,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         if (heldSetback == null) return false;
 
         // The server sat them down, wait until they know about it
-        final Integer vehicle = player.compensatedEntities.serverPlayerVehicle;
-        if (vehicle != null && player.compensatedEntities.getTrackedEntity(vehicle) != null && !player.inVehicle()) return true;
+        if (!player.inVehicle() && player.lastTransactionReceived.get() < player.vehicleData.mountTransaction) return true;
 
         final SetBackData setback = heldSetback;
         heldSetback = null;
