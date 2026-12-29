@@ -3454,6 +3454,25 @@ def tick_rate_still(client, rate):
     return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 110, 'events': ev})
 
 
+def tick_rate_flip(client, low, off):
+    # 12-29: the rate drops for four ticks and goes back up for twenty, twelve times. A client that ticks in the frame it gets
+    # the packet in keeps what it already waited of the next tick, so that one is shorter than the new rate
+    ev = [(1, 'grab', 'on'), (10, 'down', 'forward')]
+    ev += [(20 + 14 * i, 'look', str(90.0 * ((i + 1) % 4))) for i in range(22)]
+    for i in range(12): ev += [(30 + off + 24 * i, 'rcon', f'tick rate {low}'), (34 + off + 24 * i, 'rcon', 'tick rate 20')]
+    ev += [(325, 'up', 'forward'), (326, 'rcon', 'tick rate 20')]
+    return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 335, 'events': ev})
+
+
+def tick_rate_still_back(client, rate, n):
+    # 12-29: stand still at the low rate for n ticks, then the rate goes back up. The last position can be 4 seconds old then
+    ev = [(1, 'grab', 'on')]
+    for i in range(4): ev += [(20 + (n + 45) * i, 'rcon', f'tick rate {rate}'), (20 + (n + 45) * i + n, 'rcon', 'tick rate 20')]
+    return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 30 + (n + 45) * 4, 'events': ev})
+
+
+BY_NAME.update({f'tickrate-2-flip-{o}': {'make': lambda c, o=o: tick_rate_flip(c, 2, o), 'expect': 'nothing may flag'} for o in range(4)})
+BY_NAME.update({f'tickrate-5-still-back-{n}': {'make': lambda c, n=n: tick_rate_still_back(c, 5, n), 'expect': 'nothing may flag'} for n in (14, 17, 19, 23)})
 BY_NAME.update({
     'tickrate-5-walk': {'make': lambda c: tick_rate_walk(c, 5), 'expect': 'nothing may flag'},
     'tickrate-10': {'make': lambda c: tick_rate(c, 10), 'expect': 'nothing may flag'},
