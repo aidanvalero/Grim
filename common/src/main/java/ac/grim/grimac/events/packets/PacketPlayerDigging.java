@@ -40,7 +40,6 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
 
     public static void handleUseItem(@NotNull GrimPlayer player, @NotNull InteractionHand hand) {
         ItemStack item = player.inventory.getItemInHand(hand);
-        player.packetStateData.ticksUntilUseReset = 0;
         player.packetStateData.lastUseItem.onUseItem(hand == InteractionHand.MAIN_HAND, item == null ? ItemTypes.AIR : item.getType());
 
         if (item == null) {
@@ -137,16 +136,7 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
                 player.packetStateData.lastUseItem.onTick(player.inventory.getHeldItem().getType());
             }
 
-            // They let go of it right then, the client doesn't tell the server
-            if (event.getPacketType() != PacketType.Play.Client.CLIENT_TICK_END && player.packetStateData.ticksUntilUseReset > 0
-                    && --player.packetStateData.ticksUntilUseReset == 0 && player.isResetItemUsageOnItemUpdate()) {
-                GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
-                        GrimAPI.INSTANCE.getGrimPlugin(),
-                        player.platformPlayer,
-                        () -> GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer)
-                );
-            }
-
+            player.packetStateData.wasUsedItemUpdated = false;
             if (!player.packetStateData.isSlowedByUsingItem()) return;
 
             if (!player.packetStateData.lastPacketWasTeleport && !player.packetStateData.lastPacketWasOnePointSeventeenDuplicate) {
