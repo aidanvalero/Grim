@@ -3284,6 +3284,21 @@ for _v in (None, *KEYS_ON, '1.20.1', '1.20.4'):
         for _s in range(8):
             BY_NAME[f'real-{_f}-{_s}' + (f'-{_v}' if _v else '')] = {'make': real(_g(_s)), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
 
+# 12-29: let go of the keys behind the loading screen, a second later press them again. 1.21.2 to 1.21.5 clients start with an empty last sent input after a respawn,
+# so nothing tells the server that the keys are up
+def letgo(seed):
+    def make(client):
+        sc, before, after = on_foot(seed)(client); keys = ON_FOOT[seed % len(ON_FOOT)]
+        ev = [e for e in sc['events'] if e[1] not in ('down', 'up')] + [(1, 'screens', 'on')] + [(8, 'down', k) for k in keys]
+        ev += [(t + 1, 'up', k) for t in (28, 78, 128, 178) for k in keys] + [(t + 30, 'down', k) for t in (28, 78, 128) for k in keys]
+        return sc | {'events': sorted(ev, key=lambda e: e[0])}, before, after
+    return make
+
+
+for _v in (None, *KEYS_ON, '1.20.1', '1.20.4'):
+    for _s in range(8):
+        BY_NAME[f'letgo-{_s}' + (f'-{_v}' if _v else '')] = {'make': letgo(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
 # 12-29: nightly find 6811000080. Since 1.21.9 you can sprint in shallow water. A sprint there has no gravity, so after a few ticks there's no speed down left and the client isn't on the
 # ground anymore, it can't step up a slab at the end of the pool. Grim tests for ground with .0000001 down, took that for a movement down and expected the step
 POOL = ('stone_slab', 'oak_stairs[facing=north]', 'stone_slab[waterlogged=true]', 'stonecutter', 'daylight_detector', 'oak_stairs[facing=east]', 'oak_trapdoor[half=bottom]', 'stone')
