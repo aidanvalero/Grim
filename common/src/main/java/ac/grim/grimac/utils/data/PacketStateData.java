@@ -44,6 +44,7 @@ public class PacketStateData {
     // While they hold right click the client uses it again after 4 ticks at most, so if it hasn't by the 5th they let go
     public static final int USE_RESET_TICKS = 5;
     public int ticksUntilUseReset; // 1.9 to 1.14.3, their client stopped using it and the server didn't
+    public int useResetTransaction; // They can get the slot update any time until they answer this, so the ticks count from there
     public boolean sendingBundlePacket;
     public boolean showsDeathScreen = true;
 

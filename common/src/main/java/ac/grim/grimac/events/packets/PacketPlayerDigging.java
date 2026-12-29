@@ -139,6 +139,7 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
 
             // They let go of it right then, the client doesn't tell the server
             if (event.getPacketType() != PacketType.Play.Client.CLIENT_TICK_END && player.packetStateData.ticksUntilUseReset > 0
+                    && player.lastTransactionReceived.get() >= player.packetStateData.useResetTransaction
                     && --player.packetStateData.ticksUntilUseReset == 0 && player.isResetItemUsageOnItemUpdate()) {
                 GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
                         GrimAPI.INSTANCE.getGrimPlugin(),
