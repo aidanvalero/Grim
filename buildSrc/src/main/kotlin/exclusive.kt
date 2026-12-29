@@ -47,8 +47,9 @@ fun RepositoryHandler.grimPublicArtifacts() {
     val releases = maven("https://maven.grim.ac/public/releases") { mavenContent { releasesOnly() } }
     val snapshots = maven("https://maven.grim.ac/public/snapshots") { mavenContent { snapshotsOnly() } }
     val legacy = maven("https://repo.grim.ac/snapshots")
+    val sync = maven("https://raw.githubusercontent.com/aidanvalero/packetevents/678df83603e90c3c5e82964c140a4249f037e6a5")
     exclusiveContent {
-        forRepositories(*listOfNotNull(local, releases, snapshots, legacy).toTypedArray())
+        forRepositories(*listOfNotNull(local, releases, snapshots, legacy, sync).toTypedArray())
         filter {
             includeGroup("ac.grim.grimac")
             includeGroup("com.github.retrooper")
