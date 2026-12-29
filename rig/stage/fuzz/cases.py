@@ -3050,6 +3050,42 @@ for _v in (None, *KEYS_ON):
     BY_NAME.update(_add)
 
 
+# 12-28: normal mining and building with a short step now and then. Up to 1.18.1 the client only sends a movement once it's more than 0.03, so after every
+# step its eyes are a bit off from what it last sent, and RotationBreak (on by default since e6dbfab00) and RotationPlace look from there
+def nudge(seed, what):
+    def make(client):
+        r = random.Random(f'nudge-{what}-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        wall = f'fill {ox - 7} {y + 1} {oz + 3} {ox + 7} {y + 4} {oz + 5} minecraft:stone'
+        air = f'fill {ox - 7} {y + 1} {oz - 6} {ox + 7} {y + 5} {oz + 2} minecraft:air'
+        item = NETH5 if what == 'mine' else 'minecraft:cobblestone 64'
+        key = 'attack' if what == 'mine' else 'use'
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'clear {p}'), (3, 'rcon', f'item replace entity {p} hotbar.0 with {item}'), (4, 'press', 'hotbar 0'), (4, 'rcon', wall)]
+        yaw, pitch, t = r.uniform(-20, 20), r.uniform(5, 20), 6
+        to = (yaw, pitch)
+        for t in range(6, 226):                            # the mouse: a slow way to the next block, then it rests there
+            if t % 14 == 6: to = (r.uniform(-35, 35), r.uniform(-8, 32)); step = r.uniform(1.0, 5.0)
+            dy, dp = to[0] - yaw, to[1] - pitch; far = math.hypot(dy, dp)
+            if far > .01:
+                k = min(1.0, step / far); yaw += dy * k; pitch += dp * k; ev.append((t, 'flick', f'{yaw:.3f} {pitch:.3f}'))
+        ev += [(20, 'down', key), (226, 'up', key)]
+        t, side = 24, 0.0
+        while t < 215:                                     # one to three ticks of a key, stays within two blocks of where it started
+            n = r.randint(1, 3); k = r.choice(['left', 'right', 'forward', 'back']) if abs(side) < 1 else 'right' if side > 0 else 'left'
+            side += {'left': n * .15, 'right': n * -.15}.get(k, 0); ev += [(t, 'down', k), (t + n, 'up', k)]; t += n + r.randint(7, 26)
+        ev += [(k, 'rcon', wall) for k in range(60, 220, 40)] + ([(k + 1, 'rcon', air) for k in range(40, 220, 20)] if what == 'place' else []) + [(230, 'grab', 'off')]
+        clean = [f'clear {p}', f'fill {ox - 8} {y + 1} {oz - 8} {ox + 8} {y + 6} {oz + 8} minecraft:air', f'kill @e[type=minecraft:item,x={ox - 14},y={y - 3},z={oz - 14},dx=28,dy=14,dz=28]']
+        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 236, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _w in ('mine', 'place'):
+        for _s in range(24):
+            BY_NAME[f'nudge-{_w}-{_s}' + (f'-{_v}' if _v else '')] = {'make': nudge(_s, _w), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
