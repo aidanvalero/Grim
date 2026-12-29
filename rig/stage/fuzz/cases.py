@@ -3221,7 +3221,7 @@ def on_foot(seed):
     return make
 
 
-for _v in (None, *KEYS_ON):
+for _v in (None, *KEYS_ON, '1.20.1', '1.20.4'):
     for _s in range(16):
         BY_NAME[f'on-foot-{_s}' + (f'-{_v}' if _v else '')] = {'make': on_foot(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
 

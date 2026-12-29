@@ -11,7 +11,7 @@ JAR=$1; LABEL=$2; SUITE=$3; EXTRA=${4:-}
 # OLD_VERSIONS picks other clients, the actor first. 1.8.9 (11-30) is LWJGL 2 on Java 8 and needs ViaRewind on the server
 VERSIONS=(${OLD_VERSIONS:-1.14.4 1.21.8})
 N=${#VERSIONS[@]}
-declare -A JVM=([1.8.9]=/opt/jre8/bin/java [1.12.2]=/opt/jre8/bin/java [1.14.4]=/opt/jre8/bin/java [1.18.1]=/opt/jre17/bin/java [1.21.1]=/opt/jdk/bin/java [1.21.4]=/opt/jdk/bin/java [1.21.8]=/opt/jdk/bin/java [1.21.11]=/opt/jdk/bin/java)
+declare -A JVM=([1.8.9]=/opt/jre8/bin/java [1.12.2]=/opt/jre8/bin/java [1.14.4]=/opt/jre8/bin/java [1.18.1]=/opt/jre17/bin/java [1.20.1]=/opt/jre17/bin/java [1.20.4]=/opt/jre17/bin/java [1.21.1]=/opt/jdk/bin/java [1.21.4]=/opt/jdk/bin/java [1.21.8]=/opt/jdk/bin/java [1.21.11]=/opt/jdk/bin/java)
 T0=$(date +%s)
 stamp() { echo "$(( $(date +%s) - T0 ))s $*" | tee -a /out/timing.txt; }
 rm -rf /rig && cp -r /stage/rig /rig
@@ -43,9 +43,9 @@ start_client() {
   # 1.8 only connects once it has loaded, so it needs no hold; it joins straight, with no relay and so no ping
   # 1.21 needs no hold either, it only goes through the relay (with 0 s) when there should be some ping
   # 12-27: with a ping 1.8 goes through the relay too, for 0 s like 1.21
-  if [[ ( "$v" != 1.8* && "$v" != 1.12* && "$v" != 1.21* ) || -n "${HOLD_LAG_FILE:-}" ]]; then
+  if [[ ( "$v" != 1.8* && "$v" != 1.12* && "$v" != 1.2[01]* ) || -n "${HOLD_LAG_FILE:-}" ]]; then
     PORT=$((25610 + i))
-    python3 -I /rig/fuzz/hold_join.py $PORT 25600 /rig/mc-fuzz/$i/logs/latest.log $([[ "$v" == 1.21* || "$v" == 1.8* || "$v" == 1.12* ]] && echo 0 || echo 240) > /out/hold$i.log 2>&1 &
+    python3 -I /rig/fuzz/hold_join.py $PORT 25600 /rig/mc-fuzz/$i/logs/latest.log $([[ "$v" == 1.2[01]* || "$v" == 1.8* || "$v" == 1.12* ]] && echo 0 || echo 240) > /out/hold$i.log 2>&1 &
     sleep 1
   fi
   JAVA_TOOL_OPTIONS="-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:$((5005 + i))" \
