@@ -3343,6 +3343,20 @@ for _v in (None, *KEYS_ON, '1.18.2', '1.20.1', '1.20.4'):
     for _s in range(8):
         BY_NAME[f'wall-{_s}' + (f'-{_v}' if _v else '')] = {'make': wall(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
 
+# 12-29: does the server count a jump while they change worlds or respawn without jumping. The count goes to the client as chat, "JUMPS <n>" in the recording
+def jumpstat(seed):
+    def make(client):
+        sc, before, after = real((on_foot, dying)[seed % 2](0 if seed < 4 else 1))(client); p = f'AidanFuzz{client}'
+        ask = f'tellraw {p} ["JUMPS ",{{"score":{{"name":"{p}","objective":"jumps"}}}}]'
+        before = before + ['scoreboard objectives add jumps minecraft.custom:minecraft.jump', f'scoreboard players set {p} jumps 0']
+        return sc | {'events': sorted(sc['events'] + [(231, 'rcon', ask)], key=lambda e: e[0])}, before, after
+    return make
+
+
+for _v in (None, *KEYS_ON, '1.18.2', '1.20.1', '1.20.4'):
+    for _s in range(8):
+        BY_NAME[f'jumpstat-{_s}' + (f'-{_v}' if _v else '')] = {'make': jumpstat(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
 # 12-29: nightly find 6811000080. Since 1.21.9 you can sprint in shallow water. A sprint there has no gravity, so after a few ticks there's no speed down left and the client isn't on the
 # ground anymore, it can't step up a slab at the end of the pool. Grim tests for ground with .0000001 down, took that for a movement down and expected the step
 POOL = ('stone_slab', 'oak_stairs[facing=north]', 'stone_slab[waterlogged=true]', 'stonecutter', 'daylight_detector', 'oak_stairs[facing=east]', 'oak_trapdoor[half=bottom]', 'stone')
