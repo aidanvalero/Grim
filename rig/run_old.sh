@@ -71,7 +71,7 @@ stamp "clients joined: $(grep -c 'joined the game' /rig/repro263/console.log) ($
 # nothing with it. Look again after 25 s and start a client that left once more, up to three times
 online() { grep -E "AidanFuzz$1 (joined the game|lost connection)" /rig/repro263/console.log | tail -1 | grep -q 'joined the game'; }
 for try in 1 2 3; do
-  sleep 25; AGAIN=""
+  sleep 35; AGAIN=""      # 12-28: a client that got stuck joining leaves 29 to 30 s after it, 25 was too early to see that
   for i in $(seq 1 $N); do online $i || AGAIN="$AGAIN $i"; done
   [ -z "$AGAIN" ] && break
   for i in $AGAIN; do
