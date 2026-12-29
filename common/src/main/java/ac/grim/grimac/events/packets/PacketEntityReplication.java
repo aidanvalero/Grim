@@ -7,7 +7,6 @@ import ac.grim.grimac.checks.type.PacketReceiveListener;
 import ac.grim.grimac.checks.type.PacketSendListener;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.LogUtil;
-import ac.grim.grimac.utils.data.PacketStateData;
 import ac.grim.grimac.utils.data.SprintingState;
 import ac.grim.grimac.utils.data.TrackerData;
 import ac.grim.grimac.utils.data.interpolation.EntityMovementTransaction;
@@ -67,6 +66,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 
 public class PacketEntityReplication extends GrimProcessor implements PacketReceiveListener, PacketSendListener {
 
@@ -353,12 +353,8 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 };
 
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), task);
-                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
-                    if (slot.getSlot() == (player.packetStateData.isUsingItemInOffHand() ? 45 : player.packetStateData.lastSlotSelected + 36)) {
-                        handleItemInUseUpdate(player);
-                    }
-                });
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, task);
+                handleItemInUseUpdate(player, () -> slot.getSlot() == (player.packetStateData.isUsingItemInOffHand() ? 45 : player.packetStateData.lastSlotSelected + 36));
             }
         } else if (event.getPacketType() == PacketType.Play.Server.WINDOW_ITEMS) {
             WrapperPlayServerWindowItems items = new WrapperPlayServerWindowItems(event);
@@ -414,8 +410,8 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 };
 
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), task);
-                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> handleItemInUseUpdate(player));
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, task);
+                handleItemInUseUpdate(player, () -> true);
             }
         }
 
@@ -504,15 +500,22 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
     }
 
     // From 1.9 to 1.14.3 the client stops using an item if its slot gets updated, even if its still the same item.
-    // It starts again by itself while they hold right click and the server keeps using it all along.
-    // That can be before they answer the second transaction, so this only goes with the first
-    private static void handleItemInUseUpdate(@NotNull GrimPlayer player) {
-        if (player.packetStateData.isSlowedByUsingItem()
-                && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9) && player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4)) {
-            player.packetStateData.setSlowedByUsingItem(false);
-            player.packetStateData.slowedByUsingItemTransaction = player.lastTransactionReceived.get();
-            player.packetStateData.ticksUntilUseReset = PacketStateData.USE_RESET_TICKS;
-        }
+    // It starts again by itself while they hold right click and the server keeps using it all along
+    private static void handleItemInUseUpdate(@NotNull GrimPlayer player, @NotNull BooleanSupplier isItemInUse) {
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_9) || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14_4)) return;
+
+        final int transaction = player.lastTransactionSent.get();
+        player.latencyUtils.addRealTimeTask(transaction, () -> {
+            if (player.packetStateData.isSlowedByUsingItem() && isItemInUse.getAsBoolean()) {
+                player.packetStateData.stopUsingUpdatedItem(transaction + 1);
+            }
+        });
+        // If they started using it in between we can't tell if the update stopped them, NoSlow sees that when they move
+        player.latencyUtils.addRealTimeTask(transaction + 1, () -> {
+            if (player.packetStateData.isSlowedByUsingItem() && isItemInUse.getAsBoolean()) {
+                player.packetStateData.mayHaveStoppedUsing = true;
+            }
+        });
     }
 
     private void handleMountVehicle(PacketSendEvent event, int vehicleID, int @NotNull [] passengers) {

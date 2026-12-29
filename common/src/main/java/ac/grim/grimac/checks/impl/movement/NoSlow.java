@@ -35,7 +35,9 @@ public class NoSlow extends Check implements PostPredictionListener {
         int flaggedMainHandSlotThisTick = -1;
         // If the player was using an item for certain, and their predicted velocity had a flipped item
         if (predictionComplete.isChecked() && player.packetStateData.isSlowedByUsingItem()) {
-            if (bestOffset > offsetToFlag) {
+            if (bestOffset > offsetToFlag && player.packetStateData.mayHaveStoppedUsing) {
+                player.packetStateData.stopUsingUpdatedItem(player.lastTransactionReceived.get()); // They did
+            } else if (bestOffset > offsetToFlag) {
                 int slot = player.packetStateData.lastSlotSelected;
                 if (player.packetStateData.isUsingItemInOffHand()) {
                     flagWithSetback();
