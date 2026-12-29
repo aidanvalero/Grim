@@ -11,7 +11,7 @@
 #   platforms.py <grim jar> <label> <platform>...      paper-1.8.8, folia-1.20.4, spigot-1.21.11 (that jar in /probe2)
 import json, os, queue, re, signal, subprocess, sys, threading, time, urllib.parse, urllib.request
 JAR, LABEL, TODO = sys.argv[1], sys.argv[2], sys.argv[3:]
-CLIENT, VIA = '26.4.1', '5.13.2'
+CLIENT, VIA = '26.3', '5.13.2'
 OUT, HAD = '/out', 20
 UA = {'User-Agent': 'grim-rig'}
 lock, rows = threading.Lock(), []

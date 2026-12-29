@@ -4,7 +4,7 @@
 #   VIA=<version> oldkb.py <grim jar> <label> <platform>...
 import json, os, queue, random, shutil, re, signal, subprocess, sys, threading, time, urllib.parse, urllib.request
 JAR, LABEL, TODO = sys.argv[1], sys.argv[2], sys.argv[3:]
-CLIENT, VIA = '26.4.1', os.environ['VIA']
+CLIENT, VIA = '26.3', os.environ['VIA']
 OUT, HAD = '/out', 20
 UA = {'User-Agent': 'grim-rig'}
 lock, rows = threading.Lock(), []
