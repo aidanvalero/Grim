@@ -1,60 +1,53 @@
-name: probe-old-server-acts
-# GrimAnticheat/Grim #3139 (item use resets through the server's packet queue) on many server versions: 2.0, the PR on it, and the PR with
-# packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
+name: probe-update
+# Updating Grim on a server that already has a config and a history: 2.3.74 and 2.3.73 to 2.0 93ec74dc8, SQLite, MySQL and Postgres (probe/update.py)
 on:
   push:
-    branches: ['probe/cactus-1']
+    branches: ['probe/update-1']
 permissions:
   contents: read
   actions: read
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {b: stock, name: 'c0', group: 'paper-1.8.8:1.8.9 paper-1.18.1:1.18.1', art: 'jars', rid: '52309508852', script: cactus, base: '0'}
-          - {b: stock, name: 'c1', group: 'paper-26.4.1:26.4.1 paper-1.12.2:1.12.2', art: 'jars', rid: '52309508852', script: cactus, base: '0'}
+        from: ['2.3.74', '2.3.73']
+        store: [sqlite, mysql, postgres]
+    services:
+      mysql:
+        image: mysql:8.4
+        env: {MYSQL_ROOT_PASSWORD: grim}
+        ports: ['3306:3306']
+        options: --name my --health-cmd "mysqladmin ping -pgrim" --health-interval 5s --health-timeout 5s --health-retries 30
+      postgres:
+        image: postgres:17
+        env: {POSTGRES_PASSWORD: grim}
+        ports: ['5432:5432']
+        options: --name pg --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: '${{ matrix.art }}', path: jars, run-id: '${{ matrix.rid }}', github-token: '${{ github.token }}'}
-      - uses: actions/cache@v4
-        with: {path: mc-cache, key: mc-probe-old-26.4.1-26.3-portablemc-5.0.6-v1}
+        with: {name: jars, path: jars, run-id: '52454104858', github-token: '${{ github.token }}'}
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha, cache-to: ''}
-      - if: startsWith(matrix.name, 'spigot')
-        uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: '21'}
-      - if: startsWith(matrix.name, 'spigot')
-        uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: '25'}
-      - if: startsWith(matrix.name, 'spigot')
-        name: build spigot
+      - name: a database for each old version
         run: |
-          GROUP='${{ matrix.group }}'
-          mkdir bt && cd bt && curl -fsSL -o BuildTools.jar https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar
-          for p in $GROUP; do
-            J=$JAVA_HOME_21_X64; case $p in spigot-26*) J=$JAVA_HOME_25_X64;; esac
-            JAVA_HOME=$J $J/bin/java -jar BuildTools.jar --rev "${p#spigot-}" --output-dir ../probe > "bt-$p.log" 2>&1 || { echo "$p didn't build"; tail -15 "bt-$p.log"; }
-          done
-          ls -la ../probe
-      - name: every platform once per build
-        env: {BUILDS: '${{ matrix.b }}'}
+          for v in 2374 2373; do docker exec my mysql -uroot -pgrim -e "CREATE DATABASE grim$v"; docker exec pg createdb -U postgres grim$v; done
+      - name: the update
         run: |
-          export GROUP='${{ matrix.group }}'
-          mkdir -p mc-cache
-          for b in $BUILDS; do
-            mkdir -p "out/$b"
-            docker run --rm -e PYTHONUNBUFFERED=1 -v "$PWD/probe:/probe2:ro" -v "$PWD/jars:/jars:ro" -v "$PWD/rig/stage/cobweb:/stage/cobweb:ro" -v "$PWD/rig/stage/fuzz:/stage/fuzz:ro" -e BASE="${{ matrix.base }}" -e REPS=3 -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" -v "$PWD/rig/stage/repro263/plugins/GrimAC/punishments.yml:/stage/punishments.yml:ro" \
-              -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out/$b:/out" -e B="$b" -e GROUP grim-ci bash -c \
-              'export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null SDL_VIDEO_FORCE_EGL=1; Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 & sleep 1; python3 -I /probe2/${{ matrix.script }}.py /jars/$B.jar $B $GROUP'
-            { echo "## $b"; echo; cat "out/$b/result.md"; echo; } >> "$GITHUB_STEP_SUMMARY"
-            cat "out/$b/result.md"
-          done
+          mkdir -p mc-cache out
+          docker run --rm --network host -e PYTHONUNBUFFERED=1 -v "$PWD/probe:/probe2:ro" -v "$PWD/jars:/jars:ro" -v "$PWD/rig/stage/cobweb:/stage/cobweb:ro" -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" \
+            -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci bash -c \
+            'export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null SDL_VIDEO_FORCE_EGL=1; Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 & sleep 1; python3 -I /probe2/update.py /jars/now.jar /out ${{ matrix.from }}:${{ matrix.store }}:paper-1.21.11:1.21.11'
+      - name: what the database has in the end
+        if: always()
+        run: |
+          D=grim$(echo '${{ matrix.from }}' | tr -d .)
+          docker exec my mysql -uroot -pgrim -N -e "SELECT table_name FROM information_schema.tables WHERE table_schema='$D'" 2>/dev/null | while read t; do echo "mysql $t $(docker exec my mysql -uroot -pgrim -N -e "SELECT COUNT(*) FROM \`$D\`.\`$t\`" 2>/dev/null)"; done | tee -a out/tables.txt
+          docker exec pg psql -U postgres -d $D -At -c "SELECT schemaname||'.'||relname FROM pg_stat_user_tables" | while read t; do echo "postgres $t $(docker exec pg psql -U postgres -d $D -At -c "SELECT COUNT(*) FROM $t")"; done | tee -a out/tables.txt
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'platforms-${{ matrix.b }}-${{ matrix.name }}', path: out/}
+        with: {name: 'update-${{ matrix.from }}-${{ matrix.store }}', path: out/}
