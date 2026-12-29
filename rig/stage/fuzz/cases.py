@@ -3086,6 +3086,49 @@ for _v in (None, *KEYS_ON):
             BY_NAME[f'nudge-{_w}-{_s}' + (f'-{_v}' if _v else '')] = {'make': nudge(_s, _w), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
 
 
+# 12-28: #3006 on top of the merged sprint fix (#3062). Everything from the table in its text (fuzz/dismount_sweep.py), and what never flew: a teleport to another
+# world while on the seat. Sprint, get on something you don't steer, get off 20 ticks later with both keys still held
+SEATS = [('stand', 'off', None), ('minecart', 'off', None)] + [('stand', 'off', (_k, _n)) for _k in ('sprint', 'sneak') for _n in (1, 2, 3)] + \
+        [('stand', 'sneak', None), ('minecart', 'sneak', None), ('stand', 'sneak', 'hit'), ('stand', 'off', 'hit'), (None, 'off', None), (None, 'off', 'hit'), ('stand', 'world', None), ('minecart', 'world', None)]
+
+
+def seat(vehicle, way, then):
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p, tag, y, start = f'AidanFuzz{client}', f'dv{client}', fuzz.FLOOR_Y + 1, oz + 0.5
+        vz = start - 2.5
+        off = start if not vehicle else vz if vehicle == 'stand' else vz - 1
+        ev = [(0, 'flick', '180.0 20.0'), (1, 'grab', 'on')]
+        nether = f'execute in minecraft:the_nether run '
+        if vehicle:
+            what = {'stand': f'armor_stand {ox + 0.5} {y} {vz} {{Marker:1b,Invisible:1b,NoGravity:1b,Tags:["{tag}"]}}', 'minecart': f'minecart {ox + 0.5} {y} {vz} {{Rotation:[0f,0f],Tags:["{tag}"]}}'}[vehicle]
+            ev += [(1, 'rcon', f'summon minecraft:{what}'), (4, 'down', 'forward'), (5, 'down', 'sprint'), (15, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+            if way == 'sneak': ev += [(35, 'down', 'sneak'), (37, 'up', 'sneak')]
+            elif way == 'off': ev += [(35, 'rcon', f'ride {p} dismount')]
+            else: ev += [(35, 'rcon', nether + f'tp {p} {ox + 0.5} 201 {oz + 30.5} 180 20')]
+        else:
+            ev += [(5, 'down', 'sprint'), (35, 'down', 'forward')]
+        if then == 'hit':
+            ev += [(2, 'rcon', f'summon minecraft:cow {ox + 0.5} {y} {off - (4 if way == "sneak" else 5)} {{NoAI:1b,Silent:1b,Health:1f,Rotation:[0f,0f]}}'), (49, 'down', 'attack'), (51, 'up', 'attack')]
+        elif then:
+            ev += [(35 + then[1], 'up', 'sprint')] if then[0] == 'sprint' else [(35 + then[1], 'down', 'sneak'), (37 + then[1], 'up', 'sneak')]
+        end = 110 if way == 'world' else 80
+        ev += [(end, 'up', 'forward'), (end, 'up', 'sprint'), (end, 'grab', 'off')]
+        lane = [('fill', (-2, 1, -32, 2, 6, -10), 'air'), ('fill', (-2, 0, -32, 2, 0, -10), 'grass_block')]
+        before = [f'clear {p}', f'kill @e[type=!minecraft:player,x={ox - 12},y={fuzz.FLOOR_Y - 3},z={oz - 34},dx=24,dy=24,dz=46]', f'kill @e[tag={tag}]']
+        after = [f'kill @e[tag={tag}]']
+        if way == 'world':
+            before += [nether + f'forceload add {ox - 4} {oz - 34} {ox + 4} {oz + 34}', nether + f'fill {ox - 4} 200 {oz - 34} {ox + 4} 200 {oz + 34} minecraft:stone', nether + f'fill {ox - 4} 201 {oz - 34} {ox + 4} 206 {oz + 34} minecraft:air']
+            after += [f'execute in minecraft:overworld run tp {p} {ox + 0.5} {y} {oz + 0.5} 0 0']
+        return {'build': lane, 'effects': [], 'yaw': 180.0, 'ticks': end, 'events': sorted(ev, key=lambda e: e[0])}, before, after
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s, _q in enumerate(SEATS):
+        BY_NAME[f'seat-{_s}' + (f'-{_v}' if _v else '')] = {'make': seat(*_q), 'expect': 'Simulation when the server takes them off, until #3006 merges'} | ({'version': _v} if _v else {})
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
