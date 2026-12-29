@@ -115,21 +115,28 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     }
 
     /**
-     * Back on the same spot they take the same first step again, and since 1.18.2 the client doesn't send a position it has just sent.
-     * We'd miss that step, so the setback only goes out after their second one
+     * Back on the same spot they take the same first step again, and the client doesn't send a position it has just sent.
+     * We'd miss that step, so the setback only goes out after their second one.
+     * Clients before 1.18.2 don't send anything under 0.03, the prediction expects hidden steps from them anyway
      */
     public void executeUnloadedChunkResync() {
-        if (lastKnownGoodPosition == null) return; // Player hasn't spawned yet
-
         if (waitingForSecondStep) {
             waitingForSecondStep = false;
+
+            // They respawned or sat down in the meantime, so it's not needed anymore
+            if (!hasAcceptedSpawnTeleport || player.inVehicle()) {
+                blockOffsets = !hasAcceptedSpawnTeleport;
+                requiredSetBack.setComplete(true);
+                return;
+            }
+
             if (player.checkManager.getKnockbackHandler().getFutureKnockback().first() == null
                     && player.checkManager.getExplosionHandler().getFutureExplosion() == null) {
                 sendSetback(requiredSetBack);
                 return;
             }
 
-            // They got hit since then, so it needs a new velocity
+            // They got hit in the meantime, so it needs a new velocity
             blockOffsets = false;
             requiredSetBack.setComplete(true);
         } else {
@@ -138,7 +145,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         }
 
         executeNonSimulatingForceResync();
-        if (requiredSetBack.isComplete()) waitingForSecondStep = false; // They can't get set back
+        if (waitingForSecondStep && requiredSetBack.isComplete()) waitingForSecondStep = false; // They can't get set back
     }
 
     public void executeNonSimulatingSetback() {
