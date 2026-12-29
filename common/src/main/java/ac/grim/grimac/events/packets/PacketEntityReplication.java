@@ -535,6 +535,9 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             // Vanilla likes sending null vehicles, so we must ignore those like the client ignores them
             if (vehicle == null) return;
 
+            // They ignored the first one if it was too far away for them, so this is where they get on
+            if (mounted && !vehicle.passengers.contains(player.compensatedEntities.self)) player.vehicleData.wasVehicleSwitch = true;
+
             // Eject existing passengers for this vehicle
             for (PacketEntity passenger : new ArrayList<>(vehicle.passengers)) {
                 passenger.eject();
