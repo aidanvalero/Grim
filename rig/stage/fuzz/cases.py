@@ -3152,6 +3152,31 @@ for _v in (None, *KEYS_ON):
         BY_NAME[f'shield-pair-{_s}' + (f'-{_v}' if _v else '')] = {'make': shield_pair(_s), 'expect': 'nothing: a shield that is held up'} | ({'version': _v} if _v else {})
 
 
+# Held in place, like a freeze or a countdown that cancels every move: the server puts them back on the same spot whenever they left it while they hold the keys.
+# The client doesn't send a position when it ends a tick where the last one it sent was, a teleport in between doesn't change that
+HELD_BACK = (('forward',), ('forward', 'sprint'), ('forward', 'turn'), ('back',), ('forward', 'jump'), ('forward', 'left'), ('forward', 'sneak'), ('forward', 'sprint', 'turn'))
+
+
+def held_back(seed):
+    def make(client):
+        r = random.Random(f'held-back-{seed}')
+        ox, oz = fuzz.origin(client); p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+        yaw, keys = r.uniform(-180, 180), HELD_BACK[seed % len(HELD_BACK)]
+        x, z, start = ox + .5, oz + .5, 20 + seed // len(HELD_BACK)
+        ev = [(1, 'grab', 'on'), (3, 'rcon', f'tp {p} {x} {y} {z} {yaw:.3f} 0')]
+        ev += [(t, 'rcon', f'execute as {p} at @s unless entity @s[x={x},y={y},z={z},distance=..0.0001] run tp @s {x} {y} {z}') for t in range(8, 130)]
+        ev += [(start, 'down', k) for k in keys if k != 'turn'] + [(150, 'up', k) for k in keys if k != 'turn']
+        if 'turn' in keys: ev += [(t, 'flick', f'{yaw + 4 * t:.4f} 0') for t in range(12, 150)]
+        ev += [(156, 'grab', 'off')]
+        return {'build': [], 'effects': [], 'yaw': yaw, 'ticks': 160, 'events': sorted(ev, key=lambda e: e[0])}, [], []
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(16):
+        BY_NAME[f'held-back-{_s}' + (f'-{_v}' if _v else '')] = {'make': held_back(_s), 'expect': 'nothing: they only hold the keys'} | ({'version': _v} if _v else {})
+
+
 def build(name, client):
     return (CASES.get(name) or BY_NAME[name])['make'](client)
 
