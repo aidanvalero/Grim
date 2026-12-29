@@ -28,4 +28,6 @@ public class VehicleData {
     public final Deque<IntToObjectPair<JumpableEntity>> pendingJumps = new ArrayDeque<>();
     public final ConcurrentLinkedQueue<IntToObjectPair<Vector3d>> vehicleTeleports = new ConcurrentLinkedQueue<>();
     public SprintingState camelSprintingState = SprintingState.STOPPED;
+    // Once they answered this one they know about the last seat packet with them on it
+    public int mountTransaction = 0;
 }
