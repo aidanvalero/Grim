@@ -12,6 +12,7 @@ import ac.grim.grimac.utils.chunks.Column;
 import ac.grim.grimac.utils.collisions.CollisionData;
 import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
+import ac.grim.grimac.utils.data.SetBackData;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.tags.SyncedTags;
@@ -127,7 +128,9 @@ public final class Collisions {
             // If not, just return the collisions without stepping up that we calculated earlier
 
             // At high ping, if you get setback, then you can reach the ground in time. When you are teleported back up by the setback, the game allows you to step up legitimately. By disallowing stepping we prevent a step exploit.
-            final boolean disallowStepping = player.getSetbackTeleportUtil().getRequiredSetBack() != null && player.getSetbackTeleportUtil().getRequiredSetBack().getTicksComplete() == 1;
+            // The server's own teleports are in there too, someone standing on a block can step right after one of those
+            final SetBackData setback = player.getSetbackTeleportUtil().getRequiredSetBack();
+            final boolean disallowStepping = setback != null && setback.getTicksComplete() == 1 && !(setback.isPlugin() && canStepAfterTeleport(player, clientVelY));
             if (!disallowStepping && stepUpHeight > 0.0F && movingIntoGround && (collisionResult.getX() != desiredX || collisionResult.getZ() != desiredZ)) {
                 player.uncertaintyHandler.isStepMovement = true;
                 // 1.21 significantly refactored this
@@ -144,7 +147,7 @@ public final class Collisions {
 
                     for (float stepHeight : stepHeights) {
                         Vector3dm vec3d2 = collideBoundingBoxLegacy(new Vector3dm(desiredX, stepHeight, desiredZ), startingOffsetBox, stepCollisions, order);
-                        if (getHorizontalDistanceSqr(vec3d2) > getHorizontalDistanceSqr(collisionResult)) {
+                        if (isFurther(vec3d2, collisionResult)) {
                             final double d = player.boundingBox.minY - startingOffsetBox.minY;
                             collisionResult = vec3d2.add(0.0, -d, 0.0);
                             break;
@@ -164,7 +167,7 @@ public final class Collisions {
                         }
                     }
 
-                    if (getHorizontalDistanceSqr(regularStepUp) > getHorizontalDistanceSqr(collisionResult)) {
+                    if (isFurther(regularStepUp, collisionResult)) {
                         collisionResult = regularStepUp.add(collideBoundingBoxLegacy(new Vector3dm(0, -regularStepUp.getY() + (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14) ? desiredY : 0), 0), player.boundingBox.copy().offset(regularStepUp.getX(), regularStepUp.getY(), regularStepUp.getZ()), desiredMovementCollisionBoxes, order));
                     }
                 }
@@ -374,16 +377,38 @@ public final class Collisions {
         return new Vector3dm(x, y, z);
     }
 
+    // A teleport takes the vertical speed away, so a client it caught in the air doesn't step until the next tick
+    private static boolean canStepAfterTeleport(GrimPlayer player, double clientVelY) {
+        SimpleCollisionBox below = player.boundingBox.copy().expandMin(0, -1.0E-5F, 0);
+        below.maxY = player.boundingBox.minY;
+        return (player.lastOnGround || clientVelY < 0) && !isEmpty(player, below);
+    }
+
     public static boolean isEmpty(GrimPlayer player, SimpleCollisionBox playerBB) {
         return !getCollisionBoxes(player, playerBB, null, true);
+    }
+
+    // The epsilon we look for walls with isn't movement. A yaw of exactly 180 leaves next to nothing sideways, they don't step up for that
+    private static boolean isFurther(Vector3dm step, Vector3dm flat) {
+        return getHorizontalDistanceSqr(step) - getHorizontalDistanceSqr(flat) > 4 * SimpleCollisionBox.COLLISION_EPSILON * SimpleCollisionBox.COLLISION_EPSILON;
     }
 
     public static double getHorizontalDistanceSqr(Vector3dm vector) {
         return vector.getX() * vector.getX() + vector.getZ() * vector.getZ();
     }
 
+    // Only our collision epsilon reaches the ground. Either they stand on it with a y velocity of 0,
+    // or their last tick of sinking ended exactly on it, in lava that's 0.04 a tick
+    public static boolean barelyReachesGround(double movementY, double collidedY) {
+        return movementY < 0 && movementY != collidedY && collidedY - movementY < 2 * SimpleCollisionBox.COLLISION_EPSILON;
+    }
+
     public static Vector3dm maybeBackOffFromEdge(Vector3dm vec3, GrimPlayer player, boolean overrideVersion) {
-        if (!player.isFlying && player.isSneaking && isAboveGround(player)) {
+        // 1.19+ doesn't hold them back while they move up
+        if (vec3.getY() > 0 && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_19)) return vec3;
+
+        // Goes in .05 steps, a huge velocity would take forever
+        if (!player.isFlying && player.isSneaking && vec3.lengthSquared() < 32 * 32 && isAboveGround(player)) {
             double x = vec3.getX();
             double z = vec3.getZ();
 
@@ -432,8 +457,17 @@ public final class Collisions {
 
     public static boolean isAboveGround(GrimPlayer player) {
         // https://bugs.mojang.com/browse/MC-2404
-        return player.lastOnGround || (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16_2) && (player.fallDistance < player.getMaxUpStep() &&
-                !canFallAtLeast(player, 0.0, 0.0, player.getMaxUpStep() - player.fallDistance)));
+        // Right before it moves the client resets its fall distance for slow falling, up to 26.3 also in water, and lava halves it.
+        // Here ours still has last tick's fall in it
+        double fallDistance = player.fallDistance;
+        if (player.compensatedEntities.getSlowFallingAmplifier().isPresent()) {
+            fallDistance = 0;
+        } else if (player.getClientVersion().isOlderThan(ClientVersion.V_26_4)) {
+            if (player.wasTouchingWater) fallDistance = 0;
+            else if (player.wasTouchingLava) fallDistance *= 0.5;
+        }
+        return player.lastOnGround || (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16_2) && (fallDistance < player.getMaxUpStep() &&
+                !canFallAtLeast(player, 0.0, 0.0, player.getMaxUpStep() - fallDistance)));
     }
 
     // Whether a sneaking player has nothing to stand on within this height, this far from where it is
@@ -772,6 +806,11 @@ public final class Collisions {
         // 1.16 players are pushed by dirt paths, 1.8 players don't have this block, so it gets converted to a full block
         if (mat == StateTypes.DIRT_PATH)
             return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16) || player.getClientVersion().isOlderThan(ClientVersion.V_1_9);
+        // These never push, but clients without them see oak wood and spawners there
+        if (mat == StateTypes.MANGROVE_ROOTS)
+            return player.getClientVersion().isOlderThan(ClientVersion.V_1_19);
+        if (mat.getName().endsWith("copper_grate"))
+            return player.getClientVersion().isOlderThan(ClientVersion.V_1_20_3);
         // Only 1.14+ players are pushed by beacons
         if (mat == StateTypes.BEACON)
             return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14);

@@ -40,6 +40,7 @@ import ac.grim.grimac.utils.data.tags.SyncedTag;
 import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.enums.FluidTag;
 import ac.grim.grimac.utils.enums.Pose;
+import ac.grim.grimac.utils.latency.InboundSilence;
 import ac.grim.grimac.utils.latency.*;
 import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.math.Location;
@@ -160,6 +161,10 @@ public class GrimPlayer implements GrimUser {
     public double x;
     public double y;
     public double z;
+    // when the client last showed it is running, for the clock bound on entity interpolation (ReachInterpolationData)
+    public final InboundSilence inboundSilence = new InboundSilence();
+    // when the server could have had the client ticking slower than 20 a second or frozen, which that bound allows for
+    public final ClientTickRate clientTickRate = new ClientTickRate();
     public double lastX;
     public double lastY;
     public double lastZ;
@@ -239,6 +244,9 @@ public class GrimPlayer implements GrimUser {
     // Keep track of basetick stuff
     public final @NotNull Vector3dm baseTickAddition = new Vector3dm();
     public final @NotNull Vector3dm baseTickWaterPushing = new Vector3dm();
+    // The speed the client sets to get out of a block, 0 if it doesn't
+    public double pushOutOfBlockX, pushOutOfBlockZ;
+    public double lastPushOutOfBlockX, lastPushOutOfBlockZ;
     public final @NotNull Vector3dm baseTickApplied = new Vector3dm();
     public @NotNull Vector3dm startTickClientVel = new Vector3dm();
     public double preMoveY = Double.NaN;
@@ -807,9 +815,8 @@ public class GrimPlayer implements GrimUser {
         // We don't care about ground results here
         if (exemptOnGround()) return false;
 
-        // If the player is on the ground with a y velocity of 0, let the player decide (too close to call)
-        if (inputY == -SimpleCollisionBox.COLLISION_EPSILON && collisionY > -SimpleCollisionBox.COLLISION_EPSILON && collisionY <= 0)
-            return false;
+        // Too close to call, the player decides
+        if (Collisions.barelyReachesGround(inputY, collisionY)) return false;
 
         return calculatedOnGround != onGround;
     }
@@ -885,7 +892,7 @@ public class GrimPlayer implements GrimUser {
             // Pre-1.14 players desync sprinting attribute when in vehicle to be false, sprinting itself doesn't change
             // 1.21.5 introduced this again! (only in dummy vehicles?)
             if (getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_14)) {
-                compensatedEntities.hasSprintingAttributeEnabled = false;
+                compensatedEntities.setSprintingAttribute(false);
             }
         });
     }

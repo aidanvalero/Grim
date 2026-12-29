@@ -35,17 +35,54 @@ public class PacketStateData {
     public boolean didSendMovementBeforeTickEnd = false;
     public KnownInput knownInput = KnownInput.DEFAULT;
     public Vector3d lastClaimedPosition = Vector3d.zero();
+    // The client sends its position when it differs from the last one it sent (LocalPlayer.xLast), and being teleported
+    // doesn't change what it remembers sending
+    public Vector3d lastSentPosition = Vector3d.zero();
+    // Where the last teleport put the client, until it sends a position
+    private Vector3d teleportedTo = null;
+    // Where a teleport had put the client when lastSentPosition was the first position it sent from there
+    private Vector3d sentOneTickFrom = null;
+    // Whether the tick that ended on lastSentPosition moved the way we predicted
+    public boolean predictedLastSentPosition = false;
     public boolean lastHealthUpdateWasDead;
     public byte lastFood;
     public boolean lastServerTransWasValid = false;
     @Getter
     private @Range(from = -1, to = 8) byte slowedByUsingItemSlot = -1;
     public int remainingItemUsageTicks; // 1.8 only
+    public static final int USE_RESET_TICKS = 5;
+    public int ticksUntilUseReset; // 1.9 to 1.14.3, their client stopped using it and the server didn't
     public boolean sendingBundlePacket;
     public boolean showsDeathScreen = true;
 
     // If true, the player's rotation was forced to the horse's rotation only on 1.13-
     public boolean horseInteractCausedForcedRotation = false;
+
+    public void onTeleported(Vector3d position) {
+        teleportedTo = position;
+    }
+
+    public void onSentPosition(Vector3d position) {
+        sentOneTickFrom = teleportedTo;
+        teleportedTo = null;
+        lastSentPosition = position;
+        predictedLastSentPosition = false;
+    }
+
+    public void onNewClientPlayer() {
+        lastSentPosition = Vector3d.zero();
+        teleportedTo = null;
+        sentOneTickFrom = null;
+        predictedLastSentPosition = false;
+    }
+
+    // The client is back on a spot it has already taken one tick from, and that tick is the last position it sent. The
+    // same tick again ends on that position, so the client sends nothing for it. Only a tick we predicted the first
+    // time: one we got wrong would be wrong again, and that would flag a tick the client never sent
+    public boolean isBackWhereLastSentTickBegan() {
+        return predictedLastSentPosition && teleportedTo != null && sentOneTickFrom != null && teleportedTo.getX() == sentOneTickFrom.getX()
+                && teleportedTo.getY() == sentOneTickFrom.getY() && teleportedTo.getZ() == sentOneTickFrom.getZ();
+    }
 
     public void setSlowedByUsingItem(boolean slowedByUsingItem) {
         slowedByUsingItemSlot = slowedByUsingItem ? lastSlotSelected : -1;

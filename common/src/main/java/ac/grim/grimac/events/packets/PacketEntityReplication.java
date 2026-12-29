@@ -7,6 +7,7 @@ import ac.grim.grimac.checks.type.PacketReceiveListener;
 import ac.grim.grimac.checks.type.PacketSendListener;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.LogUtil;
+import ac.grim.grimac.utils.data.PacketStateData;
 import ac.grim.grimac.utils.data.SprintingState;
 import ac.grim.grimac.utils.data.TrackerData;
 import ac.grim.grimac.utils.data.interpolation.EntityMovementTransaction;
@@ -102,6 +103,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         // Teleports don't interpolate, duplicate 1.17 packets don't interpolate
         if (!isTickPacket(event.getPacketType())) return;
         player.compensatedEntities.entitiesRemovedThisTick.clear();
+        player.inboundSilence.mark(System.nanoTime());
         boolean isTickingReliably = player.isTickingReliablyFor(3);
 
         PacketEntity playerVehicle = player.compensatedEntities.self.getRiding();
@@ -290,8 +292,12 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             // The attributes for this entity is active, currently
             if (isDirectlyAffectingPlayer(player, entityID)) player.sendTransaction();
 
-            player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(),
+            final int transaction = player.lastTransactionSent.get();
+            player.latencyUtils.addRealTimeTask(transaction,
                     () -> player.compensatedEntities.updateAttributes(entityID, attributes.getProperties()));
+            if (entityID == player.entityID) {
+                player.latencyUtils.addRealTimeTask(transaction + 1, player.compensatedEntities::confirmSpeedUpdate);
+            }
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_STATUS) {
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
             // This hasn't changed from 1.7.2 to 1.17
@@ -352,6 +358,11 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 };
 
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), task);
+                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
+                    if (slot.getSlot() == (player.packetStateData.isUsingItemInOffHand() ? 45 : player.packetStateData.lastSlotSelected + 36)) {
+                        handleItemInUseUpdate(player);
+                    }
+                });
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, task);
             }
         } else if (event.getPacketType() == PacketType.Play.Server.WINDOW_ITEMS) {
@@ -408,6 +419,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 };
 
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), task);
+                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> handleItemInUseUpdate(player));
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, task);
             }
         }
@@ -493,6 +505,17 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                     }
                 }, maxFireworkBoostPing);
             }
+        }
+    }
+
+    // Up to 1.14.3 the client stops using an item if its slot gets updated, even if its still the same item.
+    // It starts again by itself while they hold right click and the server keeps using it all along.
+    // That can be before they answer the second transaction, so this only goes with the first
+    private static void handleItemInUseUpdate(@NotNull GrimPlayer player) {
+        if (player.packetStateData.isSlowedByUsingItem() && player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4)) {
+            player.packetStateData.setSlowedByUsingItem(false);
+            player.packetStateData.slowedByUsingItemTransaction = player.lastTransactionReceived.get();
+            player.packetStateData.ticksUntilUseReset = PacketStateData.USE_RESET_TICKS;
         }
     }
 
@@ -618,7 +641,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         // ViaVersion turns the teleports of older servers into position syncs
         boolean positionSync = event.getPacketType() == PacketType.Play.Server.ENTITY_POSITION_SYNC
                 || event.getPacketType() == PacketType.Play.Server.ENTITY_TELEPORT && PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_21_2);
-        EntityMovementTransaction task = new EntityMovementTransaction(player, entityId, path, yaw, pitch, isRelative, hasPos, deltaX, deltaY, deltaZ, positionSync, lastTrans);
+        EntityMovementTransaction task = new EntityMovementTransaction(player, entityId, path, yaw, pitch, isRelative, hasPos, deltaX, deltaY, deltaZ, positionSync, lastTrans, System.nanoTime());
         player.latencyUtils.addRealTimeTask(lastTrans, task);
         player.latencyUtils.addRealTimeTask(lastTrans + 1, task);
     }

@@ -2,6 +2,7 @@ package ac.grim.grimac.predictionengine.movementtick;
 
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.predictionengine.PlayerBaseTick;
+import ac.grim.grimac.predictionengine.SneakingEstimator;
 import ac.grim.grimac.predictionengine.blockeffects.PotentSulfurGeyser;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngine;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineElytra;
@@ -141,6 +142,9 @@ public class MovementTicker {
     }
 
     public void move(Vector3dm inputVel, Vector3dm collide) {
+        double deltaX = player.clientVelocity.getX(), deltaY = player.clientVelocity.getY(), deltaZ = player.clientVelocity.getZ();
+        player.checkManager.get(SneakingEstimator.class).keepHeldBackVelocity(player.predictedVelocity.preUncertainty);
+
         if (player.stuckSpeedMultiplier.getX() < 0.99) {
             player.clientVelocity = new Vector3dm();
             player.uncertaintyHandler.lastStuckSpeedMultiplier.reset();
@@ -148,7 +152,6 @@ public class MovementTicker {
 
         player.resetStuckSpeedMultiplier();
 
-        double deltaX = player.clientVelocity.getX(), deltaY = player.clientVelocity.getY(), deltaZ = player.clientVelocity.getZ();
         final boolean xAxis;
         final boolean zAxis;
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_18_2)) {
@@ -163,6 +166,11 @@ public class MovementTicker {
             player.horizontalCollision = xAxis || zAxis;
         }
 
+        // Too close to call, so the player decides if the ground stopped them
+        if (!player.onGround && !player.inVehicle() && Collisions.barelyReachesGround(inputVel.getY(), collide.getY())) {
+            inputVel = inputVel.clone().setY(collide.getY());
+        }
+
         player.verticalCollision = inputVel.getY() != collide.getY();
 
         // Avoid order of collisions being wrong because 0.03 movements
@@ -171,9 +179,6 @@ public class MovementTicker {
         // and would require a huge rewrite to support this rare edge case
         boolean calculatedOnGround = (player.verticalCollision && inputVel.getY() < 0.0D);
 
-        // If the player is on the ground with a y velocity of 0, let the player decide (too close to call)
-        if (inputVel.getY() == -SimpleCollisionBox.COLLISION_EPSILON && collide.getY() > -SimpleCollisionBox.COLLISION_EPSILON && collide.getY() <= 0 && !player.inVehicle())
-            calculatedOnGround = player.onGround;
         player.clientClaimsLastOnGround = player.onGround;
 
         // Fix step movement inside of water

@@ -52,6 +52,7 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.world.states.defaulttags.BlockTags;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
+import com.github.retrooper.packetevents.util.Vector3d;
 import org.jetbrains.annotations.NotNull;
 
 public class MovementCheckRunner extends GrimProcessor {
@@ -112,6 +113,8 @@ public class MovementCheckRunner extends GrimProcessor {
         player.lastX = player.x;
         player.lastY = player.y;
         player.lastZ = player.z;
+
+        player.checkManager.get(SneakingEstimator.class).forgetHeldBackVelocity();
 
         // Reset velocities
         // Teleporting a vehicle does not reset its velocity
@@ -174,6 +177,11 @@ public class MovementCheckRunner extends GrimProcessor {
         player.intersectedWithNetherPortal = false;
         player.onGround = update.isOnGround();
 
+        // Ticks without a position aren't predicted, the speed an edge held back could be anything after one
+        if (!player.packetStateData.didLastMovementIncludePosition) {
+            player.checkManager.get(SneakingEstimator.class).forgetHeldBackVelocity();
+        }
+
         // This is here to prevent abuse of sneaking
         // Without this, players could sneak on a flat plane to avoid velocity
         // That would be bad so this prevents it
@@ -231,7 +239,8 @@ public class MovementCheckRunner extends GrimProcessor {
         }
 
         final PacketEntity riding = player.compensatedEntities.self.getRiding();
-        if (player.vehicleData.wasVehicleSwitch || player.vehicleData.lastDummy) {
+        final boolean tookControl = player.vehicleData.wasVehicleSwitch || player.vehicleData.lastDummy;
+        if (tookControl) {
             update.setTeleport(true);
 
             player.vehicleData.lastDummy = false;
@@ -289,7 +298,6 @@ public class MovementCheckRunner extends GrimProcessor {
         if (player.isInBed) return;
 
         if (!player.inVehicle()) {
-            player.speed = player.compensatedEntities.self.getAttributeValue(Attributes.MOVEMENT_SPEED);
             if (player.hasGravity != player.playerEntityHasGravity) {
                 player.pointThreeEstimator.updatePlayerGravity();
             }
@@ -333,12 +341,7 @@ public class MovementCheckRunner extends GrimProcessor {
                 boolean correctMainHand = mainHand.getType() == requiredItem;
                 boolean correctOffhand = offHand.getType() == requiredItem;
 
-                if (!correctMainHand && !correctOffhand) {
-                    // Entity control cheats!  Set the player back
-                    vehicleC.flag();
-                } else {
-                    vehicleC.reward();
-                }
+                vehicleC.check(correctMainHand || correctOffhand, tookControl);
             }
         }
 
@@ -355,7 +358,9 @@ public class MovementCheckRunner extends GrimProcessor {
         player.actualMovement = new Vector3dm(player.x - player.lastX, player.y - player.lastY, player.z - player.lastZ);
 
         if (player.isSprinting != player.lastSprinting) {
-            player.compensatedEntities.hasSprintingAttributeEnabled = player.isSprinting;
+            player.compensatedEntities.setSprintingAttribute(player.isSprinting);
+        } else if (player.isSprinting != player.lastSprintingForSpeed) {
+            player.compensatedEntities.onServerSprintingChange();
         }
 
         player.lastJumping = player.isJumping;
@@ -399,18 +404,13 @@ public class MovementCheckRunner extends GrimProcessor {
             }
         }
 
-        // Multiplying by 1.3 or 1.3f results in precision loss, you must multiply by 0.3
         // The player updates their attribute if it doesn't match the last value
         // This last value can be changed by the server, however.
         //
         // Sprinting status itself does not desync, only the attribute as mojang forgot that the server
         // can change the attribute
         if (!player.inVehicle()) {
-            double movementSpeed = player.speed;
-            if (player.compensatedEntities.hasSprintingAttributeEnabled) {
-                movementSpeed += movementSpeed * 0.3F;
-            }
-            player.speed = (float) movementSpeed;
+            player.speed = player.compensatedEntities.getPlayerSpeed(player.compensatedEntities.hasSprintingAttributeEnabled);
         }
 
         boolean clientClaimsRiptide = player.packetStateData.tryingToRiptide;
@@ -479,6 +479,13 @@ public class MovementCheckRunner extends GrimProcessor {
                 player.uncertaintyHandler.isSteppingNearScaffolding = true;
             }
         });
+
+        // Up to 1.19.4 the slime under their middle bounces them, even on the edge of something next to it
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_8) && player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_19_4)
+                && BlockProperties.getOnPos(player, player.mainSupportingBlockData, new Vector3d(player.lastX, player.lastY, player.lastZ)) == StateTypes.SLIME_BLOCK) {
+            player.uncertaintyHandler.isSteppingOnSlime = true;
+            player.uncertaintyHandler.isSteppingOnBouncyBlock = true;
+        }
 
         player.uncertaintyHandler.thisTickSlimeBlockUncertainty = player.uncertaintyHandler.nextTickSlimeBlockUncertainty;
         player.uncertaintyHandler.nextTickSlimeBlockUncertainty = 0;
@@ -630,6 +637,7 @@ public class MovementCheckRunner extends GrimProcessor {
         // No, don't comment about the sqrt call.  It doesn't matter unless you run sqrt thousands of times a second.
         double offset = player.predictedVelocity.vector.distance(player.actualMovement);
         offset = player.uncertaintyHandler.reduceOffset(offset);
+        player.packetStateData.predictedLastSentPosition = wasChecked && offset < player.getMovementThreshold();
 
         if (player.packetStateData.tryingToRiptide != clientClaimsRiptide) {
             player.getSetbackTeleportUtil().executeForceResync(); // Could technically be lag due to packet timings.
