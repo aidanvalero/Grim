@@ -3,7 +3,7 @@ name: probe-old-server-acts
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/cactus-2']
+    branches: ['probe/cactus-3']
 permissions:
   contents: read
   actions: read
@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: stock, name: 'c0', group: 'paper-1.18.1:1.18.1', art: 'jars', rid: '52349700913', script: cactus, base: '0'}
-          - {b: stock, name: 'c1', group: 'paper-1.18.2:1.18.1', art: 'jars', rid: '52349700913', script: cactus, base: '0'}
+          - {b: now, name: 'c0', group: 'paper-1.18.1:1.18.1', art: 'jars', rid: '52454104858', script: cactus, base: '0'}
+          - {b: now, name: 'c1', group: 'paper-1.18.2:1.18.1', art: 'jars', rid: '52454104858', script: cactus, base: '0'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
