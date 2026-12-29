@@ -8,6 +8,7 @@ import ac.grim.grimac.checks.impl.badpackets.BadPacketsN;
 import ac.grim.grimac.checks.type.PostPredictionListener;
 import ac.grim.grimac.platform.api.entity.GrimEntity;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.PlayerBaseTick;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngine;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineElytra;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineNormal;
@@ -71,6 +72,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     @Getter
     private SetBackData requiredSetBack = null;
     private long lastWorldResync = 0;
+    private double sameSpotOffset = 0;
 
     public SetbackTeleportUtil(GrimPlayer player) {
         super(player);
@@ -220,6 +222,16 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             simulateFriction(clientVel);
         }
 
+        // Back on the same spot they do the same first step again, and the client only sends a position that's more than 0.0002
+        // away from the last one it sent. We'd miss that step, so go a bit up, and down again the next time. Up to 0.00032 they
+        // wouldn't come down by themselves. Before 1.18.2 it would have to be 0.03
+        boolean sameSpot = !player.isPointThree() && position.equals(requiredSetBack.getTeleportData().getLocation());
+        sameSpotOffset = !sameSpot ? 0 : sameSpotOffset > 0 ? -0.0005 : 0.0005;
+        if (sameSpotOffset > 0 && !PlayerBaseTick.canEnterPose(player, player.pose, position.getX(), position.getY() + sameSpotOffset, position.getZ())) {
+            sameSpotOffset = 0; // Not into the ceiling
+        }
+        position = position.withY(position.getY() + sameSpotOffset);
+
         player.boundingBox = oldBB; // reset back to the new bounding box
 
         if (!hasAcceptedSpawnTeleport || player.isFlying)
@@ -307,7 +319,8 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             final Object channel = player.user.getChannel();
             final boolean ownTick = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_26_3);
             if (ownTick) PacketEvents.getAPI().getProtocolManager().receivePacketSilently(channel, new WrapperPlayClientClientTickEnd());
-            PacketEvents.getAPI().getProtocolManager().receivePacketSilently(channel, new WrapperPlayClientPlayerPosition(new Vector3d(position.getX(), y, position.getZ()), data.isOnGround()));
+            // The server would take the bit up for a jump
+            PacketEvents.getAPI().getProtocolManager().receivePacketSilently(channel, new WrapperPlayClientPlayerPosition(new Vector3d(position.getX(), y - Math.max(0, sameSpotOffset), position.getZ()), data.isOnGround()));
             if (ownTick) PacketEvents.getAPI().getProtocolManager().receivePacketSilently(channel, new WrapperPlayClientClientTickEnd());
             PacketEvents.getAPI().getProtocolManager().sendPacketSilently(player.user.getChannel(), new WrapperPlayServerPlayerPositionAndLook(position.getX(), position.getY(), position.getZ(), 0, 0, data.getTeleportData().getFlags().getMask(), teleportId, false));
             // Dual fire: packet-level signal for anticheat compat (GrimTeleportEvent),
