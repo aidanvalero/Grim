@@ -3214,6 +3214,8 @@ def on_foot(seed):
         back = f'execute in minecraft:overworld run tp {p} {ox + 0.5} {y} {oz - 14.5} 180 10'
         ev = [(0, 'flick', '180.0 10.0'), (1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y} {oz - 14.5} 180 10')] + [(8, 'down', k) for k in keys]
         ev += [(28 + wait, 'rcon', there), (78 + wait, 'rcon', back), (128 + wait, 'rcon', there), (178 + wait, 'rcon', back)]
+        # a mob right where they arrive pushes them behind the loading screen, that's a different bug
+        ev += [(t + wait, 'rcon', nether + f'kill @e[type=!minecraft:player,x={ox},y=201,z={oz},distance=..60]') for t in (26, 126)]
         ev += [(228, 'up', k) for k in keys] + [(230, 'grab', 'off')]
         lane = [('fill', (-2, 1, -32, 2, 6, -4), 'air'), ('fill', (-2, 0, -32, 2, 0, -4), 'grass_block')]
         before = [f'clear {p}', nether + f'forceload add {ox - 8} {oz - 34} {ox + 8} {oz + 34}', nether + f'fill {ox - 8} 200 {oz - 34} {ox + 8} 200 {oz + 34} minecraft:stone', nether + f'fill {ox - 8} 201 {oz - 34} {ox + 8} 206 {oz + 34} minecraft:air']
@@ -3231,6 +3233,7 @@ def dying(seed):
         ox, oz = fuzz.origin(client); p, y, keys = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, ON_FOOT[seed % len(ON_FOOT)]
         ev = [(0, 'flick', '180.0 10.0'), (1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y} {oz - 14.5} 180 10')] + [(8, 'down', k) for k in keys]
         ev += [(t, 'rcon', f'kill {p}') for t in (28, 78, 128, 178)]
+        ev += [(t, 'rcon', 'execute in minecraft:overworld run kill @e[type=!minecraft:player,x=0,y=-60,z=0,distance=..60]') for t in (26, 76, 126, 176)]
         ev += [(228, 'up', k) for k in keys] + [(230, 'grab', 'off')]
         lane = [('fill', (-2, 1, -32, 2, 6, -4), 'air'), ('fill', (-2, 0, -32, 2, 0, -4), 'grass_block')]
         before = [f'clear {p}', f'execute in minecraft:overworld run spawnpoint {p} {ox} {y} {oz - 15} 180']
