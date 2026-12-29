@@ -107,10 +107,10 @@ public class PacketServerTeleport extends PacketListenerAbstract {
             }
 
             if (!player.inVehicle() && !teleport.isRelativeFlag(RelativeFlag.X) && !teleport.isRelativeFlag(RelativeFlag.Y) && !teleport.isRelativeFlag(RelativeFlag.Z)) {
-                double y = player.getSetbackTeleportUtil().leaveSameSpot(new Vector3d(posX, posY, posZ)).getY();
-                if (y != posY) {
-                    posY = y;
-                    teleport.setY(posY);
+                double x = player.getSetbackTeleportUtil().leaveSameSpot(new Vector3d(posX, posY, posZ)).getX();
+                if (x != posX) {
+                    posX = x;
+                    teleport.setX(posX);
                     event.markForReEncode(true);
                 }
             }
