@@ -30,9 +30,8 @@ public class SetbackBlocker extends GrimProcessor implements PacketReceiveListen
 
         if (WrapperPlayClientPlayerFlying.isFlying(event.getPacketType())) {
             // They stand still or ride something by now, there won't be a second step
-            if ((event.getPacketType() == PacketType.Play.Client.PLAYER_ROTATION || event.getPacketType() == PacketType.Play.Client.PLAYER_FLYING)
-                    && player.getSetbackTeleportUtil().isWaitingForSecondStep()) {
-                player.getSetbackTeleportUtil().executeUnloadedChunkResync();
+            if (event.getPacketType() == PacketType.Play.Client.PLAYER_ROTATION || event.getPacketType() == PacketType.Play.Client.PLAYER_FLYING) {
+                player.getSetbackTeleportUtil().sendHeldSetback();
             }
 
             // The player must obey setbacks
