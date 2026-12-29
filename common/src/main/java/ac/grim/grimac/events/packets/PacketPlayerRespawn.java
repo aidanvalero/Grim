@@ -58,6 +58,11 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
         super(PacketListenerPriority.HIGH);
     }
 
+    // 1.16+ clients take it with them and don't send it again. Since 1.20 only to another world, not when they died
+    static boolean keepsSneaking(ClientVersion client, boolean keepsTrackedData) {
+        return client.isNewerThanOrEquals(ClientVersion.V_1_16) && (client.isOlderThan(ClientVersion.V_1_20) || keepsTrackedData);
+    }
+
     private boolean hasFlag(WrapperPlayServerRespawn respawn, byte flag) {
         // This packet was added in 1.16
         if (flag == KEEP_ATTRIBUTES) {
@@ -171,8 +176,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
             player.addRealTimeTaskNext(() -> {
                 final boolean keepTrackedData = this.hasFlag(respawn, KEEP_TRACKED_DATA);
 
-                // 1.16+ clients keep this and don't send it again, since 1.20 only if the server says so (another world, not a death)
-                if (player.getClientVersion().isOlderThan(ClientVersion.V_1_16) || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20) && !keepTrackedData) {
+                if (!keepsSneaking(player.getClientVersion(), keepTrackedData)) {
                     player.isSneaking = false;
                 }
 
