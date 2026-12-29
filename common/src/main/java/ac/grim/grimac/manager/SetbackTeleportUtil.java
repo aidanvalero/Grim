@@ -116,26 +116,29 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
 
     /**
      * Back on the same spot they take the same first step again, and since 1.18.2 the client doesn't send a position it has just sent.
-     * We'd miss that step, so only set them back after their second one
+     * We'd miss that step, so the setback only goes out after their second one
      */
     public void executeUnloadedChunkResync() {
         if (lastKnownGoodPosition == null) return; // Player hasn't spawned yet
 
         if (waitingForSecondStep) {
-            waitingForSecondStep = blockOffsets = false;
+            waitingForSecondStep = false;
+            if (player.checkManager.getKnockbackHandler().getFutureKnockback().first() == null
+                    && player.checkManager.getExplosionHandler().getFutureExplosion() == null) {
+                sendSetback(requiredSetBack);
+                return;
+            }
+
+            // They got hit since then, so it needs a new velocity
+            blockOffsets = false;
             requiredSetBack.setComplete(true);
-        } else if (!player.isPointThree() && !player.inVehicle() && hasAcceptedSpawnTeleport && requiredSetBack.isComplete()
-                && (player.x != player.lastX || player.y != player.lastY || player.z != player.lastZ)
-                // The setback has to send these again, so it can't wait until they're taken
-                && player.checkManager.getKnockbackHandler().getFutureKnockback().first() == null
-                && player.checkManager.getExplosionHandler().getFutureExplosion() == null) {
-            // Until then it blocks everything, like a setback they didn't accept yet
-            waitingForSecondStep = blockOffsets = true;
-            requiredSetBack.setComplete(false);
-            return;
+        } else {
+            waitingForSecondStep = !player.isPointThree() && !player.inVehicle() && hasAcceptedSpawnTeleport && requiredSetBack.isComplete()
+                    && (player.x != player.lastX || player.y != player.lastY || player.z != player.lastZ);
         }
 
         executeNonSimulatingForceResync();
+        if (requiredSetBack.isComplete()) waitingForSecondStep = false; // They can't get set back
     }
 
     public void executeNonSimulatingSetback() {
@@ -257,7 +260,8 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         }
 
         SetBackData data = new SetBackData(new TeleportData(position, 0, 0, null, RelativeFlag.YAW.or(RelativeFlag.PITCH), player.lastTransactionSent.get(), 0), player.yaw, player.pitch, clientVel, player.inVehicle(), false);
-        sendSetback(data);
+        if (waitingForSecondStep) requiredSetBack = data;
+        else sendSetback(data);
     }
 
     private boolean isOnGround(Vector3d position) {
