@@ -169,8 +169,10 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
             player.addRealTimeTaskNow(player.cameraEntity::reset);
 
             player.addRealTimeTaskNext(() -> {
-                // From 1.16 to 1.19, this doesn't get set to false for whatever reason
-                if (player.getClientVersion().isOlderThan(ClientVersion.V_1_16) || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20)) {
+                final boolean keepTrackedData = this.hasFlag(respawn, KEEP_TRACKED_DATA);
+
+                // 1.16+ clients keep this and don't send it again, since 1.20 only if the server says so (another world, not a death)
+                if (player.getClientVersion().isOlderThan(ClientVersion.V_1_16) || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20) && !keepTrackedData) {
                     player.isSneaking = false;
                 }
 
@@ -184,8 +186,6 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                 player.filterMojangStupidityOnMojangStupidity.zero();
 
                 player.checkManager.get(BadPacketsM.class).onRespawn();
-
-                final boolean keepTrackedData = this.hasFlag(respawn, KEEP_TRACKED_DATA);
 
                 if (!keepTrackedData) {
                     player.food = 20;
