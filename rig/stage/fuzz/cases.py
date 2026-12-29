@@ -3378,6 +3378,24 @@ for _v in (None, *KEYS_ON, '1.18.2', '1.20.1', '1.20.4'):
     for _s in range(8):
         BY_NAME[f'real-hit-{_s}' + (f'-{_v}' if _v else '')] = {'make': hit(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
 
+# 12-29: a plugin seats them 1 to 4 ticks after every far teleport, while the chunks aren't there yet. 0 to 3 on an armor stand like GSit, 4 to 7 in a boat they drive.
+# They have to stay on it until the server takes them off 25 ticks later, and nothing may flag
+def seat(seed):
+    def make(client):
+        sc, before, after = far(0)(client); ox, oz = fuzz.origin(client); p, y, fx, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, ox + 6000, f'seat{client}'
+        what, late = ('armor_stand', 'oak_boat')[seed // 4 % 2], 1 + seed % 4; ev = list(sc['events'])
+        nbt = '{NoGravity:1b,Invulnerable:1b,Tags:["%s"]}' % tag
+        for t, x, z in ((28, fx + 0.5, oz + 0.5), (78, ox + 0.5, oz - 14.5), (128, fx + 0.5, oz + 0.5), (178, ox + 0.5, oz - 14.5)):
+            ev += [(t - 6, 'rcon', f'kill @e[tag={tag}]'), (t - 5, 'rcon', f'summon minecraft:{what} {x} {y} {z} {nbt}'), (t + late, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]'),
+                   (t + late + 25, 'rcon', f'ride {p} dismount')]
+        return sc | {'events': sorted(ev, key=lambda e: e[0])}, [f'kill @e[tag={tag}]'] + before, after + [f'kill @e[tag={tag}]']
+    return make
+
+
+for _v in (None, *KEYS_ON, '1.18.2', '1.20.1', '1.20.4'):
+    for _s in range(8):
+        BY_NAME[f'real-seat-{_s}' + (f'-{_v}' if _v else '')] = {'make': seat(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
 # 12-29: does the server count a jump while they change worlds or respawn without jumping. The count goes to the client as chat, "JUMPS <n>" in the recording
 def jumpstat(seed):
     def make(client):
