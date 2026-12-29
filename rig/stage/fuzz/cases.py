@@ -3457,3 +3457,30 @@ def pool(seed):
 for _v in (None, *KEYS_ON):
     for _s in range(16):
         BY_NAME[f'pool-{_s}' + (f'-{_v}' if _v else '')] = {'make': pool(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
+def ride_off(seed):
+    # 12-29, JimSpecter's 3160: get off an animal that still moves, in a corridor where nothing beside it is free, so they land right inside it and it pushes them. A move from the server's
+    # last tick before that was ignored by the client (it still controlled the animal), Grim queued it and had the animal up to 3 ticks behind. seed % 4: camel, horse, donkey, camel
+    def make(client):
+        rng = random.Random(3_160_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'ro{client}'
+        what = ('camel', 'horse', 'donkey', 'camel')[seed % 4]
+        build = _PEN + [('fill', (-1, 1, -21, -1, 3, 21), 'smooth_stone'), ('fill', (2, 1, -21, 2, 3, 21), 'smooth_stone')]
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 1.0} {y + 1} {oz - 16.5} 0 0'), (4, 'rcon', _runner(what, tag, ox + 1.0, y + 1, oz - 14.5))]
+        t = 12
+        for _ in range(6):                                      # six times: get on, ride, get off while it still moves, stand or walk inside it
+            go, off, stop = t + 4, t + 4 + rng.randint(6, 12), rng.randint(-2, 3)
+            ev += [(t, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]'), (t + 1, 'flick', f'{rng.choice([0, 180]) + rng.uniform(-3, 3):.1f} 0.0'), (go, 'down', 'forward'),
+                   (off + stop, 'up', 'forward'), (off, 'down', 'sneak'), (off + 3, 'up', 'sneak')]
+            t = off + rng.randint(16, 22)
+        ev.append((t + 4, 'grab', 'off'))
+        clean = [f'kill @e[tag={tag}]', f'clear {p}']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': t + 8, 'events': short_way(sorted(ev, key=lambda e: e[0]))}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(24):
+        BY_NAME[f'ride-off-{_s}' + (f'-{_v}' if _v else '')] = {'make': ride_off(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
