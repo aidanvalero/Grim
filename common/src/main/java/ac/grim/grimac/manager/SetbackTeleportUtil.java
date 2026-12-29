@@ -71,6 +71,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     @Getter
     private SetBackData requiredSetBack = null;
     private long lastWorldResync = 0;
+    private double sameSpotOffset = 0;
 
     public SetbackTeleportUtil(GrimPlayer player) {
         super(player);
@@ -220,6 +221,16 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             simulateFriction(clientVel);
         }
 
+        // Back on the same spot they do the same first step again, and the client only sends a position that's more than 0.0002
+        // away from the last one it sent. We'd miss that step, so go a bit up, and down again the next time. Up to 0.00032 they
+        // wouldn't come down by themselves. Before 1.18.2 it would have to be 0.03
+        boolean sameSpot = !player.isPointThree() && position.equals(requiredSetBack.getTeleportData().getLocation());
+        sameSpotOffset = !sameSpot ? 0 : sameSpotOffset > 0 ? -0.0005 : 0.0005;
+        if (sameSpotOffset > 0 && !Collisions.isEmpty(player, GetBoundingBox.getPlayerBoundingBox(player, position.getX(), position.getY() + sameSpotOffset, position.getZ()))) {
+            sameSpotOffset = 0; // Not into the ceiling
+        }
+        position = position.withY(position.getY() + sameSpotOffset);
+
         player.boundingBox = oldBB; // reset back to the new bounding box
 
         if (!hasAcceptedSpawnTeleport || player.isFlying)
@@ -293,7 +304,8 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             // Min value is 10000000000000000000000000000000 in binary, this makes sure the number is always < 0
             int teleportId = random.nextInt() | Integer.MIN_VALUE;
             data.setPlugin(false);
-            data.setOnGround(isOnGround(position));
+            // The server takes a move up from the ground for a jump
+            data.setOnGround(isOnGround(position.withY(position.getY() - Math.max(0, sameSpotOffset))));
             data.getTeleportData().setTeleportId(teleportId);
             data.getTeleportData().setTransaction(player.lastTransactionSent.get());
 
