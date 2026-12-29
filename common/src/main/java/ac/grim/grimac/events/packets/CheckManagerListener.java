@@ -824,9 +824,10 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
     // A teleport doesn't change what the client sent last. If it puts them back to where their last movement started
     // and they do the same one again, they end up where they last said they are and don't send that
+    // Only clients that tell us when their tick ends, for the others we don't know if there was one
     private static boolean isRepeatingLastMovement(@NotNull GrimPlayer player) {
         final Vector3d from = player.packetStateData.lastSentFrom, to = player.packetStateData.lastSentPosition;
-        return !player.inVehicle() && !player.packetStateData.lastPacketWasTeleport
+        return player.supportsEndTick() && !player.inVehicle() && !player.packetStateData.lastPacketWasTeleport
                 && player.x == from.getX() && player.y == from.getY() && player.z == from.getZ()
                 && !from.equals(to);
     }
