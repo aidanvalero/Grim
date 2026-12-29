@@ -3224,3 +3224,24 @@ def on_foot(seed):
 for _v in (None, *KEYS_ON):
     for _s in range(16):
         BY_NAME[f'on-foot-{_s}' + (f'-{_v}' if _v else '')] = {'make': on_foot(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+# 12-29: nightly find 6811000080. Since 1.21.9 you can sprint in shallow water. A sprint there has no gravity, so after a few ticks there's no speed down left and the client isn't on the
+# ground anymore, it can't step up a slab at the end of the pool. Grim tests for ground with .0000001 down, took that for a movement down and expected the step
+POOL = ('stone_slab', 'oak_stairs[facing=north]', 'stone_slab[waterlogged=true]', 'stonecutter', 'daylight_detector', 'oak_stairs[facing=east]', 'oak_trapdoor[half=bottom]', 'stone')
+
+
+def pool(seed):
+    def make(client):
+        ox, oz = fuzz.origin(client); p, y, end = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, POOL[seed % len(POOL)]
+        yaw = 180.0 if seed < len(POOL) else 180.0 - 28
+        build = [('fill', (-3, 1, -14, 3, 5, 6), 'air'), ('fill', (-3, 1, -14, 3, 2, 3), 'glass'), ('fill', (-2, 1, -10, 2, 1, -2), 'water'), ('fill', (-2, 2, -13, 2, 2, 2), 'air'),
+                 ('fill', (-2, 1, -1, 2, 1, 2), 'stone'), ('fill', (-2, 1, -13, 2, 1, -12), 'stone'), ('fill', (-2, 1, -11, 2, 1, -11), end)]
+        ev = [(0, 'flick', f'{yaw} 10.0'), (1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 1.5} {yaw} 10'), (8, 'down', 'forward'), (8, 'down', 'sprint')]
+        ev += [(120, 'down', 'jump'), (140, 'up', 'jump'), (160, 'up', 'forward'), (160, 'up', 'sprint'), (162, 'grab', 'off')]
+        return {'build': build, 'effects': [], 'yaw': yaw, 'ticks': 166, 'events': sorted(ev, key=lambda e: e[0])}, [f'clear {p}'], []
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(16):
+        BY_NAME[f'pool-{_s}' + (f'-{_v}' if _v else '')] = {'make': pool(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
