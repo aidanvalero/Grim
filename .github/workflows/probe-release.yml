@@ -1,50 +1,24 @@
 name: probe-release
-# The 2.3.74 release (stock) against the 2.3.75 release (pr), both the way servers download them. Arrows on servers with netty 4.0 and 4.1, then joining,
-# walking, eating and hitting on the other server versions, with a real 26.4.1 client
+# The four commands that take a player, with the 2.3.75 release on Paper 26.4.1 and 26.3
 on:
   push:
-    branches: ['probe/release-75']
+    branches: ['probe/release-cmds']
 permissions:
   contents: read
-  actions: read
 jobs:
-  run:
-    name: ${{ matrix.x.what }}
+  cmds:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        x:
-          - {what: arrows, script: oldkb.py, on: 'paper-1.8.8 paper-1.10.2 paper-1.12.2'}
-          - {what: joins, script: platforms.py, on: 'paper-1.13.2 paper-1.16.5 paper-1.19.3 paper-1.20.4 paper-1.21.1 paper-1.21.11 paper-26.3'}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: both releases from Modrinth
-        run: |
-          mkdir -p jars
-          curl -fsSL -o jars/stock.jar https://cdn.modrinth.com/data/LJNGWSvH/versions/baDrVvfo/grimac-bukkit-2.3.74.jar
-          curl -fsSL -o jars/pr.jar https://cdn.modrinth.com/data/LJNGWSvH/versions/G9nzusTV/grimac-bukkit-2.3.75.jar
-          echo "3ac8793dccccc05b6ed671cdaea0fdc3309240ceb9fd6d6dee1c35a6aa8ea58be95e0e929278e56a604a6ce3dd1db4ac882510d473b09a91e9635fdb934b424a  jars/stock.jar" | sha512sum -c
-          echo "d77b1da5c174ac796b48119d13625d92971685a15e2a069e17d5e456a8617cdf155e73495ac614b0afcef0b20cc50cd31c66b1bc2b332c1e28628348dcdb6530  jars/pr.jar" | sha512sum -c
-      - uses: actions/cache@v4
-        with: {path: mc-cache, key: mc-probe-old-26.4.1-26.3-portablemc-5.0.6-v1}
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha}
-      - name: both builds
-        env:
-          SCRIPT: ${{ matrix.x.script }}
-          ON: ${{ matrix.x.on }}
-        run: |
-          mkdir -p mc-cache
-          for b in stock pr; do
-            mkdir -p "out/$b"
-            docker run --rm -e PYTHONUNBUFFERED=1 -e VIA='5.13.3-SNAPSHOT+1185' -e B="$b" -e SCRIPT -e ON -v "$PWD/probe:/probe2:ro" -v "$PWD/jars:/jars:ro" -v "$PWD/rig/stage/cobweb:/stage/cobweb:ro" -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" \
-              -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out/$b:/out" grim-ci bash -c \
-              'export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null SDL_VIDEO_FORCE_EGL=1; Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 & sleep 1; python3 -I /probe2/$SCRIPT /jars/$B.jar $B $ON'
-            { echo "## $b"; echo; cat "out/$b/result.md"; } >> "$GITHUB_STEP_SUMMARY"; cat "out/$b/result.md"
-          done
+      - run: |
+          mkdir -p jars out
+          curl -fsSL -o jars/rel.jar https://cdn.modrinth.com/data/LJNGWSvH/versions/G9nzusTV/grimac-bukkit-2.3.75.jar
+          echo "d77b1da5c174ac796b48119d13625d92971685a15e2a069e17d5e456a8617cdf155e73495ac614b0afcef0b20cc50cd31c66b1bc2b332c1e28628348dcdb6530  jars/rel.jar" | sha512sum -c
+          docker run --rm -e PYTHONUNBUFFERED=1 -v "$PWD/probe:/probe2:ro" -v "$PWD/jars:/jars:ro" -v "$PWD/out:/out" grim-ci python3 -I /probe2/cmds.py /jars/rel.jar 26.4.1 26.3 | tee out/said.txt
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'release-${{ matrix.x.what }}', path: out/}
+        with: {name: cmds, path: out/}
