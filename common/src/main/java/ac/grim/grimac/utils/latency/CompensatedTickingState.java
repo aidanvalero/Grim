@@ -77,7 +77,9 @@ public class CompensatedTickingState extends GrimProcessor implements PreViaPack
             // If the client answers a transaction, they must be using the newest ticking state...
             // unless they received the newest ticking state in the same frame as this transaction,
             // in which case, they are using the previous one.
-            dropBefore(this.tick - 1);
+            // The tick after that can still be shorter than the new rate, the client
+            // keeps the part of it that it has already waited for at the previous one.
+            dropBefore(this.tick - 2);
         } else if (isTickPacket(event.getPacketType())) {
             this.tick++;
             // if the client receives a tick rate change during a lag spike,
