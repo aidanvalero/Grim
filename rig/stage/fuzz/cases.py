@@ -3396,6 +3396,77 @@ for _v in (None, *KEYS_ON, '1.18.2', '1.20.1', '1.20.4'):
     for _s in range(8):
         BY_NAME[f'real-seat-{_s}' + (f'-{_v}' if _v else '')] = {'make': seat(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
 
+# 12-29: the /tick rate cases from rig-tick
+def _rate_by_client_1(client, sc):
+    if client != 1:
+        sc['events'] = [e for e in sc['events'] if not (e[1] == 'rcon' and e[2].startswith('tick '))]
+        return sc, [], []
+    normal = ['tick unfreeze', 'tick rate 20']
+    return sc, normal, normal
+
+
+def tick_rate(client, rate, freezes=0):
+    # walk back and forth, the rate drops at tick 30, then freeze and unfreeze every 15 ticks
+    p = f'AidanFuzz{client}'
+    ev = [(1, 'grab', 'on'), (30, 'rcon', f'tick rate {rate}')]
+    end = 60 + 30 * max(freezes, 4)
+    for i in range(freezes):
+        ev += [(60 + 30 * i, 'rcon', 'tick freeze'), (75 + 30 * i, 'rcon', 'tick unfreeze')]
+    for i, t in enumerate(range(10, end, 20)):
+        key = 'back' if i % 2 else 'forward'
+        ev += [(t, 'down', key), (t + 18, 'up', key)]
+    ev.append((end, 'rcon', 'tick rate 20'))
+    return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': end + 30, 'events': ev})
+
+
+def tick_rate_walk(client, rate):
+    # forward held the whole way round a square, so nothing stands still long enough to reset NegativeTimer
+    ev = [(1, 'grab', 'on'), (10, 'down', 'forward'), (30, 'rcon', f'tick rate {rate}')]
+    ev += [(20 + 14 * i, 'look', str(90.0 * ((i + 1) % 4))) for i in range(9)]
+    ev += [(150, 'up', 'forward'), (152, 'rcon', 'tick rate 20')]
+    return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 180, 'events': ev})
+
+
+def tick_rate_step(client, rate):
+    # 12-15: forward held round a square at the low rate, frozen, then /tick step 20 three times. A frozen client ticks 20
+    # times a second, but it runs the ticks of a step at its rate
+    ev = [(1, 'grab', 'on'), (10, 'down', 'forward'), (30, 'rcon', f'tick rate {rate}'), (40, 'rcon', 'tick freeze')]
+    ev += [(60 + 50 * i, 'rcon', 'tick step 20') for i in range(3)]
+    ev += [(20 + 14 * i, 'look', str(90.0 * ((i + 1) % 4))) for i in range(14)]
+    ev += [(215, 'up', 'forward'), (216, 'rcon', 'tick unfreeze'), (217, 'rcon', 'tick rate 20')]
+    return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 240, 'events': ev})
+
+
+def tick_rate_respawn(client, rate):
+    # 12-15: forward held round a square at the low rate and frozen, killed three times (immediate respawn is on). Each
+    # respawn is a new level on the client, which starts at the normal rate and not frozen until the server's state is in
+    p = f'AidanFuzz{client}'
+    ev = [(1, 'grab', 'on'), (10, 'down', 'forward'), (30, 'rcon', f'tick rate {rate}'), (40, 'rcon', 'tick freeze')]
+    ev += [(70 + 40 * i, 'rcon', f'kill {p}') for i in range(3)]
+    ev += [(20 + 14 * i, 'look', str(90.0 * ((i + 1) % 4))) for i in range(12)]
+    ev += [(195, 'up', 'forward'), (196, 'rcon', 'tick unfreeze'), (197, 'rcon', 'tick rate 20')]
+    return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 220, 'events': ev})
+
+
+def tick_rate_still(client, rate):
+    # 12-15: stand still for 70 ticks at the low rate. A still client sends its position once every 20 ticks
+    ev = [(1, 'grab', 'on'), (20, 'rcon', f'tick rate {rate}'), (90, 'rcon', 'tick rate 20')]
+    return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 110, 'events': ev})
+
+
+BY_NAME.update({
+    'tickrate-5-walk': {'make': lambda c: tick_rate_walk(c, 5), 'expect': 'nothing may flag'},
+    'tickrate-10': {'make': lambda c: tick_rate(c, 10), 'expect': 'nothing may flag'},
+    'tickrate-10-freeze': {'make': lambda c: tick_rate(c, 10, 6), 'expect': 'nothing may flag'},
+    'tickrate-5-freeze': {'make': lambda c: tick_rate(c, 5, 6), 'expect': 'nothing may flag'},
+    'tickrate-2-freeze': {'make': lambda c: tick_rate(c, 2, 6), 'expect': 'nothing may flag'},
+    'tickrate-5-step': {'make': lambda c: tick_rate_step(c, 5), 'expect': 'nothing may flag'},
+    'tickrate-5-still': {'make': lambda c: tick_rate_still(c, 5), 'expect': 'nothing may flag'},
+    'tickrate-5-respawn': {'make': lambda c: tick_rate_respawn(c, 5), 'expect': 'nothing may flag'},
+    'tickrate-20-freeze': {'make': lambda c: tick_rate(c, 20, 6), 'expect': 'nothing may flag'},
+})
+
+
 # 12-29: does the server count a jump while they change worlds or respawn without jumping. The count goes to the client as chat, "JUMPS <n>" in the recording
 def jumpstat(seed):
     def make(client):
