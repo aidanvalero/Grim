@@ -60,6 +60,7 @@ public class MovementCheckRunner extends GrimProcessor {
     // Averaged over 20000 predictions
     public static double longPredictionNanos = 0.3 * 1e6;
     private boolean allowSprintJumpingWithElytra = true;
+    private boolean steppedInUnloadedChunk = false;
 
     public MovementCheckRunner(GrimPlayer player) {
         super(player);
@@ -70,22 +71,33 @@ public class MovementCheckRunner extends GrimProcessor {
         // OR
         // This teleport wasn't valid as the player STILL hasn't loaded this damn chunk.
         // Keep re-teleporting until they load the chunk!
-        if (player.getSetbackTeleportUtil().insideUnloadedChunk()) {
+        final SetbackTeleportUtil setbackUtil = player.getSetbackTeleportUtil();
+        if (setbackUtil.insideUnloadedChunk() || steppedInUnloadedChunk) {
             // The player doesn't control this vehicle, we don't care
             final boolean invalidVehicle = player.inVehicle() &&
                     (PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_9) ||
                             player.getClientVersion().isOlderThan(ClientVersion.V_1_9));
 
-            if (!invalidVehicle && !data.isTeleport()) {
+            // Back on the same spot they take the same first step again, and the client doesn't send a position it has just sent.
+            // We'd miss that step, so let them take a second one before teleporting them back
+            steppedInUnloadedChunk = !steppedInUnloadedChunk && !invalidVehicle && !data.isTeleport()
+                    && setbackUtil.hasAcceptedSpawnTeleport && setbackUtil.getRequiredSetBack().isComplete();
+
+            if (steppedInUnloadedChunk) {
+                setbackUtil.blockOffsets = true;
+            } else if (!invalidVehicle && !data.isTeleport()) {
                 // Teleport the player back to avoid players being able to simply ignore transactions
                 // We shouldn't simulate movement in unloaded chunks
-                player.getSetbackTeleportUtil().executeNonSimulatingForceResync();
+                setbackUtil.executeNonSimulatingForceResync();
             }
         }
 
         long start = System.nanoTime();
         check(data);
         long length = System.nanoTime() - start;
+
+        // Only for that step, unless something else set them back
+        if (steppedInUnloadedChunk) setbackUtil.blockOffsets = !setbackUtil.getRequiredSetBack().isComplete();
 
         if (!player.disableGrim) {
             predictionNanos = (predictionNanos * 499 / 500d) + (length / 500d);
