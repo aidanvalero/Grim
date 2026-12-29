@@ -66,6 +66,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 
 public class PacketEntityReplication extends GrimProcessor implements PacketReceiveListener, PacketSendListener {
 
@@ -352,12 +353,11 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 };
 
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), task);
-                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
-                    if (slot.getSlot() == (player.packetStateData.isUsingItemInOffHand() ? 45 : player.packetStateData.lastSlotSelected + 36)) {
-                        handleItemInUseUpdate(player);
-                    }
-                });
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, task);
+
+                if (stopsUsingUpdatedItems(player)) {
+                    addItemInUseUpdate(player, event, () -> slot.getSlot() == (player.packetStateData.isUsingItemInOffHand() ? 45 : player.packetStateData.lastSlotSelected + 36));
+                }
             }
         } else if (event.getPacketType() == PacketType.Play.Server.WINDOW_ITEMS) {
             WrapperPlayServerWindowItems items = new WrapperPlayServerWindowItems(event);
@@ -413,8 +413,9 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 };
 
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), task);
-                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> handleItemInUseUpdate(player));
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, task);
+
+                if (stopsUsingUpdatedItems(player)) addItemInUseUpdate(player, event, () -> true);
             }
         }
 
@@ -503,11 +504,15 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
     }
 
     // From 1.9 to 1.14.3 the client stops using an item if its slot gets updated, even if its still the same item.
-    // It starts again by itself while they hold right click, that can be before they answer the second transaction,
-    // so this only goes with the first
-    private static void handleItemInUseUpdate(@NotNull GrimPlayer player) {
-        if (player.packetStateData.isSlowedByUsingItem()
-                && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9) && player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4)) {
+    // It starts again by itself while they hold right click
+    private static boolean stopsUsingUpdatedItems(@NotNull GrimPlayer player) {
+        return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9) && player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4);
+    }
+
+    private static void addItemInUseUpdate(@NotNull GrimPlayer player, @NotNull PacketSendEvent event, @NotNull BooleanSupplier isItemInUse) {
+        Runnable task = () -> {
+            if (!player.packetStateData.isSlowedByUsingItem() || !isItemInUse.getAsBoolean()) return;
+
             player.packetStateData.setSlowedByUsingItem(false);
             player.packetStateData.slowedByUsingItemTransaction = player.lastTransactionReceived.get();
             player.packetStateData.wasUsedItemUpdated = true;
@@ -519,7 +524,13 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                         () -> GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer)
                 );
             }
-        }
+        };
+
+        // They can start using it after the first transaction and before the update. The second one goes out right behind it,
+        // so what they start again after the update isn't in there
+        player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), task);
+        player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, task);
+        event.getTasksAfterSend().add(player::sendTransaction);
     }
 
     private void handleMountVehicle(PacketSendEvent event, int vehicleID, int @NotNull [] passengers) {
