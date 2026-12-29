@@ -72,22 +72,24 @@ public class MovementCheckRunner extends GrimProcessor {
         // This teleport wasn't valid as the player STILL hasn't loaded this damn chunk.
         // Keep re-teleporting until they load the chunk!
         final SetbackTeleportUtil setbackUtil = player.getSetbackTeleportUtil();
+        boolean waitForNextStep = false;
         if (setbackUtil.insideUnloadedChunk() || steppedInUnloadedChunk) {
             // The player doesn't control this vehicle, we don't care
             final boolean invalidVehicle = player.inVehicle() &&
                     (PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_9) ||
                             player.getClientVersion().isOlderThan(ClientVersion.V_1_9));
 
-            // Back on the same spot they take the same first step again, and the client doesn't send a position it has just sent.
-            // We'd miss that step, so let them take a second one before teleporting them back
-            steppedInUnloadedChunk = !steppedInUnloadedChunk && !invalidVehicle && !data.isTeleport()
-                    && setbackUtil.hasAcceptedSpawnTeleport && setbackUtil.getRequiredSetBack().isComplete();
-
-            if (steppedInUnloadedChunk) {
-                setbackUtil.blockOffsets = true;
-            } else if (!invalidVehicle && !data.isTeleport()) {
+            if (invalidVehicle || data.isTeleport()) {
+                steppedInUnloadedChunk = false;
+            } else if (!steppedInUnloadedChunk && setbackUtil.hasAcceptedSpawnTeleport && setbackUtil.getRequiredSetBack().isComplete()) {
+                // Back on the same spot they take the same first step again, and the client doesn't send a position it has just sent.
+                // We'd miss that step, so let them take a second one before teleporting them back
+                steppedInUnloadedChunk = !data.getFrom().equals(data.getTo());
+                setbackUtil.blockOffsets = waitForNextStep = true;
+            } else {
                 // Teleport the player back to avoid players being able to simply ignore transactions
                 // We shouldn't simulate movement in unloaded chunks
+                steppedInUnloadedChunk = false;
                 setbackUtil.executeNonSimulatingForceResync();
             }
         }
@@ -97,7 +99,7 @@ public class MovementCheckRunner extends GrimProcessor {
         long length = System.nanoTime() - start;
 
         // Only for that step, unless something else set them back
-        if (steppedInUnloadedChunk) setbackUtil.blockOffsets = !setbackUtil.getRequiredSetBack().isComplete();
+        if (waitForNextStep) setbackUtil.blockOffsets = !setbackUtil.getRequiredSetBack().isComplete();
 
         if (!player.disableGrim) {
             predictionNanos = (predictionNanos * 499 / 500d) + (length / 500d);
