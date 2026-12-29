@@ -123,6 +123,9 @@ public class MovementCheckRunner extends GrimProcessor {
         // to work around this, we remove the velocity data from the teleport packet
         // in PacketServerTeleport#onPacketSend
         if (!player.inVehicle()) {
+            // They keep their ground state through a teleport, and we might have had the ground before them
+            if (!player.packetStateData.packetPlayerOnGround) player.lastOnGround = false;
+
             if (update.getTeleportData() == null) {
                 player.clientVelocity.setX(0);
                 player.clientVelocity.setY(0);
