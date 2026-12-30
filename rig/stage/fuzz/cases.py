@@ -3912,3 +3912,8 @@ def corner_start(seed):
 for _v in (None, *KEYS_ON):
     for _s in range(32):
         BY_NAME[f'corner-start-{_s}' + (f'-{_v}' if _v else '')] = {'make': corner_start(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
+for _v in KEYS_ON:                                                             # 12-30, issue 3175: mobs, cobwebs and ladders for every client there is
+    for _n, _f in (('crowd-wall', crowd_wall), ('web-climb', web_climb), ('web-hop', web_hop)):
+        for _s in range(16): BY_NAME.setdefault(f'{_n}-{_s}-{_v}', {'make': _f(_s), 'version': _v, 'expect': 'the same as on 26.3'})
