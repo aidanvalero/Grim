@@ -3717,3 +3717,80 @@ def near_ride(seed):
 for _v in (None, *KEYS_ON):
     for _s in range(24):
         BY_NAME[f'near-ride-{_s}' + (f'-{_v}' if _v else '')] = {'make': near_ride(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
+def piston_ride(seed):
+    # 12-30, issue 3171: the room next to a piston may not survive a teleport. An honest player on foot on top of and next to moving pistons, standing, walking and jumping.
+    # seed % 4: 0 a floor of pistons goes up and down under them, 1 pistons push them from the side, 2 the floor has slime on it and throws them up, 3 shulkers open and close under them. Nothing may flag
+    def make(client):
+        rng = random.Random(35_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag, kind = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'pr{client}', seed % 4
+        build = [('fill', (-12, 0, -12, 12, 0, 12), 'smooth_stone')]
+        power, off, top = f'{ox - 4} {y} {oz - 4} {ox + 4} {y} {oz + 4}', 'smooth_stone', 2
+        if kind in (0, 2): build.append(('fill', (-4, 1, -4, 4, 1, 4), 'piston[facing=up]'))
+        if kind == 2: build.append(('fill', (-4, 2, -4, 4, 2, 4), 'slime_block')); top = 3
+        if kind == 1:
+            build += [('fill', (-8, 1, -2, 8, 2, -2), 'piston[facing=south]'), ('fill', (-8, 1, 2, 8, 2, 2), 'smooth_stone')]
+            power, top = f'{ox - 8} {y + 1} {oz - 3} {ox + 8} {y + 2} {oz - 3}', 1
+        if kind == 3: top = 2
+        ev = [(1, 'grab', 'on')]
+        if kind == 3: ev += [(2, 'rcon', f'summon minecraft:shulker {ox + i + 0.5} {y + 1} {oz + k + 0.5} {{NoAI:1b,Silent:1b,Invulnerable:1b,Tags:["{tag}"]}}') for i in (-1, 0, 1) for k in (-1, 0, 1)]
+        ev.append((6, 'rcon', f'tp {p} {ox + 0.5 - (5 if kind == 1 else 0)} {y + top} {oz + 0.5} {-90 if kind == 1 else 0} 0'))
+        t, up = 16, False
+        while t < 176:
+            up = not up
+            if kind == 3: ev.append((t, 'rcon', f'execute as @e[tag={tag}] run data merge entity @s {{Peek:{100 if up else 0}b}}'))
+            else: ev.append((t, 'rcon', f'fill {power} minecraft:{"redstone_block" if up else off if kind != 1 else "air"}'))
+            t += rng.randint(5, 16)
+        t = 20
+        while t < 170:                                                         # short walks in every direction, about half of the time standing still
+            if rng.random() < .55:
+                d = rng.randint(3, 12); ev += [(t, 'flick', f'{(-90 if kind == 1 else 0) + rng.choice([0, 180, 90, -90]) * (kind != 1) + rng.uniform(-30, 30):.1f} {rng.uniform(0, 30):.1f}'), (t + 1, 'down', 'forward'), (t + 1 + d, 'up', 'forward')]
+            if rng.random() < .4: j = t + rng.randint(1, 8); ev += [(j, 'down', 'jump'), (j + rng.randint(1, 4), 'up', 'jump')]
+            if rng.random() < .2: j = t + rng.randint(1, 6); ev += [(j, 'down', 'sneak'), (j + rng.randint(3, 8), 'up', 'sneak')]
+            t += rng.randint(15, 22)
+        ev.append((186, 'grab', 'off'))
+        clean = [f'kill @e[tag={tag}]', f'fill {power} minecraft:{"air" if kind == 1 else off}']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': 190, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(32):
+        BY_NAME[f'piston-ride-{_s}' + (f'-{_v}' if _v else '')] = {'make': piston_ride(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
+def hit_walk(seed):
+    # 12-30, issue 3171: knockback from before a teleport may not come back after it, and the one after it has to count. Somebody walks, sprints, jumps and sneaks around and gets hit from every side,
+    # seed % 2: 1 every third one is a wind charge. Nothing may flag
+    def make(client):
+        rng = random.Random(36_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} 0 0'), (3, 'rcon', f'effect give {p} minecraft:resistance 60 4 true')]
+        t, i = 16, 0
+        while t < 190:
+            a = rng.uniform(0, 6.283); x, z = 1.5 * math.cos(a), 1.5 * math.sin(a); i += 1
+            if seed % 2 and i % 3 == 0: ev.append((t, 'rcon', f'execute at {p} run summon minecraft:wind_charge ~{x:.2f} ~1.5 ~{z:.2f} {{Motion:[0.0d,-0.8d,0.0d]}}'))
+            else: ev.append((t, 'rcon', f'execute at {p} run damage {p} 1 minecraft:mob_attack at ~{x:.2f} ~ ~{z:.2f}'))
+            t += rng.randint(11, 22)
+        t = 12
+        while t < 185:
+            d = rng.randint(6, 16); ev += [(t, 'flick', f'{rng.uniform(-180, 180):.1f} {rng.uniform(0, 30):.1f}'), (t + 1, 'down', 'forward'), (t + d, 'up', 'forward')]
+            if rng.random() < .5: ev += [(t + 1, 'down', 'sprint'), (t + d, 'up', 'sprint')]
+            if rng.random() < .5: j = t + rng.randint(1, d); ev += [(j, 'down', 'jump'), (j + rng.randint(1, 5), 'up', 'jump')]
+            if rng.random() < .2: ev += [(t + 2, 'down', 'sneak'), (t + d - 1, 'up', 'sneak')]
+            t += d + rng.randint(1, 6)
+        ev.append((204, 'grab', 'off'))
+        clean = [f'effect clear {p}']
+        return {'build': [('fill', (-20, 0, -20, 20, 0, 20), 'smooth_stone')], 'effects': [], 'yaw': 0.0, 'ticks': 208, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(32):
+        BY_NAME[f'hit-walk-{_s}' + (f'-{_v}' if _v else '')] = {'make': hit_walk(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+for _v in KEYS_ON:                                                             # the edge and slime ones for every client there is
+    for _n, _f in (('speed-bridge', speed_bridge), ('bridge', bridge), ('swift-bridge', swift_bridge), ('slime-rows', slime_rows), ('slime-step', slime_step), ('edge-mix', edge_mix)):
+        for _s in range(16): BY_NAME.setdefault(f'{_n}-{_s}-{_v}', {'make': _f(_s), 'version': _v, 'expect': 'the same as on 26.3'})
