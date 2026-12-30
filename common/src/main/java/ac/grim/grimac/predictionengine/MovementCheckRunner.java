@@ -139,6 +139,17 @@ public class MovementCheckRunner extends GrimProcessor {
                     player.clientVelocity.setY(setback.getVelocity().getY());
                     player.clientVelocity.setZ(setback.getVelocity().getZ());
                 }
+
+                // Their moves aren't checked while a setback is pending, so nothing from before it may be left once they accept
+                if (!update.getTeleportData().isRelativePos() && !update.getTeleportData().isRelativeVelocity()) {
+                    player.uncertaintyHandler.onTeleport();
+                    player.checkManager.get(SneakingEstimator.class).onTeleport(
+                            Collisions.slowCouldPointThreeHitGround(player, player.x, player.y, player.z));
+                    player.likelyKB = null;
+                    player.firstBreadKB = null;
+                    player.likelyExplosions = null;
+                    player.firstBreadExplosion = null;
+                }
             }
         }
 

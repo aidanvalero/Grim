@@ -112,6 +112,16 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         }
     }
 
+    // A teleport replaces the speed an edge held back too. On the ground it can build up again before we see it though,
+    // they send no positions while an edge holds them
+    public void onTeleport(boolean onGround) {
+        double max = onGround ? Math.max(0.15, getMaxHeldSpeed()) : 0;
+        sneakingPotentialHiddenVelocity.minX = Math.max(-max, sneakingPotentialHiddenVelocity.minX);
+        sneakingPotentialHiddenVelocity.minZ = Math.max(-max, sneakingPotentialHiddenVelocity.minZ);
+        sneakingPotentialHiddenVelocity.maxX = Math.min(max, sneakingPotentialHiddenVelocity.maxX);
+        sneakingPotentialHiddenVelocity.maxZ = Math.min(max, sneakingPotentialHiddenVelocity.maxZ);
+    }
+
     // Pressing into an edge builds up speed until friction takes as much as the keys add.
     // It takes swift sneak, speed or ice to get that above 0.15
     private double getMaxHeldSpeed() {

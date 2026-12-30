@@ -135,6 +135,20 @@ public class UncertaintyHandler {
         tickFireworksBox();
     }
 
+    // Room from before a teleport doesn't count after it, every tick gives what the place they are at now needs
+    public void onTeleport() {
+        xNegativeUncertainty = 0;
+        xPositiveUncertainty = 0;
+        nextTickSlimeBlockUncertainty = 0;
+        onGroundUncertain = false;
+        isNearGlitchyBlock = false;
+        lastHardCollidingLerpingEntity.forget();
+        for (EvictingQueue<Double> piston : List.of(pistonX, pistonY, pistonZ)) {
+            piston.clear();
+            piston.add(0d);
+        }
+    }
+
     public boolean wasAffectedByStuckSpeed() {
         return lastStuckSpeedMultiplier.hasOccurredSince(5);
     }
