@@ -71,6 +71,24 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     @Getter
     private SetBackData requiredSetBack = null;
     private long lastWorldResync = 0;
+    private int testQuiet = 0;
+    private long testLast = 0;
+    private boolean testDone = true, testSimulate = false;
+
+    public void testHeld() {
+        long now = System.currentTimeMillis();
+        if (now - testLast < 45) return;
+        testLast = now;
+        testQuiet++;
+        SimpleCollisionBox held = player.checkManager.get(ac.grim.grimac.predictionengine.SneakingEstimator.class).getSneakingPotentialHiddenVelocity();
+        if (testDone || testQuiet < 3 || held.minX == 0 && held.maxX == 0 && held.minZ == 0 && held.maxZ == 0
+                || requiredSetBack == null || !requiredSetBack.isComplete() || player.inVehicle()) return;
+        testDone = true;
+        testSimulate = !testSimulate;
+        ac.grim.grimac.utils.anticheat.LogUtil.info(String.format("FORCED %s %s at %.3f,%.3f,%.3f", player.user.getName(), testSimulate ? "resync" : "resync2", player.x, player.y, player.z));
+        if (testSimulate) executeForceResync();
+        else executeNonSimulatingForceResync();
+    }
 
     public SetbackTeleportUtil(GrimPlayer player) {
         super(player);
@@ -96,6 +114,10 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         }
 
         if (requiredSetBack != null) requiredSetBack.tick();
+        if (predictionComplete.isChecked() && !predictionComplete.getData().isTeleport()) {
+            testQuiet = 0;
+            testDone = false;
+        }
     }
 
     public void executeForceResync() {
