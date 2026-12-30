@@ -3810,3 +3810,28 @@ for _v in (None, *KEYS_ON):
     for _s in range(16):
         for _n, _f in (('rel-bridge', speed_bridge), ('rel-edge', bridge)):
             BY_NAME[f'{_n}-{_s}' + (f'-{_v}' if _v else '')] = {'make': rel_tp(_f(_s), _s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
+def held_walk(seed):
+    # 12-30, PR 3173: press against an edge while sneaking for 8 to 20 ticks, no position goes out in that time, then the next row is there and they walk on. A build with the test hook resyncs them once per hold.
+    # seed % 4: 0 stone, 1 speed 2, 2 packed ice, 3 diagonal and they let go of sneak for a bit once the row is there
+    def make(client):
+        r = random.Random(38_224_000 + seed); how = seed % 4
+        ox, oz = fuzz.origin(client); p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        block = 'packed_ice' if how == 2 else 'stone'
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 4} {oz - 5.5} 0 0'), (12, 'down', 'sneak'), (16, 'down', 'forward')]
+        t, z = 34, -5
+        while t < 210 and z < 8:
+            t += r.randint(8, 20); n = r.randint(1, 2)
+            ev.append((t, 'rcon', f'fill {ox - 1} {y + 3} {oz + z} {ox + 5} {y + 3} {oz + z + n - 1} minecraft:{block}')); z += n
+            if how == 3: side = ('left', 'right')[len(ev) % 2]; ev += [(t - 5, 'down', side), (t + 4, 'up', side), (t + 5, 'up', 'sneak'), (t + 7, 'down', 'sneak')]
+            t += {0: 16, 1: 11, 2: 26, 3: 13}[how] * n + r.randint(0, 3)
+        ev += [(t + 2, 'up', k) for k in ('forward', 'sneak')] + [(t + 4, 'grab', 'off')]
+        clean = [f'fill {ox - 3} {y + 1} {oz - 10} {ox + 7} {y + 6} {oz + 10} minecraft:air']
+        return {'build': [('fill', (-1, 3, -9, 5, 3, -6), block)], 'effects': [('speed', 1)] if how == 1 else [], 'yaw': 0.0, 'ticks': t + 6, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(16):
+        BY_NAME[f'held-walk-{_s}' + (f'-{_v}' if _v else '')] = {'make': held_walk(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
