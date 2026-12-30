@@ -31,7 +31,8 @@ public class VehicleE extends Check implements PreViaPacketReceiveListener {
         if (event.getPacketType() == PacketType.Play.Client.STEER_BOAT) {
             final EntityType vehicle = player.getVehicleType();
 
-            if (!EntityTypes.isTypeInstanceOf(vehicle, EntityTypes.BOAT)) {
+            // A ridden pig or strider can get into one too, 1.21.5 to 1.21.8 paddle there
+            if (!player.compensatedEntities.self.getRootVehicle().isBoat) {
                 if (flag(V.write(verbose()).bool(vehicle != null).uint(vehicle == null ? 0 : VerboseCodecs.entity(vehicle, player.getClientVersion()))) && shouldModifyPackets()) {
                     event.setCancelled(true);
                     player.onPacketCancel();
