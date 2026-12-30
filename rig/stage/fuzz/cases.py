@@ -3484,3 +3484,31 @@ def ride_off(seed):
 for _v in (None, *KEYS_ON):
     for _s in range(24):
         BY_NAME[f'ride-off-{_s}' + (f'-{_v}' if _v else '')] = {'make': ride_off(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
+def sit_ride(seed):
+    # 12-29, his vehicle PR: get on a camel that sits while W is held. It refuses to move, 2.0 always allows no input for ridden animals, a hidden tick in the PR doesn't. seed % 4: 0 1 W before
+    # getting on, 2 W in the tick they get on, 3 a camel that stands. Four camels per flight, W is up again before one could stand up on the client (52 ticks)
+    def make(client):
+        rng = random.Random(3_142_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'si{client}'
+        ev, t = [(1, 'grab', 'on')], 2
+        for _ in range(4):
+            on = t + rng.randint(10, 14)
+            w = on - rng.randint(1, 4) if seed % 4 != 2 else on
+            pose = '' if seed % 4 == 3 else 'LastPoseTick:-1L,'
+            ev += [(t, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 4.5} 0 0'),
+                   (t + 1, 'rcon', f'summon minecraft:camel {ox + 0.5} {y + 1} {oz + 0.5} {{{pose}Tame:1b,Invulnerable:1b,Silent:1b,equipment:{{saddle:{{id:"minecraft:saddle",count:1}}}},Tags:["{tag}"]}}'),
+                   (w, 'down', 'forward'), (on, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]'), (on + rng.randint(8, 24), 'up', 'forward'),
+                   (on + 30, 'down', 'sneak'), (on + 33, 'up', 'sneak'), (on + 38, 'rcon', f'kill @e[tag={tag}]')]
+            t = on + 41
+        ev.append((t + 2, 'grab', 'off'))
+        clean = [f'kill @e[tag={tag}]']
+        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': t + 5, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(16):
+        BY_NAME[f'sit-ride-{_s}' + (f'-{_v}' if _v else '')] = {'make': sit_ride(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
