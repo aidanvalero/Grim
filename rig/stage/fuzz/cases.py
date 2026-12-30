@@ -3794,3 +3794,19 @@ for _v in (None, *KEYS_ON):
 for _v in KEYS_ON:                                                             # the edge and slime ones for every client there is
     for _n, _f in (('speed-bridge', speed_bridge), ('bridge', bridge), ('swift-bridge', swift_bridge), ('slime-rows', slime_rows), ('slime-step', slime_step), ('edge-mix', edge_mix)):
         for _s in range(16): BY_NAME.setdefault(f'{_n}-{_s}-{_v}', {'make': _f(_s), 'version': _v, 'expect': 'the same as on 26.3'})
+
+
+def rel_tp(make_one, seed):
+    # 12-30, PR 3173 forgets the speed an edge holds back on every teleport. One that keeps the player's speed (/tp @s ~ ~ ~) leaves it there. The bridging scenarios with one of those every 6 to 14 ticks
+    def make(client):
+        rng = random.Random(37_224_000 + seed); p = f'AidanFuzz{client}'
+        sc, before, after = make_one(client); sc = dict(sc); ev = list(sc['events']); t = 20
+        while t < sc['ticks'] - 8: ev.append((t, 'rcon', f'execute as {p} at {p} run tp @s ~ ~ ~')); t += rng.randint(6, 14)
+        sc['events'] = sorted(ev, key=lambda e: e[0]); return sc, before, after
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(16):
+        for _n, _f in (('rel-bridge', speed_bridge), ('rel-edge', bridge)):
+            BY_NAME[f'{_n}-{_s}' + (f'-{_v}' if _v else '')] = {'make': rel_tp(_f(_s), _s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
