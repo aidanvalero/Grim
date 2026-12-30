@@ -3579,6 +3579,79 @@ for _v in (None, *KEYS_ON):
         BY_NAME[f'near-boats-{_s}' + (f'-{_v}' if _v else '')] = {'make': near_boats(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
 
 
+def boat_roof(seed):
+    # 12-29, ManInMyVan in #on-topic about the room near boats: "and colliding with it like a roof". On foot under boats that lie across a lane one block wide: walk, sprint and jump into them from
+    # below, also where the roof starts and ends. seed % 4: 0 the roof is 2 blocks above the floor, 1 2.5, 2 3, 3 shulkers at 2 or 3. Nothing may flag
+    def make(client):
+        rng = random.Random(32_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag, kind = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'br{client}', seed % 4
+        high = (2, 2.5, 3, rng.choice([2, 3]))[kind]
+        build = [('fill', (-12, 0, -12, 12, 0, 12), 'smooth_stone')]
+        for x in (-1, 1):
+            build.append(('fill', (x, 1, -5, x, 3 if high == 3 or kind == 3 else 2, 8), 'smooth_stone'))
+            if high == 2.5: build.append(('fill', (x, 3, -5, x, 3, 8), 'smooth_stone_slab'))
+            if kind == 3 and high == 3: build.append(('fill', (x, 4, -5, x, 4, 8), 'smooth_stone'))
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 6.5} 0 0')]
+        what = ('oak_boat', 'spruce_boat', 'bamboo_raft', 'birch_boat')
+        z = oz - 4.0
+        for i in range(8):
+            if kind == 3: ev.append((4, 'rcon', f'summon minecraft:shulker {ox + 0.5} {y + 1 + high} {int(z) + 0.5} {{NoAI:{rng.randint(0, 1)}b,Silent:1b,Invulnerable:1b,AttachFace:4b,Tags:["{tag}"]}}'))
+            else: ev.append((4, 'rcon', f'summon minecraft:{what[i % 4]} {ox + 0.5 + rng.uniform(-.15, .15):.2f} {y + 1.05 + high} {z:.2f} {{Rotation:[{rng.randint(0, 359)}f,0f],Tags:["{tag}"]}}'))
+            z += rng.choice([1.4, 1.4, 2.1, 2.8])
+        t = 16
+        for leg in range(5):                                                   # there and back below them. Half of the legs with jump held, that's how people run through low tunnels
+            yaw = 0 if leg % 2 == 0 else 180
+            ev += [(t, 'flick', f'{yaw + rng.uniform(-5, 5):.1f} {rng.uniform(0, 25):.1f}'), (t + 1, 'down', 'forward')]
+            if rng.random() < .7: ev += [(t + 1, 'down', 'sprint'), (t + 31, 'up', 'sprint')]
+            if rng.random() < .5: ev += [(t + 3, 'down', 'jump'), (t + 31, 'up', 'jump')]
+            else:
+                for _ in range(rng.randint(2, 5)):
+                    j = t + rng.randint(2, 28); ev += [(j, 'down', 'jump'), (j + rng.randint(1, 5), 'up', 'jump')]
+            if rng.random() < .3: s = t + rng.randint(4, 20); ev += [(s, 'down', 'sneak'), (s + 6, 'up', 'sneak')]
+            ev += [(t + 32, 'up', 'forward')]; t += rng.randint(36, 42)
+        ev.append((t + 2, 'grab', 'off'))
+        clean = [f'kill @e[tag={tag}]']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': t + 5, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+def in_boat(seed):
+    # 12-29, the second half of ManInMyVan's answer: "the boat pushing you around while you're inside of the collision box". Somebody puts boats right on top of them, six times.
+    # seed % 4: 0 while they stand still, 1 while they walk, 2 in water one block deep, 3 two or three boats at once in a sprint with jumps. Nothing may flag
+    def make(client):
+        rng = random.Random(33_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag, kind = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'ib{client}', seed % 4
+        build = [('fill', (-12, 0, -12, 12, 0, 12), 'smooth_stone')]
+        if kind == 2: build += [('fill', (-8, 0, -8, 8, 0, 8), 'water'), ('fill', (-8, -1, -8, 8, -1, 8), 'smooth_stone')]
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 4.5} 0 0')]
+        what = ('oak_boat', 'spruce_boat', 'bamboo_raft', 'birch_boat')
+        t = 14
+        for leg in range(6):
+            yaw = 0 if leg % 2 == 0 else 180
+            ev.append((t, 'flick', f'{yaw + rng.uniform(-20, 20):.1f} {rng.uniform(0, 25):.1f}'))
+            at = t + rng.randint(3, 12)
+            for i in range(rng.randint(2, 3) if kind == 3 else 1):
+                ev.append((at + i, 'rcon', f'execute at {p} run summon minecraft:{what[(leg + i) % 4]} ~{rng.uniform(-.6, .6):.2f} ~ ~{rng.uniform(-.6, .6):.2f} {{Rotation:[{rng.randint(0, 359)}f,0f],Tags:["{tag}"]}}'))
+            go = (at + rng.randint(6, 14)) if kind == 0 else t + 1              # standing still first, then they walk out of it
+            ev += [(go, 'down', 'forward'), (t + 31, 'up', 'forward')]
+            if kind == 3 or rng.random() < .3: ev += [(go, 'down', 'sprint'), (t + 31, 'up', 'sprint')]
+            for _ in range(rng.randint(2, 4) if kind == 3 else rng.randint(0, 2)):
+                j = t + rng.randint(2, 28); ev += [(j, 'down', 'jump'), (j + rng.randint(1, 4), 'up', 'jump')]
+            ev.append((t + 33, 'rcon', f'kill @e[tag={tag}]')); t += rng.randint(37, 42)
+        ev.append((t + 2, 'grab', 'off'))
+        clean = [f'kill @e[tag={tag}]']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': t + 5, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(16):
+        for _n, _f in (('boat-roof', boat_roof), ('in-boat', in_boat)):
+            BY_NAME[f'{_n}-{_s}' + (f'-{_v}' if _v else '')] = {'make': _f(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
 def near_ride(seed):
     # 12-29, second half of near-boats: the same field of boats and shulkers, but riding over and between them. seed % 4: horse, camel (steps up 1.5), pig with its stick, strider with its stick
     def make(client):
