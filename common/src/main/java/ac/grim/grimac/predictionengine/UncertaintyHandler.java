@@ -139,6 +139,20 @@ public class UncertaintyHandler {
     public void onVelocityReset() {
         lastHardCollidingLerpingEntity.clear();
         isNearGlitchyBlock = false;
+        collidingEntities.clear();
+        collidingEntities.add(0);
+        riptideEntities.clear();
+        riptideEntities.add(0);
+        thisTickSlimeBlockUncertainty = 0;
+        nextTickSlimeBlockUncertainty = 0;
+        wasSteppingOnSlime = false;
+        isSteppingOnSlime = false;
+        wasSteppingOnBouncyBlock = false;
+        isSteppingOnBouncyBlock = false;
+        isOrWasNearGlitchyBlock = false;
+        wasZeroPointThreeVertically = false;
+        lastStuckSpeedMultiplier.clear();
+        player.pointThreeEstimator.reset3175();
         for (EvictingQueue<Double> piston : List.of(pistonX, pistonY, pistonZ)) {
             piston.clear();
             piston.add(0d);

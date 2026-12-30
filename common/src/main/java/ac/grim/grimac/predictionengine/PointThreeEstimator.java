@@ -237,6 +237,10 @@ public class PointThreeEstimator {
         gravityChanged = true;
     }
 
+    public void reset3175() {
+        isNearFluid = isNearBubbleColumn = isNearVerticalFlowingLiquid = isNearHorizontalFlowingLiquid = isNearClimbable = headHitter = false;
+    }
+
     public void endOfTickTick() {
         double movementThreshold = player.getMovementThreshold();
         float collisionBoxThreshold = (float) (movementThreshold * 2.f);
