@@ -3884,3 +3884,31 @@ def shulker_wall(seed):
 for _v in (None, *KEYS_ON):
     for _s in range(32):
         BY_NAME[f'shulker-wall-{_s}' + (f'-{_v}' if _v else '')] = {'make': shulker_wall(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
+def corner_start(seed):
+    # 12-30: two blocks exactly equally far away. Plugins teleport people to whole coordinates (a spawn at x.0 z.0), that's the corner of four blocks. The four aren't the same kind, then they walk off, sprint
+    # or jump. Eight teleports per run, a new mix every time. seed % 4: 0 packed ice and stone, 1 blue ice and stone, 2 soul sand and stone, 3 slime and stone. Nothing may flag
+    def make(client):
+        rng = random.Random(40_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, odd = f'AidanFuzz{client}', fuzz.FLOOR_Y, ('packed_ice', 'blue_ice', 'soul_sand', 'slime_block')[seed % 4]
+        ev, t = [(1, 'grab', 'on')], 6
+        for _ in range(8):
+            mix = [odd, 'smooth_stone', rng.choice([odd, 'smooth_stone']), rng.choice([odd, 'smooth_stone'])]; rng.shuffle(mix)
+            for (dx, dz), b in zip(((-1, -1), (-1, 0), (0, -1), (0, 0)), mix): ev.append((t, 'rcon', f'setblock {ox + dx} {y} {oz + dz} minecraft:{b}'))
+            yaw = rng.choice([0, 45, 90, 135, 180, -45, -90, -135]) if rng.random() < .5 else rng.randint(-179, 179)
+            ev.append((t + 2, 'rcon', f'tp {p} {ox}.0 {y + 1} {oz}.0 {yaw} 10')); go = t + 6 + rng.randint(0, 4)
+            ev += [(go, 'down', 'forward'), (go + 11, 'up', 'forward')]
+            if rng.random() < .4: ev += [(go, 'down', 'sprint'), (go + 11, 'up', 'sprint')]
+            if rng.random() < .25: ev += [(go, 'down', 'jump'), (go + 2, 'up', 'jump')]
+            t = go + 15
+        ev.append((t + 2, 'grab', 'off'))
+        clean = [f'fill {ox - 1} {y} {oz - 1} {ox} {y} {oz} minecraft:smooth_stone']
+        return {'build': [('fill', (-12, 0, -12, 12, 0, 12), 'smooth_stone')], 'effects': [], 'yaw': 0.0, 'ticks': t + 5, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(32):
+        BY_NAME[f'corner-start-{_s}' + (f'-{_v}' if _v else '')] = {'make': corner_start(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
