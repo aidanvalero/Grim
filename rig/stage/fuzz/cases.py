@@ -3577,3 +3577,38 @@ def near_boats(seed):
 for _v in (None, *KEYS_ON):
     for _s in range(32):
         BY_NAME[f'near-boats-{_s}' + (f'-{_v}' if _v else '')] = {'make': near_boats(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
+def near_ride(seed):
+    # 12-29, second half of near-boats: the same field of boats and shulkers, but riding over and between them. seed % 4: horse, camel (steps up 1.5), pig with its stick, strider with its stick
+    def make(client):
+        rng = random.Random(31_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'nr{client}'
+        what, stick = (('horse', None), ('camel', None), ('pig', 'carrot_on_a_stick'), ('strider', 'warped_fungus_on_a_stick'))[seed % 4]
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 10.5} 0 0'), (3, 'press', 'hotbar 0'), (4, 'rcon', _runner(what, tag, ox + 0.5, y + 1, oz - 8.5))]
+        if stick: ev.append((2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:{stick}'))
+        kinds = ('oak_boat', 'spruce_boat', 'bamboo_raft', 'birch_boat')
+        for i in range(8):
+            x, z = ox + rng.choice([-1.4, -0.4, 0.5, 1.4, 2.4]), oz - 4.5 + i * rng.choice([1.4, 1.9, 2.4])
+            thing = 'shulker' if seed % 8 >= 4 and i % 2 else kinds[i % 4]
+            nbt = f'{{Rotation:[{rng.randint(0, 359)}f,0f],Tags:["{tag}b"]}}' if thing != 'shulker' else f'{{NoAI:{rng.randint(0, 1)}b,Silent:1b,Invulnerable:1b,Tags:["{tag}b"]}}'
+            ev.append((4, 'rcon', f'summon minecraft:{thing} {x:.2f} {y + 1} {z:.2f} {nbt}'))
+        ev += [(14, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]'), (16, 'flick', '0.0 0.0')]
+        t = 20
+        for leg in range(5):                                                   # there and back over them. Pigs and striders walk by themselves, the others with W
+            yaw = 0 if leg % 2 == 0 else 180
+            ev.append((t, 'flick', f'{yaw + rng.uniform(-12, 12):.1f} 0.0'))
+            if not stick:
+                ev += [(t + 1, 'down', 'forward'), (t + 30, 'up', 'forward')]
+                if rng.random() < .5: j = t + rng.randint(4, 14); ev += [(j, 'down', 'jump'), (j + rng.randint(4, 12), 'up', 'jump')]
+            t += rng.randint(34, 40)
+        ev += [(t, 'down', 'sneak'), (t + 4, 'up', 'sneak'), (t + 8, 'grab', 'off')]
+        clean = [f'kill @e[tag={tag}]', f'kill @e[tag={tag}b]', f'clear {p}']
+        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': t + 11, 'events': short_way(sorted(ev, key=lambda e: e[0]))}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(24):
+        BY_NAME[f'near-ride-{_s}' + (f'-{_v}' if _v else '')] = {'make': near_ride(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
