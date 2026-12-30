@@ -59,32 +59,11 @@ public class MainSupportingBlockPosFinder {
         return data.distance == Double.POSITIVE_INFINITY ? null : new Vector3i(data.x, data.y, data.z);
     }
 
+    // Two blocks can be equally far away, the client takes the higher one in BlockPos#compareTo then
     @Contract(pure = true)
     private boolean firstHasPriorityOverSecond(int firstX, int firstY, int firstZ, int secondX, int secondY, int secondZ) {
-        // Order of loop is X, Y, and Z
-        // We prioritize lowest Y axis, then lowest X axis, then lowest Z axis
-        // Ties among the X and Z positions are broken by the order of looping being X
-        //
-        // X O O
-        // 0 X 0
-        // 0 0 X
-        // If the three blocks were this, the lowest right would win because of iteration order
-        //
-        // X 0 0
-        // 0 0 X
-        // But the upper left would win here because of prioritizing negative X and negative Z
-        if (firstY < secondY) return true;
-
-        double sumX = secondX - firstX;
-        double sumY = secondZ - firstZ;
-
-        double horizontalSumTotal = sumX + sumY;
-        if (horizontalSumTotal == 0) {
-            // If X is farther in the X direction, then it was found later and therefore won't override
-            return sumX < 0;
-        }
-
-        // Otherwise, lower X and lower Z have priority
-        return horizontalSumTotal < 0;
+        if (firstY != secondY) return firstY > secondY;
+        if (firstZ != secondZ) return firstZ > secondZ;
+        return firstX > secondX;
     }
 }
