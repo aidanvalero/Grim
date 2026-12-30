@@ -3512,3 +3512,29 @@ def sit_ride(seed):
 for _v in (None, *KEYS_ON):
     for _s in range(16):
         BY_NAME[f'sit-ride-{_s}' + (f'-{_v}' if _v else '')] = {'make': sit_ride(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
+def cart_mount(seed):
+    # 12-29, from the review of the change in his vehicle PR: sit in a minecart (the server moves it), then get on a pig (even seeds) or strider (odd) that runs, with the stick in hand.
+    # After the cart Grim took the first look on the pig for a second tick without control
+    def make(client):
+        rng = random.Random(29_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'cm{client}'
+        what, stick = ('pig', 'carrot_on_a_stick') if seed % 2 == 0 else ('strider', 'warped_fungus_on_a_stick')
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 3.5} 0 0'), (3, 'press', 'hotbar 0'), (2, 'rcon', f'item replace entity {p} hotbar.0 with minecraft:{stick}'),
+              (4, 'rcon', _runner(what, tag, ox + 0.5, y + 1, oz + 0.5)), (4, 'rcon', f'summon minecraft:minecart {ox + 3.5} {y + 1} {oz - 3.5} {{Tags:["{tag}c"]}}')]
+        ev += [(t, 'rcon', f'damage @e[tag={tag},limit=1] 1 minecraft:generic') for t in (8, 22, 72, 86, 136, 150)]
+        for start in (16, 80, 144):
+            on = start + rng.randint(8, 22)
+            ev += [(on - rng.randint(4, 8), 'rcon', f'ride {p} mount @e[tag={tag}c,limit=1]'), (on, 'rcon', f'ride {p} dismount'), (on, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]'),
+                   (on + 32, 'down', 'sneak'), (on + 36, 'up', 'sneak')]
+        ev.append((212, 'grab', 'off'))
+        clean = [f'kill @e[tag={tag}]', f'kill @e[tag={tag}c]', f'clear {p}']
+        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': 216, 'events': short_way(ev)}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(16):
+        BY_NAME[f'cart-mount-{_s}' + (f'-{_v}' if _v else '')] = {'make': cart_mount(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
