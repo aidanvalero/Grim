@@ -3538,3 +3538,42 @@ def cart_mount(seed):
 for _v in (None, *KEYS_ON):
     for _s in range(16):
         BY_NAME[f'cart-mount-{_s}' + (f'-{_v}' if _v else '')] = {'make': cart_mount(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
+def near_boats(seed):
+    # 12-29, ManInMyVan in #on-topic: how small can the room next to boats get? What an honest player does around them ON FOOT: walk and sprint along them, step onto them, jump onto and off
+    # them, stand on them while they get pushed. seed % 4: 0 boats in a row on the ground, 1 boats two high, 2 boats on water, 3 shulkers next to and under them. Nothing may flag, and the
+    # playback prints how far they were from the prediction
+    def make(client):
+        rng = random.Random(30_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag, kind = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'nb{client}', seed % 4
+        build = [('fill', (-12, 0, -12, 12, 0, 12), 'smooth_stone')]
+        if kind == 2: build += [('fill', (-6, 0, -4, 6, 0, 8), 'water'), ('fill', (-6, -1, -4, 6, -1, 8), 'smooth_stone')]
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 6.5} 0 0')]
+        what = ('oak_boat', 'spruce_boat', 'bamboo_raft', 'birch_boat')
+        for i in range(6):                                                     # a field of them to walk into, two blocks apart, some touching
+            x, z = ox + rng.choice([-1.2, -0.2, 0.5, 1.2, 2.0]), oz - 2.5 + i * rng.choice([1.3, 1.7, 2.1])
+            thing = 'shulker' if kind == 3 and i % 2 else what[i % 4]
+            nbt = f'{{Rotation:[{rng.randint(0, 359)}f,0f],Tags:["{tag}"]}}' if thing != 'shulker' else f'{{NoAI:{rng.randint(0, 1)}b,Silent:1b,Invulnerable:1b,Tags:["{tag}"]}}'
+            ev.append((4, 'rcon', f'summon minecraft:{thing} {x:.2f} {y + 1} {z:.2f} {nbt}'))
+            if kind == 1 and i % 2 == 0: ev.append((6, 'rcon', f'summon minecraft:{what[(i + 1) % 4]} {x:.2f} {y + 2} {z:.2f} {{Tags:["{tag}"]}}'))
+        t = 16
+        for leg in range(5):                                                   # there and back, mostly forward, some strafing, jumping now and then
+            yaw = 0 if leg % 2 == 0 else 180
+            ev += [(t, 'flick', f'{yaw + rng.uniform(-14, 14):.1f} {rng.uniform(0, 25):.1f}'), (t + 1, 'down', 'forward')]
+            if rng.random() < .5: ev += [(t + 1, 'down', 'sprint'), (t + 26, 'up', 'sprint')]
+            for _ in range(rng.randint(0, 4)):
+                j = t + rng.randint(2, 28); ev += [(j, 'down', 'jump'), (j + rng.randint(1, 5), 'up', 'jump')]
+            if rng.random() < .5: s, k = t + rng.randint(3, 18), rng.choice(['left', 'right']); ev += [(s, 'down', k), (s + rng.randint(3, 9), 'up', k)]
+            if rng.random() < .3: s = t + rng.randint(4, 20); ev += [(s, 'down', 'sneak'), (s + 6, 'up', 'sneak')]
+            ev += [(t + 32, 'up', 'forward')]; t += rng.randint(36, 42)
+        ev.append((t + 2, 'grab', 'off'))
+        clean = [f'kill @e[tag={tag}]']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': t + 5, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(32):
+        BY_NAME[f'near-boats-{_s}' + (f'-{_v}' if _v else '')] = {'make': near_boats(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
