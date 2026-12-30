@@ -142,16 +142,22 @@ public class MovementCheckRunner extends GrimProcessor {
                 }
 
                 final TeleportData teleport = update.getTeleportData();
-                final boolean resetX = setback != null || !teleport.keepsVelocityX(player);
-                final boolean resetY = setback != null || !teleport.keepsVelocityY(player);
-                final boolean resetZ = setback != null || !teleport.keepsVelocityZ(player);
+                // Plugin teleports have a setback here too, only ours come with a velocity
+                final boolean ours = setback != null && setback.getVelocity() != null;
+                final boolean resetX = ours || !teleport.keepsVelocityX(player);
+                final boolean resetY = ours || !teleport.keepsVelocityY(player);
+                final boolean resetZ = ours || !teleport.keepsVelocityZ(player);
                 player.checkManager.get(SneakingEstimator.class).onVelocityReset(resetX, resetZ);
                 if (resetY) {
                     player.uncertaintyHandler.onGroundUncertain = false;
                     player.uncertaintyHandler.lastPacketWasGroundPacket = false;
                 }
                 if (resetX && resetY && resetZ) {
-                    player.uncertaintyHandler.lastHardCollidingLerpingEntity.clear();
+                    player.uncertaintyHandler.onVelocityReset();
+                    player.likelyKB = null;
+                    player.firstBreadKB = null;
+                    player.likelyExplosions = null;
+                    player.firstBreadExplosion = null;
                 }
             }
         }
