@@ -3652,6 +3652,38 @@ for _v in (None, *KEYS_ON):
             BY_NAME[f'{_n}-{_s}' + (f'-{_v}' if _v else '')] = {'make': _f(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
 
 
+def boat_ram(seed):
+    # 12-30, ManInMyVan in #on-topic: "does the boat moving into you push you differently than normal entities? i.e. one player rides a boat into another player". A boat slides over blue ice into a
+    # player, six times, .4 to 2 blocks a tick. seed % 4: 0 they stand still, 1 they walk at it, 2 they jump, 3 somebody sits in it. Nothing may flag
+    def make(client):
+        rng = random.Random(34_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag, kind = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'rm{client}', seed % 4
+        build = [('fill', (-12, 0, -12, 12, 0, 12), 'blue_ice'), ('fill', (-2, 0, -2, 2, 0, 2), 'smooth_stone')]
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} 0 0')]
+        what = ('oak_boat', 'spruce_boat', 'bamboo_raft', 'birch_boat')
+        t = 14
+        for hit in range(6):
+            side = rng.choice([1, -1]); speed = rng.choice([.4, .8, 1.3, 2.0]); away = 8 if speed > .5 else 4
+            rider = ',Passengers:[{id:"minecraft:zombie",NoAI:1b,Silent:1b,Tags:["%s"]}]' % tag if kind == 3 else ''
+            ev.append((t, 'flick', f'{(180 if side > 0 else 0) + rng.uniform(-15, 15):.1f} {rng.uniform(0, 20):.1f}'))   # they look at where it comes from
+            ev.append((t + 1, 'rcon', f'execute at {p} run summon minecraft:{what[hit % 4]} ~{rng.uniform(-.7, .7):.2f} ~ ~{away * side} {{Motion:[0.0,0.0,{-speed * side}],Rotation:[{rng.randint(0, 359)}f,0f],Tags:["{tag}"]{rider}}}'))
+            there = t + 2 + int(away / speed)                                  # about when it arrives
+            if kind == 1 or kind == 3 and hit % 2: ev += [(max(t + 2, there - 8), 'down', 'forward'), (there + 6, 'up', 'forward')]
+            if kind == 2: ev += [(max(t + 2, there - rng.randint(1, 7)), 'down', 'jump'), (there + rng.randint(0, 6), 'up', 'jump')]
+            ev.append((there + 16, 'rcon', f'kill @e[tag={tag}]')); ev.append((there + 17, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5}'))
+            t = there + 22
+        ev.append((t + 2, 'grab', 'off'))
+        clean = [f'kill @e[tag={tag}]']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': t + 5, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(16):
+        BY_NAME[f'boat-ram-{_s}' + (f'-{_v}' if _v else '')] = {'make': boat_ram(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
 def near_ride(seed):
     # 12-29, second half of near-boats: the same field of boats and shulkers, but riding over and between them. seed % 4: horse, camel (steps up 1.5), pig with its stick, strider with its stick
     def make(client):
