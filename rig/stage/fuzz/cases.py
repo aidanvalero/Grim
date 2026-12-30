@@ -3853,8 +3853,9 @@ def shulker_wall(seed):
             if kind == 2 and rng.random() < .8: spots.append((0, 3, z, 1))
         if kind == 2: build.append(('fill', (-1, 4, -7, 1, 4, 8), 'smooth_stone'))
         else: build += [('fill', (-3, 1, -7, -3, 4, 8), 'smooth_stone'), ('fill', (3, 1, -7, 3, 4, 8), 'smooth_stone')]
+        build += [('fill', (-3, 1, -7, 3, 4, -7), 'smooth_stone'), ('fill', (-3, 1, 8, 3, 4, 8), 'smooth_stone')]      # both ends shut, in the first version they walked off before a lid got to them
         if kind == 3: build.append(('fill', (-3, 5, -7, 3, 5, 8), 'smooth_stone')); spots += [(0, 1, z, 0) for z in (-3, 1, 5)]
-        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + (0.5 if kind == 2 else -0.6)} {y + 1} {oz - 6.4} 0 0'), (2, 'rcon', f'effect give {p} minecraft:resistance 60 4 true')]
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + (0.5 if kind == 2 else -0.65):.2f} {y + 1} {oz + rng.uniform(-5.0, -3.5):.2f} 0 0'), (2, 'rcon', f'effect give {p} minecraft:resistance 60 4 true')]
         for i, (x, h, z, face) in enumerate(spots):
             ev.append((3 + i // 5, 'rcon', f'summon minecraft:shulker {ox + x + 0.5} {y + h} {oz + z + 0.5} {{NoAI:{int(kind != 3)}b,Silent:1b,Invulnerable:1b,AttachFace:{face}b,Tags:["{tag}","{tag}{"ab"[i % 2]}"]}}'))
         if kind != 3:
