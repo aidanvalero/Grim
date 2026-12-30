@@ -275,7 +275,18 @@ public class UncertaintyHandler {
         return 0;
     }
 
+    /**
+     * Riders need more room near boats and shulkers. An animal that walks over a boat counts as in the air for us, so every step is off
+     */
+    public boolean isRidingNearHardCollision() {
+        return (player.inVehicle() || lastVehicleSwitch.hasOccurredSince(3)) && lastHardCollidingLerpingEntity.hasOccurredSince(3);
+    }
+
     public double reduceOffset(double offset) {
+        if (isRidingNearHardCollision()) {
+            offset -= 1.2;
+        }
+
         if (player.uncertaintyHandler.isOrWasNearGlitchyBlock) {
             offset -= 0.25;
         }
