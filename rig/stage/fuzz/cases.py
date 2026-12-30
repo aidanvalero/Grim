@@ -3835,3 +3835,51 @@ def held_walk(seed):
 for _v in (None, *KEYS_ON):
     for _s in range(16):
         BY_NAME[f'held-walk-{_s}' + (f'-{_v}' if _v else '')] = {'make': held_walk(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
+def shulker_wall(seed):
+    # 12-30, before the room next to boats and shulkers gets smaller: in End cities they sit on the walls, so the lid opens sideways into you, near-boats only had them on the floor. On foot right next to
+    # them, pressing against them, standing and jumping there while they open and close. seed % 4: 0 one wall of them, two high, 1 both walls, one block between the open lids, 2 on the ceiling right over
+    # the head, 3 real ones with AI on the walls and the floor, they shoot (levitation). Nothing may flag
+    def make(client):
+        rng = random.Random(39_224_000 + seed)
+        ox, oz = fuzz.origin(client)
+        p, y, tag, kind = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'sw{client}', seed % 4
+        build, spots = [('fill', (-12, 0, -12, 12, 0, 12), 'smooth_stone')], []   # spots: x, y, z and the side they hold on to (0 below, 1 above, 4 west, 5 east)
+        for z in range(-5, 7):
+            for h in (1, 2):
+                if kind != 2 and rng.random() < .7: spots.append((-2, h, z, 4))
+                if kind in (1, 3) and rng.random() < .7: spots.append((2, h, z, 5))
+            if kind == 2 and rng.random() < .8: spots.append((0, 3, z, 1))
+        if kind == 2: build.append(('fill', (-1, 4, -7, 1, 4, 8), 'smooth_stone'))
+        else: build += [('fill', (-3, 1, -7, -3, 4, 8), 'smooth_stone'), ('fill', (3, 1, -7, 3, 4, 8), 'smooth_stone')]
+        if kind == 3: build.append(('fill', (-3, 5, -7, 3, 5, 8), 'smooth_stone')); spots += [(0, 1, z, 0) for z in (-3, 1, 5)]
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + (0.5 if kind == 2 else -0.6)} {y + 1} {oz - 6.4} 0 0'), (2, 'rcon', f'effect give {p} minecraft:resistance 60 4 true')]
+        for i, (x, h, z, face) in enumerate(spots):
+            ev.append((3 + i // 5, 'rcon', f'summon minecraft:shulker {ox + x + 0.5} {y + h} {oz + z + 0.5} {{NoAI:{int(kind != 3)}b,Silent:1b,Invulnerable:1b,AttachFace:{face}b,Tags:["{tag}","{tag}{"ab"[i % 2]}"]}}'))
+        if kind != 3:
+            for g in 'ab':                                                     # half of them each, a lid takes 20 ticks to open all the way
+                t, up = rng.randint(14, 24), False
+                while t < 200: up = not up; ev.append((t, 'rcon', f'execute as @e[tag={tag}{g}] run data merge entity @s {{Peek:{100 if up else 0}b}}')); t += rng.randint(6, 26)
+        t = 16
+        for leg in range(5):                                                   # there and back, leaning into the wall with the shulkers
+            lean = rng.uniform(-8, 8) if kind == 2 else rng.uniform(12, 55) * (1 if kind == 0 else rng.choice([1, -1]))
+            ev.append((t, 'flick', f'{lean if leg % 2 == 0 else 180 - lean:.1f} {rng.uniform(0, 25):.1f}'))
+            a, end = t + 1, t + 33
+            while a < end - 2:                                                 # some steps, then they stand there for a bit
+                e = min(a + rng.randint(4, 14), end); ev += [(a, 'down', 'forward'), (e, 'up', 'forward')]
+                if rng.random() < .35: ev += [(a, 'down', 'sprint'), (e, 'up', 'sprint')]
+                a = e + rng.randint(2, 9)
+            for _ in range(rng.randint(0, 3)):
+                j = t + rng.randint(2, 28); ev += [(j, 'down', 'jump'), (j + rng.randint(1, 5), 'up', 'jump')]
+            if rng.random() < .3: s = t + rng.randint(4, 20); ev += [(s, 'down', 'sneak'), (s + 6, 'up', 'sneak')]
+            t += rng.randint(36, 42)
+        ev.append((t + 2, 'grab', 'off'))
+        clean = [f'kill @e[tag={tag}]', f'effect clear {p}']
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': t + 5, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(32):
+        BY_NAME[f'shulker-wall-{_s}' + (f'-{_v}' if _v else '')] = {'make': shulker_wall(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
