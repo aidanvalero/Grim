@@ -3922,13 +3922,13 @@ for _v in KEYS_ON:                                                             #
 BACK_KEYS = (('forward',), ('forward', 'sprint'), ('forward', 'left'), ('forward', 'sneak'), ('back',), ('right',), ('forward', 'sprint', 'jump'), ('forward', 'sprint', 'right'))
 
 
-def tp_back(seed):
+def tp_back(seed, tps=True):
     # 12-31, Jim on #3108: with ping one teleport is enough. The server puts them where it has them, but the client has already sent its next step. It takes the same step again and doesn't send that one twice.
     # One /tp @s ~ ~ ~ (keeps their speed) every 22 to 36 ticks, far enough apart that they have nothing to do with each other
     def make(client):
         r = random.Random(39_231_000 + seed); ox, oz = fuzz.origin(client); p, y, keys = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, BACK_KEYS[seed % 8]
         ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y} {oz - 4.5} 180 10')] + [(12, 'down', k) for k in keys]; t = 36 + r.randint(0, 6)
-        while t < 226: ev.append((t, 'rcon', f'execute as {p} at {p} run tp @s ~ ~ ~')); t += r.randint(22, 36)
+        while tps and t < 226: ev.append((t, 'rcon', f'execute as {p} at {p} run tp @s ~ ~ ~')); t += r.randint(22, 36)
         ev += [(236, 'up', k) for k in keys] + [(238, 'grab', 'off')]
         lane = [('fill', (-2, 1, -40, 2, 6, -4), 'air'), ('fill', (-2, 0, -40, 2, 0, -4), 'grass_block')]
         return {'build': lane, 'effects': [], 'yaw': 180.0, 'ticks': 242, 'events': sorted(ev, key=lambda e: e[0])}, [f'clear {p}'], [f'tp {p} {ox + 0.5} {y} {oz + 0.5} 0 0']
@@ -3937,6 +3937,7 @@ def tp_back(seed):
 
 for _v in (None, *KEYS_ON, '1.20.1', '1.20.4', '1.18.2'):
     for _s in range(16):
+        BY_NAME[f'walk-far-{_s}' + (f'-{_v}' if _v else '')] = {'make': tp_back(_s, False), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})   # for a build with forced setbacks
         BY_NAME[f'tp-back-{_s}' + (f'-{_v}' if _v else '')] = {'make': tp_back(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
 
 
