@@ -8,18 +8,22 @@ import com.github.retrooper.packetevents.util.Vector3d;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * 1.17+ clients put a shulker on the block grid as soon as they have the packet. It matters for plugins like GSit, which
- * hold one between two blocks to keep people crawling.
+ * 1.17+ clients put a shulker on the block grid as soon as they have the packet. GSit holds one between two blocks to keep
+ * people crawling.
+ * Older clients only go by the attach position in its metadata. 1.17+ servers don't have that anymore, so for them it
+ * stays where it spawned.
  */
 public final class ShulkerInterpolation implements EntityInterpolation {
 
     private final PacketEntity entity;
+    private final boolean staysAtSpawn;
     private @Nullable SimpleCollisionBox oldPosition; // they might not have the packet yet
     private SimpleCollisionBox position;
 
-    public ShulkerInterpolation(PacketEntity entity) {
+    public ShulkerInterpolation(PacketEntity entity, SimpleCollisionBox spawn, boolean staysAtSpawn) {
         this.entity = entity;
-        this.position = getGridPosition();
+        this.staysAtSpawn = staysAtSpawn;
+        this.position = staysAtSpawn ? spawn : getGridPosition();
     }
 
     private SimpleCollisionBox getGridPosition() {
@@ -32,8 +36,9 @@ public final class ShulkerInterpolation implements EntityInterpolation {
 
     @Override
     public void begin(@Nullable PositionPath path, boolean relative, boolean hasPos, double packetX, double packetY, double packetZ, @Nullable Float yaw, @Nullable Float pitch, boolean positionSync, int transaction) {
+        if (staysAtSpawn || !hasPos) return;
         oldPosition = position;
-        if (hasPos) position = getGridPosition();
+        position = getGridPosition();
     }
 
     @Override
