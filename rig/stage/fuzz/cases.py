@@ -3959,7 +3959,8 @@ POS_BEFORE = ['scoreboard objectives add px dummy', 'scoreboard objectives add p
 
 # 12-31: Nexo and CraftEngine make furniture solid with invisible shulkers without AI. They sit on an item display, so they
 # can be anywhere and have any size (CraftEngine's ShulkerFurnitureHitbox: display, shulker, set passengers, scale)
-def furniture(client, parts, jump=60, jumps=1, start=-3.5, after=40, sneak=None, ghast=None):
+# Older ones put them on armor stands: a marker is 0 by 0, a normal one 1.975 high (the seat is at the top since 1.20.2, at 3/4 before)
+def furniture(client, parts, jump=60, jumps=1, start=-3.5, after=40, sneak=None, ghast=None, on='display'):
     #   parts = [(up, along, scale, peek, face)], face 0 = the lid opens up, 1 = down
     ox, oz = fuzz.origin(client)
     p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, f'furn{client}'
@@ -3976,7 +3977,8 @@ def furniture(client, parts, jump=60, jumps=1, start=-3.5, after=40, sneak=None,
     for up, along, scale, peek, face in parts:
         nbt = (f'{{NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Peek:{peek}b,AttachFace:{face}b,Tags:["{tag}"],'
                f'id:"minecraft:shulker",attributes:[{{id:"minecraft:scale",base:{scale}}}]}}')
-        before += [f'summon minecraft:item_display {ox + 0.5} {y + up} {oz + 0.5 + along} {{Tags:["{tag}"],Passengers:[{nbt}]}}']
+        under = {'display': ('item_display', 0, ''), 'marker': ('armor_stand', 0, 'Marker:1b,NoGravity:1b,Invisible:1b,Invulnerable:1b,'), 'stand': ('armor_stand', -1.975, 'NoGravity:1b,Invisible:1b,Invulnerable:1b,')}[on]
+        before += [f'summon minecraft:{under[0]} {ox + 0.5} {y + up + under[1]} {oz + 0.5 + along} {{{under[2]}Tags:["{tag}"],Passengers:[{nbt}]}}']
     if ghast:
         up, along, scale = ghast
         before += [f'summon minecraft:happy_ghast {ox + 0.5} {y + up} {oz + 0.5 + along} {{NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:["{tag}"],attributes:[{{id:"minecraft:scale",base:{scale}}}]}}']
@@ -4004,8 +4006,10 @@ FURNITURE = {
     'ghast': dict(parts=[], ghast=(0, 0, 0.25)),
     'lamp-open': dict(parts=[(2.7, 0.5 * i, 0.5, 100, 1) for i in range(6)], jump=42, jumps=3),
 }
+for _o in ('marker', 'stand'):
+    for _k in ('block', 'block-off', 'chair', 'table', 'lamp', 'sneak'): FURNITURE[f'{_o}-{_k}'] = FURNITURE[_k] | {'on': _o}
 for _k, _a in FURNITURE.items():
     BY_NAME[f'furniture-{_k}'] = {'make': lambda c, a=_a: furniture(c, **a), 'expect': '0 on every build: honest player at plugin furniture'}
-    for _v in ('1.21.11', '1.21.8', '1.21.4', '1.21.1'):
+    for _v in ('1.21.11', '1.21.8', '1.21.4', '1.21.1', '1.20.1', '1.18.1'):
         BY_NAME[f'furniture-{_k}-{_v}'] = {'make': lambda c, a=_a: furniture(c, **a), 'version': _v,
                                            'expect': f'0 on every build: furniture-{_k} on a {_v} client'}
