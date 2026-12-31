@@ -1,5 +1,6 @@
 package ac.grim.grimac.utils.latency;
 
+import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.checks.GrimProcessor;
 import ac.grim.grimac.checks.type.PacketReceiveListener;
 import ac.grim.grimac.checks.type.PacketSendListener;
@@ -294,6 +295,30 @@ public class CompensatedInventory extends GrimProcessor implements PacketReceive
         }
     }
 
+    public void tickServerUse() {
+        final int transaction = player.packetStateData.serverUseTransaction;
+        if (transaction == -1 || !player.isResetItemUsageOnItemDesync()
+                || player.platformPlayer == null
+                || player.packetStateData.isSlowedByUsingItem()
+                || player.lastTransactionReceived.get() >= transaction
+                || GrimAPI.INSTANCE.getTickManager().currentTick < player.packetStateData.serverUseDeadline) {
+            return;
+        }
+
+        player.packetStateData.serverUseTransaction = -1;
+        GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
+                GrimAPI.INSTANCE.getGrimPlugin(),
+                player.platformPlayer,
+                () -> GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer)
+        );
+    }
+
+    public void markHandAsDesynced(InteractionHand hand) {
+        inventory.getInventoryStorage().handleClientClaimedSlotSet(hand == InteractionHand.MAIN_HAND
+                ? Inventory.HOTBAR_OFFSET + player.packetStateData.lastSlotSelected
+                : Inventory.SLOT_OFFHAND);
+    }
+
     public void markSlotAsResyncing(BlockPlace place) {
         // Update held item tracking
         if (place.hand == InteractionHand.MAIN_HAND) {
@@ -388,7 +413,10 @@ public class CompensatedInventory extends GrimProcessor implements PacketReceive
             if (items.getWindowId() == 0) { // Player inventory
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
                     if (!isPacketInventoryActive) return;
-                    for (int i = 0; i < slots.size(); i++) {
+                    // Mods can add slots to the player's own inventory, Trinkets does. Theirs come after the vanilla
+                    // ones, and SET_SLOT already leaves them alone
+                    int trackedSlots = Math.min(slots.size(), inventory.getSlots().size());
+                    for (int i = 0; i < trackedSlots; i++) {
                         inventory.getSlot(i).set(slots.get(i));
                     }
                     if (items.getCarriedItem().isPresent()) {
