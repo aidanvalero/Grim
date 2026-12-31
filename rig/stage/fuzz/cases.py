@@ -627,6 +627,50 @@ def version(name):
     return (CASES.get(name) or BY_NAME.get(name) or {}).get('version', '26.3')
 
 
+# 12-31: Nexo and CraftEngine make furniture solid with invisible shulkers without AI. They sit on an item display, so they
+# can be anywhere and have any size (CraftEngine's ShulkerFurnitureHitbox: display, shulker, set passengers, scale)
+def furniture(client, parts, jump=60, jumps=1, start=-3.5, after=40):
+    #   parts = [(up, along, scale, peek, face)], face 0 = the lid opens up, 1 = down
+    ox, oz = fuzz.origin(client)
+    p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, f'furn{client}'
+    ev = [(3, 'rcon', f'tp {p} {ox + 0.5} {y} {oz + start} 0 0'), (6, 'flick', '0.0 0.0'),
+          (8, 'rcon', f'execute if entity @e[tag={tag}] run say FURNITURE c{client} ok'), (30, 'down', 'forward')]
+    for i in range(jumps):
+        ev += [(jump + 14 * i, 'down', 'jump'), (jump + 3 + 14 * i, 'up', 'jump')]
+    end = jump + 14 * (jumps - 1) + after
+    ev += [(end, 'up', 'forward')] + pos_log(p, (29, jump - 2, jump + 12, end + 2))
+    sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': end + 8, 'events': ev}
+    before = POS_BEFORE + ['gamerule spawn_mobs false', 'gamerule spawn_monsters false', 'gamerule doMobSpawning false',
+                           'difficulty easy', 'kill @e[type=minecraft:slime]', f'kill @e[tag={tag}]']
+    for up, along, scale, peek, face in parts:
+        nbt = (f'{{NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Peek:{peek}b,AttachFace:{face}b,Tags:["{tag}"],'
+               f'id:"minecraft:shulker",attributes:[{{id:"minecraft:scale",base:{scale}}}]}}')
+        before += [f'summon minecraft:item_display {ox + 0.5} {y + up} {oz + 0.5 + along} {{Tags:["{tag}"],Passengers:[{nbt}]}}']
+    return sc, before, [f'execute as @e[tag={tag},type=minecraft:shulker] run ride @s dismount',
+                        f'execute as @e[tag={tag}] at @s run tp @s ~ ~ ~-24', f'kill @e[tag={tag}]']
+
+
+FURNITURE = {
+    # one block, right on the grid and in between: into its side, onto it, across and off
+    'block': dict(parts=[(0, 0, 1.0, 0, 0)]),
+    'block-off': dict(parts=[(0.25, 0.3, 0.8, 0, 0)]),
+    # a chair is low enough to step up without a jump
+    'chair': dict(parts=[(0, 0, 0.5, 0, 0)]),
+    # a long table, 0.9 high, three next to each other
+    'table': dict(parts=[(0.4, 0.5 * i, 0.5, 0, 0) for i in range(3)]),
+    # half open, 1.5 high: nobody gets onto it, only against it
+    'open': dict(parts=[(0, 0, 1.0, 50, 0)], jumps=3),
+    # a lamp from the ceiling, bottom at 2.2: under it and jumping against it
+    'lamp': dict(parts=[(2.2, 0.5 * i, 0.5, 0, 0) for i in range(6)], jump=42, jumps=3),
+    'lamp-open': dict(parts=[(2.7, 0.5 * i, 0.5, 100, 1) for i in range(6)], jump=42, jumps=3),
+}
+for _k, _a in FURNITURE.items():
+    BY_NAME[f'furniture-{_k}'] = {'make': lambda c, a=_a: furniture(c, **a), 'expect': '0 on every build: honest player at plugin furniture'}
+    for _v in ('1.21.8', '1.21.4', '1.21.1'):
+        BY_NAME[f'furniture-{_k}-{_v}'] = {'make': lambda c, a=_a: furniture(c, **a), 'version': _v,
+                                           'expect': f'0 on every build: furniture-{_k} on a {_v} client'}
+
+
 def pick(spec):
     names = list(CASES)
     if not spec:
