@@ -599,11 +599,6 @@ public class PredictionEngine {
             bonusY += 0.1;
         }
 
-        if (player.uncertaintyHandler.isRidingNearHardCollision()) {
-            additionHorizontal += 0.1;
-            bonusY += 0.1;
-        }
-
         // The server keeps throwing old clients out of shulkers they don't know about. Their first step after a teleport
         // isn't sent if it ends where the last one they sent did, and then the next one has both
         if (!player.supportsEndTick() && player.uncertaintyHandler.lastTeleportTicks.hasOccurredSince(0)
@@ -763,7 +758,7 @@ public class PredictionEngine {
         //
         // Or the player is switching in and out of controlling a vehicle, in which friction messes it up
         //
-        if (player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(0) || player.uncertaintyHandler.isRidingNearHardCollision() || (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13) && vector.vector.getY() > 0 && vector.isZeroPointZeroThree() && !Collisions.isEmpty(player, GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.lastX, vector.vector.getY() + player.lastY + 0.6, player.lastZ, 0.6f, 1.26f)))) {
+        if (player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(0) || (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13) && vector.vector.getY() > 0 && vector.isZeroPointZeroThree() && !Collisions.isEmpty(player, GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.lastX, vector.vector.getY() + player.lastY + 0.6, player.lastZ, 0.6f, 1.26f)))) {
             box.expandToAbsoluteCoordinates(0, 0, 0);
         } else if (player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(3)) {
             boolean canStop = player.uncertaintyHandler.isStoppedByEntity(vector.vector.getY() <= 0, Math.max(0, vector.vector.getY()));

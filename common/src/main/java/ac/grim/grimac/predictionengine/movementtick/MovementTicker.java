@@ -213,6 +213,13 @@ public class MovementTicker {
             calculatedOnGround = true;
         }
 
+        // Boats and shulkers aren't part of our collisions, but animals walk over them like over the ground
+        final double movedY = player.actualMovement.getY();
+        final boolean isFalling = movedY < 0 && movedY <= player.startTickClientVel.getY() + SimpleCollisionBox.COLLISION_EPSILON;
+        if (player.inVehicle() && inputVel.getY() <= 0 && !isFalling && player.uncertaintyHandler.isStoppedByEntity(true)) {
+            calculatedOnGround = true;
+        }
+
         // We can't tell the difference between stepping and swim hopping, so just let the player's onGround status be the truth
         // Pistons/shulkers are a bit glitchy so just trust the client when they are affected by them
         // The player's onGround status isn't given when riding a vehicle, so we don't have a choice in whether we calculate or not
