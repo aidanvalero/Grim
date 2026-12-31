@@ -41,6 +41,7 @@ import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3f;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.configuration.client.WrapperConfigClientPluginMessage;
 import com.github.retrooper.packetevents.wrapper.play.client.*;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAcknowledgeBlockChanges;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetSlot;
@@ -167,7 +168,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
     }
 
-    public static void handleQueuedBreaks(@NotNull GrimPlayer player, boolean hasLook, float pitch, float yaw, long now) {
+    public static void handleQueuedBreaks(@NotNull GrimPlayer player, boolean hasLook, float pitch, float yaw) {
         Objects.requireNonNull(player, "player");
 
         BlockBreak blockBreak;
@@ -187,10 +188,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
                 player.z = posFromVehicle.getZ();
             }
 
-            // Less than 15 milliseconds ago means this is likely (fix all look vectors being a tick behind server sided)
-            // Or mojang had the idle packet... for the 1.7/1.8 clients
-            // No idle packet on 1.9+
-            if ((now - player.lastBlockBreak < 15 || player.getClientVersion().isOlderThan(ClientVersion.V_1_9)) && hasLook) {
+            // The client dug with this look, or with the one before it if it sent nothing on that tick. How far apart the
+            // two packets got here doesn't tell which, and RotationBreak tries both
+            if (hasLook) {
                 player.yaw = yaw;
                 player.pitch = pitch;
             }
@@ -459,6 +459,22 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
     }
 
+    public static boolean isNonVanillaPluginMessage(@NotNull PacketReceiveEvent event) {
+        if (event.getPacketType() == PacketType.Play.Client.PLUGIN_MESSAGE) {
+            WrapperPlayClientPluginMessage wrapper = new WrapperPlayClientPluginMessage(event);
+            return isNonVanillaPluginMessageChannel(wrapper.getChannelName());
+        } else if (event.getPacketType() == PacketType.Configuration.Client.PLUGIN_MESSAGE) {
+            WrapperConfigClientPluginMessage wrapper = new WrapperConfigClientPluginMessage(event);
+            return isNonVanillaPluginMessageChannel(wrapper.getChannelName());
+        } else {
+            return false;
+        }
+    }
+
+    public static boolean isNonVanillaPluginMessageChannel(@NotNull String channel) {
+        return !channel.startsWith("minecraft:") && !channel.startsWith("MC|");
+    }
+
     @Override
     public void onPacketReceive(@NotNull PacketReceiveEvent event) {
         if (event.getConnectionState() != ConnectionState.PLAY) {
@@ -467,6 +483,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
             GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
             if (player == null) return;
+
+            if (isNonVanillaPluginMessage(event)) return; // we don't care about this packet
+
             player.checkManager.onPacketReceive(event);
             return;
         }
@@ -479,6 +498,8 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
         if (player == null) return;
+
+        if (isNonVanillaPluginMessage(event)) return; // we don't care about this packet
 
         // Determine if teleport BEFORE we call the pre-prediction vehicle
         if (event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE) {
@@ -516,16 +537,13 @@ public class CheckManagerListener extends PacketListenerAbstract {
             teleportData = !TELEPORT_CONTAINS_POSITION && flying.hasPositionChanged() && flying.hasRotationChanged() ? player.getSetbackTeleportUtil().checkTeleportQueue(position.getX(), position.getY(), position.getZ(), location.getYaw(), location.getPitch()) : new TeleportAcceptData();
             player.packetStateData.lastPacketWasTeleport = teleportData.isTeleport();
 
-            if (flying.hasRotationChanged() && !flying.hasPositionChanged() && !flying.isOnGround() && !flying.isHorizontalCollision()) {
-                RotationData data = player.pendingRotations.peek();
-
-                if (data != null && data.transaction() == player.getLastTransactionReceived()) {
-                    player.pendingRotations.remove();
-                    if (data.allowRotation(location.getYaw(), location.getPitch())) {
-                        player.packetStateData.lastPacketWasTeleport = true;
-                    } else {
-                        player.checkManager.get(BadPacketsB.class).flag();
-                    }
+            RotationData pendingRotation = player.getPendingRotation(flying);
+            if (pendingRotation != null) {
+                player.pendingRotations.remove();
+                if (pendingRotation.allowRotation(location.getYaw(), location.getPitch())) {
+                    player.packetStateData.lastPacketWasTeleport = true;
+                } else {
+                    player.checkManager.get(BadPacketsB.class).flag();
                 }
             }
 
@@ -704,7 +722,11 @@ public class CheckManagerListener extends PacketListenerAbstract {
                     // released while standing still has to reach the pose here or the next move uses a stale hitbox
                     PlayerBaseTick.updatePlayerPose(player);
                     player.wasSneaking = player.isSneaking;
+                    Collisions.updateStuckSpeed(player);
                 }
+
+                player.lastTickYaw = player.yaw;
+                player.lastTickPitch = player.pitch;
             }
             player.packetStateData.didSendMovementBeforeTickEnd = false;
         }
@@ -783,8 +805,8 @@ public class CheckManagerListener extends PacketListenerAbstract {
         if (!player.isIgnoreDuplicatePacketRotation()) {
             final float clampedPitch = GrimMath.clamp(pitch, -90, 90);
             if (player.yaw != yaw || player.pitch != clampedPitch) {
-                player.lastYaw = player.yaw;
-                player.lastPitch = player.pitch;
+                player.lastYaw = player.lastTickYaw = player.yaw;
+                player.lastPitch = player.lastTickPitch = player.pitch;
             }
 
             // Take the pitch and yaw, just in case we were wrong about this being a duplicate packet
@@ -837,6 +859,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(teleportData, "teleportData");
 
+        player.lastTickYaw = player.yaw;
+        player.lastTickPitch = player.pitch;
+
         long now = System.currentTimeMillis();
 
         if (!hasPosition) {
@@ -859,7 +884,8 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
 
         CheckManagerListener.handleQueuedPlaces(player, hasLook, pitch, yaw, now);
-        CheckManagerListener.handleQueuedBreaks(player, hasLook, pitch, yaw, now);
+        CheckManagerListener.handleQueuedBreaks(player, hasLook, pitch, yaw);
+        player.sneakOffset = player.packetStateData.lastPacketWasTeleport ? 0 : (player.isSneaking ? 0.2f : player.sneakOffset) * 0.4f;
 
         // We can set the new pos after the places
         if (hasPosition) {
@@ -949,8 +975,6 @@ public class CheckManagerListener extends PacketListenerAbstract {
     private static void handleDigging(@NotNull GrimPlayer player, @NotNull PacketReceiveEvent event) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(event, "event");
-
-        player.lastBlockBreak = System.currentTimeMillis();
 
         final WrapperPlayClientPlayerDigging packet = new WrapperPlayClientPlayerDigging(event);
         final DiggingAction action = packet.getAction();
