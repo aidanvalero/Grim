@@ -3927,11 +3927,12 @@ def tp_back(seed, tps=True):
     # One /tp @s ~ ~ ~ (keeps their speed) every 22 to 36 ticks, far enough apart that they have nothing to do with each other
     def make(client):
         r = random.Random(39_231_000 + seed); ox, oz = fuzz.origin(client); p, y, keys = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, BACK_KEYS[seed % 8]
-        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y} {oz - 4.5} 180 10')] + [(12, 'down', k) for k in keys]; t = 36 + r.randint(0, 6)
+        yaw = 0 if 'back' in keys else 90 if keys == ('right',) else 225 if 'left' in keys else 135 if 'right' in keys else 180   # whatever they press, it goes along the lane
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y} {oz - 4.5} {yaw} 10')] + [(12, 'down', k) for k in keys]; t = 36 + r.randint(0, 6)
         while tps and t < 226: ev.append((t, 'rcon', f'execute as {p} at {p} run tp @s ~ ~ ~')); t += r.randint(22, 36)
         ev += [(236, 'up', k) for k in keys] + [(238, 'grab', 'off')]
-        lane = [('fill', (-2, 1, -40, 2, 6, -4), 'air'), ('fill', (-2, 0, -40, 2, 0, -4), 'grass_block')]
-        return {'build': lane, 'effects': [], 'yaw': 180.0, 'ticks': 242, 'events': sorted(ev, key=lambda e: e[0])}, [f'clear {p}'], [f'tp {p} {ox + 0.5} {y} {oz + 0.5} 0 0']
+        lane = [('fill', (-8, 1, -90, 8, 6, -3), 'air'), ('fill', (-8, 0, -90, 8, 0, -3), 'stone')]
+        return {'build': lane, 'effects': [], 'yaw': float(yaw), 'ticks': 242, 'events': sorted(ev, key=lambda e: e[0])}, [f'clear {p}'], [f'tp {p} {ox + 0.5} {y} {oz + 0.5} 0 0']
     return make
 
 
