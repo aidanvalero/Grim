@@ -101,7 +101,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         if (requiredSetBack != null) requiredSetBack.tick();
         if (predictionComplete.isChecked() && !predictionComplete.getData().isTeleport() && !player.inVehicle()
                 && requiredSetBack != null && requiredSetBack.isComplete() && requiredSetBack.getTicksComplete() > 1 && --testUntilSetback <= 0) {
-            testUntilSetback = 5 + testRandom.nextInt(12);
+            testUntilSetback = 14 + testRandom.nextInt(14);
             testResync = !testResync;
             ac.grim.grimac.utils.anticheat.LogUtil.info(String.format("FORCED %s %s at %.3f,%.3f,%.3f", player.user.getName(), testResync ? "resync" : "setback", player.x, player.y, player.z));
             if (testResync) executeForceResync();
