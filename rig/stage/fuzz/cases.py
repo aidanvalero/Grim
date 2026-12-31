@@ -3960,12 +3960,16 @@ POS_BEFORE = ['scoreboard objectives add px dummy', 'scoreboard objectives add p
 # 12-31: Nexo and CraftEngine make furniture solid with invisible shulkers without AI. They sit on an item display, so they
 # can be anywhere and have any size (CraftEngine's ShulkerFurnitureHitbox: display, shulker, set passengers, scale)
 # Older ones put them on armor stands: a marker is 0 by 0, a normal one 1.975 high (the seat is at the top since 1.20.2, at 3/4 before)
-def furniture(client, parts, jump=60, jumps=1, start=-3.5, after=40, sneak=None, ghast=None, on='display'):
+def furniture(client, parts, jump=60, jumps=1, start=-3.5, after=40, sneak=None, ghast=None, on='display', move=None, walk=True, top=0):
     #   parts = [(up, along, scale, peek, face)], face 0 = the lid opens up, 1 = down
     ox, oz = fuzz.origin(client)
     p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, f'furn{client}'
-    ev = [(3, 'rcon', f'tp {p} {ox + 0.5} {y} {oz + start} 0 0'), (6, 'flick', '0.0 0.0'),
+    ev = [(3, 'rcon', f'tp {p} {ox + 0.5} {y + top} {oz + start} 0 0'), (6, 'flick', '0.0 0.0'),
           (8, 'rcon', f'execute if entity @e[tag={tag}] run say FURNITURE c{client} ok'), (30, 'down', 'forward')]
+    if not walk: ev = [e for e in ev if e[1:] != ('down', 'forward')]
+    if move:    # a platform or a train: one teleport a tick, the shulker rides along
+        what = {'display': 'item_display', 'marker': 'armor_stand', 'stand': 'armor_stand'}[on]
+        ev += [(t, 'rcon', f'execute as @e[tag={tag},type=minecraft:{what}] at @s run tp @s ~{move[2]} ~{move[3]} ~{move[4]}') for t in range(move[0], move[1])]
     for i in range(jumps):
         ev += [(jump + 14 * i, 'down', 'jump'), (jump + 3 + 14 * i, 'up', 'jump')]
     end = jump + 14 * (jumps - 1) + after
@@ -4006,6 +4010,17 @@ FURNITURE = {
     'ghast': dict(parts=[], ghast=(0, 0, 0.25)),
     'lamp-open': dict(parts=[(2.7, 0.5 * i, 0.5, 100, 1) for i in range(6)], jump=42, jumps=3),
 }
+# 3 by 3 by 3 under their feet, its top half a block above the ground
+for _o in ('display', 'marker'):
+    _p = dict(parts=[(-2.5, 0, 3.0, 0, 0)], start=0.5, jumps=0, on=_o, top=0.5)
+    FURNITURE[f'moving-{_o}-along'] = _p | {'move': (44, 104, 0, 0, 0.1), 'after': 60}                                  # walks the way it goes
+    FURNITURE[f'moving-{_o}-side'] = _p | {'move': (44, 104, 0.1, 0, 0), 'after': 60}                                   # it goes sideways under them
+    FURNITURE[f'moving-{_o}-back'] = _p | {'move': (34, 104, 0, 0, -0.2), 'after': 60, 'jumps': 3}                      # against it, with jumps
+    FURNITURE[f'moving-{_o}-stand'] = _p | {'move': (44, 104, 0, 0, 0.1), 'after': 60, 'walk': False}                   # stands still until it's gone
+    FURNITURE[f'moving-{_o}-down'] = _p | {'parts': [(1.0, 0, 3.0, 0, 0)], 'top': 4.0, 'move': (44, 74, 0, -0.1, 0), 'after': 60, 'walk': False}
+    FURNITURE[f'moving-{_o}-up'] = _p | {'move': (44, 74, 0, 0.05, 0), 'after': 60, 'walk': False}
+    FURNITURE[f'moving-{_o}-into'] = dict(parts=[(0, 4, 1.0, 0, 0)], start=0.5, jumps=0, on=_o, move=(40, 80, 0, 0, -0.15), after=60)      # drives into them, they walk against it
+    FURNITURE[f'moving-{_o}-fast'] = dict(parts=[(0, 8, 2.0, 0, 0)], start=0.5, jumps=0, on=_o, move=(40, 80, 0, 0, -0.45), after=60, walk=False)
 for _o in ('marker', 'stand'):
     for _k in ('block', 'block-off', 'chair', 'table', 'lamp', 'sneak'): FURNITURE[f'{_o}-{_k}'] = FURNITURE[_k] | {'on': _o}
 for _k, _a in FURNITURE.items():
