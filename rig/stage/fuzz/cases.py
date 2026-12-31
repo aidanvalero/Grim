@@ -3919,14 +3919,14 @@ for _v in KEYS_ON:                                                             #
         for _s in range(16): BY_NAME.setdefault(f'{_n}-{_s}-{_v}', {'make': _f(_s), 'version': _v, 'expect': 'the same as on 26.3'})
 
 
-BACK_KEYS = (('forward',), ('forward', 'sprint'), ('forward', 'left'), ('forward', 'sneak'), ('back',), ('right',), ('forward', 'sprint', 'jump'), ('forward', 'sprint', 'right'))
+BACK_KEYS = (('forward',), ('forward', 'sprint'), ('forward', 'left'), ('forward', 'sneak'), ('back',), ('right',), ('forward', 'sprint', 'jump'), ('forward', 'sprint', 'right'), ('jump',), ('forward', 'jump'), ('forward', 'sneak', 'left'), ('back', 'jump'))
 
 
 def tp_back(seed, tps=True):
     # 12-31, Jim on #3108: with ping one teleport is enough. The server puts them where it has them, but the client has already sent its next step. It takes the same step again and doesn't send that one twice.
     # One /tp @s ~ ~ ~ (keeps their speed) every 22 to 36 ticks, far enough apart that they have nothing to do with each other
     def make(client):
-        r = random.Random(39_231_000 + seed); ox, oz = fuzz.origin(client); p, y, keys = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, BACK_KEYS[seed % 8]
+        r = random.Random(39_231_000 + seed); ox, oz = fuzz.origin(client); p, y, keys = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, BACK_KEYS[seed % 12]
         yaw = 0 if 'back' in keys else 90 if keys == ('right',) else 225 if 'left' in keys else 135 if 'right' in keys else 180   # whatever they press, it goes along the lane
         ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y} {oz - 4.5} {yaw} 10')] + [(12, 'down', k) for k in keys]; t = 36 + r.randint(0, 6)
         while tps and t < 226: ev.append((t, 'rcon', f'execute as {p} at {p} run tp @s ~ ~ ~')); t += r.randint(22, 36)
