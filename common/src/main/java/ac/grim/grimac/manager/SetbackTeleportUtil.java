@@ -72,7 +72,6 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     private SetBackData requiredSetBack = null;
     private long lastWorldResync = 0;
     private int testUntilSetback = 40;
-    private boolean testResync = false;
     private final Random testRandom = new Random(3171);
 
     public SetbackTeleportUtil(GrimPlayer player) {
@@ -102,9 +101,11 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         if (predictionComplete.isChecked() && !predictionComplete.getData().isTeleport() && !player.inVehicle()
                 && requiredSetBack != null && requiredSetBack.isComplete() && requiredSetBack.getTicksComplete() > 1 && --testUntilSetback <= 0) {
             testUntilSetback = 14 + testRandom.nextInt(14);
-            testResync = !testResync;
-            ac.grim.grimac.utils.anticheat.LogUtil.info(String.format("FORCED %s %s at %.3f,%.3f,%.3f", player.user.getName(), "back to the last position", player.x, player.y, player.z));
-            executeNonSimulatingSetback(); // the one Timer uses
+            final int kind = testRandom.nextInt(3);
+            ac.grim.grimac.utils.anticheat.LogUtil.info(String.format("FORCED %s %s at %.3f,%.3f,%.3f", player.user.getName(), kind == 0 ? "back to the last position" : kind == 1 ? "resync" : "setback", player.x, player.y, player.z));
+            if (kind == 0) executeNonSimulatingSetback(); // the one Timer uses
+            else if (kind == 1) executeForceResync();
+            else executeViolationSetback();
         }
     }
 
