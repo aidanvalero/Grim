@@ -3510,6 +3510,15 @@ def tick_rate_steps(client, k):
     return sc, before + ([f'kill @e[tag={tag}]'] if ride else []), after + ([f'kill @e[tag={tag}]'] if ride else [])
 
 
+def tick_rate_lag(client, rate, k):
+    # 12-31: lag spikes at a low tick rate. The frame after one runs the tick that was due, and most of the next one is already waited then
+    r = random.Random(7300 + k); ev = [(1, 'grab', 'on'), (10, 'down', 'forward'), (30, 'rcon', f'tick rate {rate}')]
+    ev += [(20 + 14 * i, 'look', str(90.0 * ((i + 1) % 4))) for i in range(7)] + [(36 + 5 * i + r.randint(0, 2), 'freeze', str(r.randint(620, 960))) for i in range(14)]
+    ev += [(110, 'up', 'forward'), (111, 'rcon', 'tick rate 20')]
+    return _rate_by_client_1(client, {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 130, 'events': sorted(ev, key=lambda e: e[0])})
+
+
+BY_NAME.update({f'tickrate-2-lag-{k}': {'make': lambda c, k=k: tick_rate_lag(c, 2, k), 'expect': 'nothing may flag'} for k in range(12)})
 BY_NAME.update({f'tickrate-steps-{k}' + (f'-{v}' if v else ''): {'make': lambda c, k=k: tick_rate_steps(c, k), 'expect': 'nothing may flag'} | ({'version': v} if v else {}) for k in range(16) for v in (None, *KEYS_ON)})
 BY_NAME.update({f'tickrate-5-unfreeze-{n}' + (f'-{v}' if v else ''): {'make': lambda c, n=n: tick_rate_unfreeze(c, 5, n), 'expect': 'nothing may flag'} | ({'version': v} if v else {}) for n in (44, 57, 63) for v in (None, *KEYS_ON)})
 BY_NAME.update({f'tickrate-1-ride-{o}' + (f'-{v}' if v else ''): {'make': lambda c, o=o: tick_rate_ride(c, 1, o), 'expect': 'nothing may flag'} | ({'version': v} if v else {}) for o in (0, 2) for v in (None, *KEYS_ON)})
