@@ -629,7 +629,7 @@ def version(name):
 
 # 12-31: Nexo and CraftEngine make furniture solid with invisible shulkers without AI. They sit on an item display, so they
 # can be anywhere and have any size (CraftEngine's ShulkerFurnitureHitbox: display, shulker, set passengers, scale)
-def furniture(client, parts, jump=60, jumps=1, start=-3.5, after=40):
+def furniture(client, parts, jump=60, jumps=1, start=-3.5, after=40, sneak=None, ghast=None):
     #   parts = [(up, along, scale, peek, face)], face 0 = the lid opens up, 1 = down
     ox, oz = fuzz.origin(client)
     p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1, f'furn{client}'
@@ -638,6 +638,7 @@ def furniture(client, parts, jump=60, jumps=1, start=-3.5, after=40):
     for i in range(jumps):
         ev += [(jump + 14 * i, 'down', 'jump'), (jump + 3 + 14 * i, 'up', 'jump')]
     end = jump + 14 * (jumps - 1) + after
+    if sneak: ev += [(sneak[0], 'down', 'sneak'), (sneak[1], 'up', 'sneak')]
     ev += [(end, 'up', 'forward')] + pos_log(p, (29, jump - 2, jump + 12, end + 2))
     sc = {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': end + 8, 'events': ev}
     before = POS_BEFORE + ['gamerule spawn_mobs false', 'gamerule spawn_monsters false', 'gamerule doMobSpawning false',
@@ -646,6 +647,9 @@ def furniture(client, parts, jump=60, jumps=1, start=-3.5, after=40):
         nbt = (f'{{NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Peek:{peek}b,AttachFace:{face}b,Tags:["{tag}"],'
                f'id:"minecraft:shulker",attributes:[{{id:"minecraft:scale",base:{scale}}}]}}')
         before += [f'summon minecraft:item_display {ox + 0.5} {y + up} {oz + 0.5 + along} {{Tags:["{tag}"],Passengers:[{nbt}]}}']
+    if ghast:
+        up, along, scale = ghast
+        before += [f'summon minecraft:happy_ghast {ox + 0.5} {y + up} {oz + 0.5 + along} {{NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:["{tag}"],attributes:[{{id:"minecraft:scale",base:{scale}}}]}}']
     return sc, before, [f'execute as @e[tag={tag},type=minecraft:shulker] run ride @s dismount',
                         f'execute as @e[tag={tag}] at @s run tp @s ~ ~ ~-24', f'kill @e[tag={tag}]']
 
@@ -662,6 +666,12 @@ FURNITURE = {
     'open': dict(parts=[(0, 0, 1.0, 50, 0)], jumps=3),
     # a lamp from the ceiling, bottom at 2.2: under it and jumping against it
     'lamp': dict(parts=[(2.2, 0.5 * i, 0.5, 0, 0) for i in range(6)], jump=42, jumps=3),
+    # sneaking to the edge of one, held there, then off
+    'sneak': dict(parts=[(0, 0, 1.0, 0, 0)], after=70, sneak=(66, 112)),
+    # steps of different heights
+    'stairs': dict(parts=[(-0.25 + 0.5 * i, 0.75 * i, 0.75, 0, 0) for i in range(4)], jump=100),
+    # the other solid mob they use, only its top counts
+    'ghast': dict(parts=[], ghast=(0, 0, 0.25)),
     'lamp-open': dict(parts=[(2.7, 0.5 * i, 0.5, 100, 1) for i in range(6)], jump=42, jumps=3),
 }
 for _k, _a in FURNITURE.items():
