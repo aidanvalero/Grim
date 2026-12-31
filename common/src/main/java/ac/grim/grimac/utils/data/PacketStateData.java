@@ -77,8 +77,8 @@ public class PacketStateData {
     // same tick again ends on that position, so the client sends nothing for it. Only a tick we predicted the first
     // time: one we got wrong would be wrong again, and that would flag a tick the client never sent
     public boolean isBackWhereLastSentTickBegan() {
-        return predictedLastSentPosition && teleportedTo != null && sentOneTickFrom != null && teleportedTo.getX() == sentOneTickFrom.getX()
-                && teleportedTo.getY() == sentOneTickFrom.getY() && teleportedTo.getZ() == sentOneTickFrom.getZ();
+        return predictedLastSentPosition && teleportedTo != null && sentOneTickFrom != null
+                && teleportedTo.distanceSquared(sentOneTickFrom) < 0.0002 * 0.0002; // our setbacks simulate a step, that one can be a bit off
     }
 
     public void setSlowedByUsingItem(boolean slowedByUsingItem) {
