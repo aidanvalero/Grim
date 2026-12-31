@@ -19,7 +19,7 @@ import java.util.ArrayList;
 
 // see https://github.com/GrimAnticheat/Grim/issues/2609
 public class CompensatedTickingState extends GrimProcessor implements PreViaPacketSendListener, PrePredictionPacketReceiveListener {
-    private static final int DEFAULT_NANOS_PER_TICK = 50_000_000; // at tick rate 20
+    public static final int DEFAULT_NANOS_PER_TICK = 50_000_000; // at tick rate 20
     private static final int MAX_NANOS_PER_TICK = 1_000_000_000; // at tick rate 1
     private static final double NANOS_PER_SECOND = 1_000_000_000L;
     private static final ClientTickingState DEFAULT_TICKING_STATE = new ClientTickingState(DEFAULT_NANOS_PER_TICK, false, Integer.MIN_VALUE);

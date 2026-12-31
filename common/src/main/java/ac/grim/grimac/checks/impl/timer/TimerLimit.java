@@ -42,7 +42,7 @@ public class TimerLimit extends Timer {
         if (limitAbuseOverPing != -1 && System.nanoTime() - playerClock > limitAbuseOverPing) {
             playerClock = System.nanoTime() - limitAbuseOverPing;
         }
-        timerBalanceRealTime = Math.max(timerBalanceRealTime, playerClock - clockDrift);
+        timerBalanceRealTime = Math.max(timerBalanceRealTime, playerClock - getClockDrift());
     }
 
     @Override

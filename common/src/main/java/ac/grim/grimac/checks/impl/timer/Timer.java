@@ -5,6 +5,7 @@ import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
 import ac.grim.grimac.checks.type.PrePredictionPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.latency.CompensatedTickingState;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
@@ -97,7 +98,12 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
     }
 
     protected void limitFallBehind() {
-        timerBalanceRealTime = Math.max(timerBalanceRealTime, lastMovementPlayerClock - clockDrift);
+        timerBalanceRealTime = Math.max(timerBalanceRealTime, lastMovementPlayerClock - getClockDrift());
+    }
+
+    // After a lag spike the client can already have waited most of the next tick, clockDrift only has room for a normal one
+    protected long getClockDrift() {
+        return clockDrift + player.tickingState.getMaxNanosPerTick() - CompensatedTickingState.DEFAULT_NANOS_PER_TICK;
     }
 
     public boolean checkForTransaction(PacketTypeCommon packetType) {
