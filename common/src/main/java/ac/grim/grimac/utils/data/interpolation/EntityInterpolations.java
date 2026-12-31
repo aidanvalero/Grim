@@ -32,6 +32,10 @@ public final class EntityInterpolations {
             return new SteppedEntityInterpolationV26_3(interval, position);
         }
 
+        if (entity.getType() == EntityTypes.SHULKER && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17)) {
+            return new ShulkerInterpolation(entity);
+        }
+
         return new LegacyEntityInterpolation(player, entity, position);
     }
 
