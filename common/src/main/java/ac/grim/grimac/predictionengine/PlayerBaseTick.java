@@ -87,6 +87,12 @@ public final class PlayerBaseTick {
         player.baseTickWaterPushing.zero();
         player.baseTickApplied.zero();
 
+        // We couldn't tell if they have room to stand. Nobody moves into a block though, so if this pose is in one now they were lower
+        if (player.uncertaintyHandler.isPoseUncertain && !player.inVehicle() && getFit(player, player.pose, player.x, player.y, player.z) == Fit.NO) {
+            player.pose = getFit(player, Pose.CROUCHING, player.x, player.y, player.z) == Fit.NO ? Pose.SWIMMING : Pose.CROUCHING;
+            player.boundingBox = getBoundingBoxForPose(player, player.pose, player.lastX, player.lastY, player.lastZ);
+        }
+
         player.wasInPowderSnow = player.isInPowderSnow;
         player.isInPowderSnow = false;
 
