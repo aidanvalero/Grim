@@ -87,7 +87,7 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
                     player.onPacketCancel();
                 }
 
-                if (shouldSetback()) {
+                if (getClass() != Timer.class && shouldSetback()) { // TEST ONLY: like its first 10 flags
                     player.getSetbackTeleportUtil().executeNonSimulatingSetback();
                 }
             }
