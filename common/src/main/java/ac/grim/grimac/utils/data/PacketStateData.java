@@ -13,6 +13,8 @@ public class PacketStateData {
     public boolean packetPlayerOnGround = false;
     public boolean lastPacketWasTeleport = false;
     public boolean cancelDuplicatePacket, lastPacketWasOnePointSeventeenDuplicate = false;
+    // We cancelled the movement to lastClaimedPosition, so only the client knows about it
+    public boolean lastClaimedPositionWasCancelled = false;
     public boolean lastTransactionPacketWasValid = false;
     public @Range(from = 0, to = 8) byte lastSlotSelected;
     @Getter private boolean isUsingItemInOffHand;
