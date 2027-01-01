@@ -27,6 +27,7 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.world.Location;
+import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -192,5 +193,24 @@ class CheckManagerListenerTest {
         player.pendingRotations.add(new RotationData(60, 0, false, true, 0));
         assertFalse(move(false, 0, 91).isCancelled());
         verify(check, never()).flag(any(Verbose.Writer.class));
+    }
+
+    // Timer cancels a tick and puts them back to where it began. The client takes it again and doesn't send it, it's the last one it sent.
+    // With ping the next one is on its way already, then it does
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void cancelledTickIsTakenAgainAfterItsSetback(boolean sentAnother) {
+        doNothing().doAnswer(call -> {
+            call.<PacketReceiveEvent>getArgument(0).setCancelled(true);
+            return null;
+        }).when(manager).onPrePredictionReceivePacket(any());
+        assertFalse(move(true, 1, 10).isCancelled());
+        Vector3d began = player.packetStateData.lastClaimedPosition;
+        assertTrue(move(true, 2, 10).isCancelled());
+        if (sentAnother) assertTrue(move(true, 3, 10).isCancelled());
+
+        player.packetStateData.onTeleported(began);
+        assertEquals(!sentAnother, player.packetStateData.isBackWhereLastSentTickBegan());
+        assertEquals(sentAnother ? 3 : 2, player.packetStateData.lastSentPosition.getX());
     }
 }
