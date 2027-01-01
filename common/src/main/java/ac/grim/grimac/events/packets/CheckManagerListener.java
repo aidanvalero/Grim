@@ -1000,6 +1000,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
         if (flying.hasPositionChanged()) {
             player.packetStateData.lastClaimedPosition = VectorUtils.clampVector(flying.getLocation().getPosition());
             player.packetStateData.lastClaimedPositionWasCancelled = true;
+            if (!player.packetStateData.lastPacketWasOnePointSeventeenDuplicate) {
+                player.packetStateData.onCancelledPosition(player.packetStateData.lastClaimedPosition);
+            }
         }
 
         if (hasLook) {

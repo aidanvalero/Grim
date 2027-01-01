@@ -71,6 +71,12 @@ public class PacketStateData {
         predictedLastSentPosition = false;
     }
 
+    // Timer cancels a tick without looking at it and puts them back to where it began, the client still remembers sending it
+    public void onCancelledPosition(Vector3d position) {
+        onSentPosition(position);
+        predictedLastSentPosition = true;
+    }
+
     public void onNewClientPlayer() {
         lastSentPosition = Vector3d.zero();
         teleportedTo = null;
