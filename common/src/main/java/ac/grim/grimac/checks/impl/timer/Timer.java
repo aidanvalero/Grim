@@ -94,7 +94,7 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
                     if (isFlying(event.getPacketType())) resync(new WrapperPlayClientPlayerFlying(event));
                 }
 
-                if (shouldSetback()) {
+                if (getClass() != Timer.class && shouldSetback()) { // TEST ONLY: like its first 10 flags
                     player.getSetbackTeleportUtil().executeNonSimulatingSetback();
                 }
             }
