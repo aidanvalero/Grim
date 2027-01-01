@@ -456,7 +456,7 @@ public class GrimPlayer implements GrimUser {
             // Transactions that we send don't count towards total limit
             if (viaPacketTracker != null) viaPacketTracker.setIntervalPackets(viaPacketTracker.getIntervalPackets() - 1);
 
-            if (skipped > 0 && System.currentTimeMillis() - joinTime > 5000)
+            if (skipped > 0 && System.currentTimeMillis() - joinTime > 5000 && getSetbackTeleportUtil().hasAnsweredFirstTeleport())
                 checkManager.get(TransactionOrder.class).flag("skipped=" + skipped);
 
             do {
