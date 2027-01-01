@@ -49,6 +49,7 @@ public class OffsetHandler extends Check implements PostPredictionListener {
 
                 if (flag(V.write(verbose()).f64(offset), () -> humanFormattedOffset(offset) + " /gl " + flagId)) {
                     flags.incrementAndGet();
+                    ac.grim.grimac.utils.anticheat.LogUtil.info("SIM " + player.user.getName() + " o=" + String.format("%.6f", offset) + " pending=" + player.getSetbackTeleportUtil().shouldBlockMovement() + " cancel=" + (player.testTick - player.testCancel) + " tp=" + (player.testTick - player.testTp) + " had=" + player.packetStateData.didLastLastMovementIncludePosition + " ground=" + player.onGround + " move=" + player.actualMovement);
                     predictionComplete.setIdentifier(flagId);
 
                     if ((advantageGained >= maxAdvantage || offset >= immediateSetbackThreshold)

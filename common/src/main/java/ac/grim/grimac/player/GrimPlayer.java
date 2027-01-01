@@ -147,6 +147,7 @@ public class GrimPlayer implements GrimUser {
     public short powderSnowFrozenTicks;
     public boolean hasGravity = true;
     public final long joinTime = System.currentTimeMillis();
+    public int testTick, testCancel = -1000, testTp = -1000; // TEST ONLY
     public boolean playerEntityHasGravity = true;
     public @NotNull VectorData predictedVelocity = new VectorData(new Vector3dm(), VectorData.VectorType.Normal);
     public @NotNull Vector3dm actualMovement = new Vector3dm();

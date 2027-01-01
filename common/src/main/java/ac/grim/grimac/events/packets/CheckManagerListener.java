@@ -871,6 +871,8 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         player.lastTickYaw = player.yaw;
         player.lastTickPitch = player.pitch;
+        if (!player.packetStateData.lastPacketWasOnePointSeventeenDuplicate) player.testTick++;
+        if (player.packetStateData.lastPacketWasTeleport) player.testTp = player.testTick;
 
         long now = System.currentTimeMillis();
 
@@ -983,6 +985,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
     private static void handleCancelledFlying(@NotNull GrimPlayer player, @NotNull WrapperPlayClientPlayerFlying flying) {
         final float yaw = flying.getLocation().getYaw(), pitch = flying.getLocation().getPitch();
         final boolean hasLook = flying.hasRotationChanged() && Float.isFinite(yaw) && Math.abs(pitch) <= 90;
+        player.testCancel = ++player.testTick;
 
         player.lastTickYaw = player.yaw;
         player.lastTickPitch = player.pitch;
