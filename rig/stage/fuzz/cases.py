@@ -3941,3 +3941,32 @@ def sprint_clicks(seed):
 for _v in (None, *KEYS_ON):
     for _s in range(16):
         BY_NAME[f'sprint-clicks-{_s}' + (f'-{_v}' if _v else '')] = {'make': sprint_clicks(_s), 'expect': 'an honest client, only forced Timer flags'} | ({'version': _v} if _v else {})
+
+
+# 01-01: hits with a mouse that never rests, for the look they get checked with when Timer cancels a movement. Stands in front of a pig, the mouse goes back and
+# forth over it the whole time and clicks every third tick wherever it is, one to three ticks of a strafe key now and then. Nothing but forced Timer flags
+def turn_hits(seed):
+    def make(client):
+        r = random.Random(f'turn-hit-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y, tag = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'th{client}'
+        pig = f'{{NoAI:1b,Silent:1b,Health:900f,attributes:[{{id:"minecraft:max_health",base:900}}],DeathLootTable:"minecraft:empty",Tags:["{tag}"]}}'
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} 0 28'), (3, 'rcon', f'summon minecraft:pig {ox + 0.5} {y + 1} {oz + 2.7} {pig}')]
+        yaw, to, step = 0.0, r.choice([-1, 1]) * r.uniform(12, 24), r.uniform(3, 9)
+        for t in range(8, 214):
+            yaw += max(-step, min(step, to - yaw)); ev.append((t, 'flick', f'{yaw:.2f} {28 + 3 * math.sin(t / 7):.2f}'))
+            if abs(to - yaw) < .01: to, step = -math.copysign(r.uniform(12, 24), to), r.uniform(3, 9)
+            if t % 3 == seed % 3: ev.append((t, 'lclick', ''))
+        t, side = 20, 0
+        while t < 205:
+            n = r.randint(1, 3); k = r.choice(['left', 'right']) if not side else 'right' if side > 0 else 'left'
+            side += n if k == 'left' else -n; side = 0 if abs(side) < 2 else side; ev += [(t, 'down', k), (t + n, 'up', k)]; t += n + r.randint(8, 24)
+        ev.append((216, 'grab', 'off'))
+        clean = [f'kill @e[tag={tag}]']
+        return {'build': [], 'effects': [], 'yaw': 0.0, 'ticks': 220, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(24):
+        BY_NAME[f'turn-hit-{_s}' + (f'-{_v}' if _v else '')] = {'make': turn_hits(_s), 'expect': 'an honest client, only forced Timer flags'} | ({'version': _v} if _v else {})
