@@ -567,8 +567,14 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         player.checkManager.onPrePredictionReceivePacket(event);
 
+        // It's the movement we cancelled once more
+        if (player.packetStateData.lastPacketWasOnePointSeventeenDuplicate && player.packetStateData.lastClaimedPositionWasCancelled) {
+            event.setCancelled(true);
+        }
+
         // Only commit movement after the pre-prediction checks accept the packet.
         if (event.isCancelled() && (teleportConfirm != null || isFlying || event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE)) {
+            if (isFlying) handleCancelledFlying(player, new WrapperPlayClientPlayerFlying(event));
             player.packetStateData.cancelDuplicatePacket = false;
             player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = false;
             player.packetStateData.lastPacketWasTeleport = false;
@@ -769,6 +775,10 @@ public class CheckManagerListener extends PacketListenerAbstract {
         final Vector3d position = flying.getLocation().getPosition();
         final double threshold = player.getMovementThreshold();
 
+        if (player.packetStateData.lastClaimedPositionWasCancelled) {
+            return player.packetStateData.lastClaimedPosition.distanceSquared(position) < threshold * threshold;
+        }
+
         // ground status will never change in duplicate packets
         return flying.isOnGround() == player.packetStateData.packetPlayerOnGround
                 // due to 0.03, we can't check exact position, only within 0.03
@@ -854,6 +864,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         // We can set the new pos after the places
         if (hasPosition) {
             player.packetStateData.lastClaimedPosition = new Vector3d(x, y, z);
+            player.packetStateData.lastClaimedPositionWasCancelled = false;
         }
 
         // This stupid mechanic has been measured with 0.03403409022229198 y velocity... DAMN IT MOJANG, use 0.06 to be safe...
@@ -924,6 +935,33 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
 
         player.packetStateData.horseInteractCausedForcedRotation = false;
+    }
+
+    // We don't take the movement, but that's still where they are and look, at least until a setback gets to them. The client only sends
+    // its look again once it changes, so we'd compare what they do next with the one from before
+    private static void handleCancelledFlying(@NotNull GrimPlayer player, @NotNull WrapperPlayClientPlayerFlying flying) {
+        final float yaw = flying.getLocation().getYaw(), pitch = flying.getLocation().getPitch();
+        final boolean hasLook = flying.hasRotationChanged() && Float.isFinite(yaw) && Math.abs(pitch) <= 90;
+
+        player.lastTickYaw = player.yaw;
+        player.lastTickPitch = player.pitch;
+        if (hasLook) {
+            player.lastYaw = player.yaw;
+            player.lastPitch = player.pitch;
+        }
+
+        handleQueuedPlaces(player, hasLook, pitch, yaw, System.currentTimeMillis());
+        handleQueuedBreaks(player, hasLook, pitch, yaw);
+
+        if (flying.hasPositionChanged()) {
+            player.packetStateData.lastClaimedPosition = VectorUtils.clampVector(flying.getLocation().getPosition());
+            player.packetStateData.lastClaimedPositionWasCancelled = true;
+        }
+
+        if (hasLook) {
+            player.yaw = player.vehicleData.playerYaw = yaw;
+            player.pitch = player.vehicleData.playerPitch = pitch;
+        }
     }
 
     // Manual filter on FINISH_DIGGING to prevent clients setting non-breakable blocks to air

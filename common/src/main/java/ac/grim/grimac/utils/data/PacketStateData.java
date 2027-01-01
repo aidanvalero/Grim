@@ -37,6 +37,8 @@ public class PacketStateData {
     public boolean didSendMovementBeforeTickEnd = false;
     public KnownInput knownInput = KnownInput.DEFAULT;
     public Vector3d lastClaimedPosition = Vector3d.zero();
+    // The movement that took them there got cancelled, so only the client knows about it
+    public boolean lastClaimedPositionWasCancelled = false;
     public boolean lastHealthUpdateWasDead;
     public byte lastFood;
     public boolean lastServerTransWasValid = false;
