@@ -3938,6 +3938,6 @@ def sprint_clicks(seed):
     return make
 
 
-for _v in (None, '1.21.4', '1.21.8', '1.21.11'):
+for _v in (None, *KEYS_ON):
     for _s in range(16):
         BY_NAME[f'sprint-clicks-{_s}' + (f'-{_v}' if _v else '')] = {'make': sprint_clicks(_s), 'expect': 'an honest client, only forced Timer flags'} | ({'version': _v} if _v else {})
