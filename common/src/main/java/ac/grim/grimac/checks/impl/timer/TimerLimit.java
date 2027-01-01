@@ -25,7 +25,7 @@ public class TimerLimit extends Timer {
             // If timer check already flagged, don't flag.
             if (!event.isCancelled()) {
                 if (flag() && shouldSetback()) {
-                    player.getSetbackTeleportUtil().executeNonSimulatingSetback();
+                    player.getSetbackTeleportUtil().executeNonSimulatingForceResync();
                 }
             }
 

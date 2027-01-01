@@ -97,7 +97,7 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
                 }
 
                 if (shouldSetback()) {
-                    player.getSetbackTeleportUtil().executeNonSimulatingSetback();
+                    player.getSetbackTeleportUtil().executeNonSimulatingForceResync();
                 }
             }
 
