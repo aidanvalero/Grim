@@ -3917,3 +3917,27 @@ for _v in (None, *KEYS_ON):
 for _v in KEYS_ON:                                                             # 12-30, issue 3175: mobs, cobwebs and ladders for every client there is
     for _n, _f in (('crowd-wall', crowd_wall), ('web-climb', web_climb), ('web-hop', web_hop)):
         for _s in range(16): BY_NAME.setdefault(f'{_n}-{_s}-{_v}', {'make': _f(_s), 'version': _v, 'expect': 'the same as on 26.3'})
+
+
+# 01-01: what the review bot said about the Timer PR (3183). For a build with forced lag spikes: Timer cancels a movement now and then, and every other check still has to see that tick.
+# They start and stop sprinting all the time and right click with a stick on every tick. An honest client, only the forced Timer flags may show up
+def sprint_clicks(seed):
+    def make(client):
+        r = random.Random(f'sprint-clicks-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, yaw, turn = f'AidanFuzz{client}', r.uniform(-180, 180), r.choice([-1, 1]) * r.uniform(2, 5)
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'item replace entity {p} weapon.mainhand with minecraft:stick'), (8, 'down', 'sprint')]
+        ev += [(t, 'flick', f'{yaw + turn * t:.4f} 0') for t in range(4, 210)] + [(t, 'press', 'use') for t in range(12, 208)]
+        t = 10
+        while t < 200:
+            a, b = r.randint(1, 3), r.randint(1, 3)
+            ev += [(t, 'down', 'forward'), (t + a, 'up', 'forward')]; t += a + b
+        ev += [(210, 'up', 'sprint'), (212, 'grab', 'off')]
+        clean = [f'clear {p}']
+        return {'build': [], 'effects': [], 'yaw': yaw, 'ticks': 216, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, '1.21.4', '1.21.8', '1.21.11'):
+    for _s in range(16):
+        BY_NAME[f'sprint-clicks-{_s}' + (f'-{_v}' if _v else '')] = {'make': sprint_clicks(_s), 'expect': 'an honest client, only forced Timer flags'} | ({'version': _v} if _v else {})
