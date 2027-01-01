@@ -11,7 +11,8 @@
 #   platforms.py <grim jar> <label> <platform>...      paper-1.8.8, folia-1.20.4, spigot-1.21.11 (that jar in /probe2)
 import json, os, queue, re, signal, subprocess, sys, threading, time, urllib.parse, urllib.request
 JAR, LABEL, TODO = sys.argv[1], sys.argv[2], sys.argv[3:]
-CLIENT, VIA = '26.4.1', '5.13.2'
+CLIENT, VIA = os.environ.get('CLIENT', '26.4.1'), '5.13.2'
+CJAVA = '/opt/jre17/bin/java' if CLIENT.startswith('1.20') and CLIENT not in ('1.20.5', '1.20.6') else '/opt/jdk21/bin/java' if CLIENT.startswith('1.') else '/opt/jdk/bin/java'
 OUT, HAD = '/out', 20
 UA = {'User-Agent': 'grim-rig'}
 lock, rows = threading.Lock(), []
@@ -65,17 +66,18 @@ def one(p, k):
         r['starts'] = 'yes'; r['grim'] = 'yes' if re.search(r'(?i)grim', con()) and not re.search(r'(?i)error occurred while enabling grim|could not load.*grim|disabling grimac|\[GrimAC\] Failed to start', con()) else 'no'
         os.makedirs(f'/mc/{p}'); open(f'/mc/{p}/options.txt', 'w').write(open('/stage/options.txt').read())
         hits = []
-        JOINS = ('', '', 'tp', 'tp', 'tp', 'tp')      # tp: another teleport right at the login, like a spawn plugin
+        JOINS = ('', 'tp', 'tp', 'tp', 'later', 'later', 'later')      # tp: another teleport right at the login, like a spawn plugin. later: a few ticks after it
         for k4, how in enumerate(JOINS):
             n = len(con())
             cl = subprocess.Popen(['/opt/pmc/bin/portablemc', '--main-dir', '/cache/mc', 'start', '--mc-dir', f'/mc/{p}', CLIENT, '-u', name, '--join-server', 'localhost', '--join-server-port', str(port),
-                                   '--jvm', '/opt/jdk/bin/java', '--resolution', '320x240'], stdout=open(f'{OUT}/client-{p}.log', 'wb'), stderr=subprocess.STDOUT, start_new_session=True,
+                                   '--jvm', CJAVA, '--resolution', '320x240'], stdout=open(f'{OUT}/client-{p}.log', 'wb'), stderr=subprocess.STDOUT, start_new_session=True,
                                   env=dict(os.environ, JAVA_TOOL_OPTIONS=f'-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:{jdwp}'))
             end = time.time() + 200
             while time.time() < end and not re.search(name + r' ?\[.*logged in with entity id', con()[n:]): time.sleep(.01)
             r['in'] = 'yes'
+            if how == 'later': time.sleep(.1 * (k4 - 3))
             if how: cmd(f'tp {name} 8.5 {y} 8.5')
-            time.sleep(10); f = re.findall(re.escape(name) + r' (?:§.)*failed ([^\n]{1,90})', con()[n:]); hits.append(('join with a teleport: ' if how else 'join: ') + (', '.join(sorted({x.split()[0] + ' ' + str(sum(1 for q in f if q.split()[0] == x.split()[0])) for x in f})) or 'nothing')); print(p, LABEL, hits[-1], flush=True)
+            time.sleep(10); f = re.findall(re.escape(name) + r' (?:§.)*failed ([^\n]{1,90})', con()[n:]); hits.append(({'tp': 'join with a teleport: ', 'later': 'join with a later teleport: '}.get(how, 'join: ')) + (', '.join(sorted({x.split()[0] + ' ' + str(sum(1 for q in f if q.split()[0] == x.split()[0])) for x in f})) or 'nothing')); print(p, LABEL, hits[-1], flush=True)
             if k4 == len(JOINS) - 1: break
             os.killpg(cl.pid, signal.SIGKILL); cl.wait(); time.sleep(4)
         r['eaten'] = ' ; '.join(hits)
