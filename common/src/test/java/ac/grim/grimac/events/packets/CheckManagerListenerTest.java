@@ -192,6 +192,19 @@ class CheckManagerListenerTest {
         verify(player, never()).onPacketCancel();
     }
 
+    // Like Timer does it. The client is still looking there and won't send it again
+    @Test
+    void cancelledMovementStillTurnsThem() {
+        doAnswer(call -> {
+            call.<PacketReceiveEvent>getArgument(0).setCancelled(true);
+            return null;
+        }).when(manager).onPrePredictionReceivePacket(any());
+        assertTrue(move(true, 1, 10).isCancelled());
+        assertEquals(List.of(60f, 10f, 30f, 15f), List.of(player.yaw, player.pitch, player.lastYaw, player.lastPitch));
+        assertEquals(0, player.x);
+        verify(manager, never()).onRotationUpdate(any());
+    }
+
     // The two packets of one tick can get here any time apart
     @Test
     void lateMovementPacketStillGivesTheDigItsLook() {
