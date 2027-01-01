@@ -25,9 +25,11 @@ import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.ConnectionState;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.world.Location;
+import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -111,14 +113,19 @@ class CheckManagerListenerTest {
     }
 
     private PacketReceiveEvent move(boolean hasPosition, double x, float pitch) {
+        return receive(hasPosition ? PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION : PacketType.Play.Client.PLAYER_ROTATION,
+                new WrapperPlayClientPlayerFlying(hasPosition, true, false, new Location(x, 0, 0, 60, pitch)));
+    }
+
+    private PacketReceiveEvent receive(PacketTypeCommon type, PacketWrapper<?> wrapper) {
         PacketReceiveEvent event = mock(PacketReceiveEvent.class);
         when(event.getUser()).thenReturn(user);
         when(event.getConnectionState()).thenReturn(ConnectionState.PLAY);
         when(event.getServerVersion()).thenReturn(ServerVersion.V_26_3);
-        when(event.getPacketType()).thenReturn(hasPosition ? PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION : PacketType.Play.Client.PLAYER_ROTATION);
+        when(event.getPacketType()).thenReturn(type);
         when(event.getLastUsedWrapper()).thenCallRealMethod();
         doCallRealMethod().when(event).setLastUsedWrapper(any());
-        event.setLastUsedWrapper(new WrapperPlayClientPlayerFlying(hasPosition, true, false, new Location(x, 0, 0, 60, pitch)));
+        event.setLastUsedWrapper(wrapper);
         doCallRealMethod().when(event).setCancelled(anyBoolean());
         when(event.isCancelled()).thenCallRealMethod();
         new CheckManagerListener().onPacketReceive(event);
@@ -211,5 +218,80 @@ class CheckManagerListenerTest {
         player.pendingRotations.add(new RotationData(60, 0, false, true, 0));
         assertFalse(move(false, 0, 91).isCancelled());
         verify(check, never()).flag(any(Verbose.Writer.class));
+    }
+
+    // Like Timer does it. The client is there until the setback gets to it, and it won't send that look again
+    @Test
+    void cancelledMovementStillCountsForWhatTheyDoNext() {
+        doAnswer(call -> {
+            call.<PacketReceiveEvent>getArgument(0).setCancelled(true);
+            return null;
+        }).when(manager).onPrePredictionReceivePacket(any());
+        List<Number> dug = new ArrayList<>();
+        doAnswer(call -> {
+            dug.addAll(List.of(player.x, player.yaw, player.lastTickYaw));
+            return null;
+        }).when(manager).onPostFlyingBlockBreak(any());
+
+        player.queuedBreaks.add(mock(BlockBreak.class));
+        assertTrue(move(true, 1, 10).isCancelled());
+        assertEquals(List.of(0d, 60f, 30f), dug); // the client digs before it moves
+        assertEquals(1, player.packetStateData.lastClaimedPosition.getX());
+        assertEquals(List.of(60f, 10f, 30f, 15f), List.of(player.yaw, player.pitch, player.lastYaw, player.lastPitch));
+        assertEquals(0, player.x);
+        verify(manager, never()).onRotationUpdate(any());
+    }
+
+    // 1.17 to 1.20.6 clients send their last movement again before they use an item, so that the server knows where they look
+    @Test
+    void repeatOfACancelledMovementOnlyTurnsThem() {
+        doAnswer(call -> {
+            call.<PacketReceiveEvent>getArgument(0).setCancelled(true);
+            return null;
+        }).doNothing().when(manager).onPrePredictionReceivePacket(any());
+        assertTrue(move(true, 1, 10).isCancelled());
+
+        PacketReceiveEvent repeat = move(true, 1, 12);
+        assertFalse(repeat.isCancelled());
+        Location sent = new WrapperPlayClientPlayerFlying(repeat).getLocation();
+        assertEquals(List.of(0d, 12f), List.of(sent.getX(), sent.getPitch()));
+        assertEquals(12, player.pitch);
+        assertEquals(1, player.packetStateData.lastClaimedPosition.getX());
+        verify(manager, never()).onPositionUpdate(any());
+
+        move(true, 2, 12);
+        verify(manager).onPositionUpdate(any());
+        assertEquals(2, player.x);
+    }
+
+    // A 1.8 server doesn't get the repeat at all, and we haven't taken that landing
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void repeatOfACancelledLandingDoesntLandThem(boolean cancelsDuplicates) {
+        when(PacketEvents.getAPI().getServerManager().getVersion()).thenReturn(ServerVersion.V_1_8_8);
+        when(player.isCancelDuplicatePacket()).thenReturn(cancelsDuplicates);
+        doAnswer(call -> {
+            call.<PacketReceiveEvent>getArgument(0).setCancelled(true);
+            return null;
+        }).doNothing().when(manager).onPrePredictionReceivePacket(any());
+        PacketTypeCommon type = PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION;
+        assertTrue(receive(type, new WrapperPlayClientPlayerFlying(true, true, true, new Location(1, 0, 0, 60, 10))).isCancelled());
+        assertEquals(cancelsDuplicates, receive(type, new WrapperPlayClientPlayerFlying(true, true, true, new Location(1, 0, 0, 60, 12))).isCancelled());
+        assertFalse(player.packetStateData.packetPlayerOnGround);
+        assertEquals(12, player.pitch);
+    }
+
+    // Since 1.21.2 the tick end does that
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void cancelledMovementIsStillATick(boolean hasTickEnd) {
+        when(player.supportsEndTick()).thenReturn(hasTickEnd);
+        doAnswer(call -> {
+            call.<PacketReceiveEvent>getArgument(0).setCancelled(true);
+            return null;
+        }).when(manager).onPrePredictionReceivePacket(any());
+        PacketReceiveEvent event = move(true, 1, 10);
+        assertTrue(event.isCancelled());
+        verify(manager, times(hasTickEnd ? 0 : 1)).onPacketReceive(event);
     }
 }

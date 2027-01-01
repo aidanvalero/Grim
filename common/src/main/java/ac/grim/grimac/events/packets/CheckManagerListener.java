@@ -569,6 +569,11 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         // Only commit movement after the pre-prediction checks accept the packet.
         if (event.isCancelled() && (teleportConfirm != null || isFlying || event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE)) {
+            if (isFlying) {
+                handleCancelledFlying(player, new WrapperPlayClientPlayerFlying(event));
+                // That tick is over for the client, but there's no tick end to tell the others
+                if (!player.supportsEndTick()) player.checkManager.onPacketReceive(event);
+            }
             player.packetStateData.cancelDuplicatePacket = false;
             player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = false;
             player.packetStateData.lastPacketWasTeleport = false;
@@ -769,6 +774,11 @@ public class CheckManagerListener extends PacketListenerAbstract {
         final Vector3d position = flying.getLocation().getPosition();
         final double threshold = player.getMovementThreshold();
 
+        // we didn't take the last one, but it's still the one they repeat
+        if (player.packetStateData.lastClaimedPositionWasCancelled) {
+            return player.packetStateData.lastClaimedPosition.distanceSquared(position) < threshold * threshold;
+        }
+
         // ground status will never change in duplicate packets
         return flying.isOnGround() == player.packetStateData.packetPlayerOnGround
                 // due to 0.03, we can't check exact position, only within 0.03
@@ -786,6 +796,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
         final float yaw = flying.getLocation().getYaw();
         final float pitch = flying.getLocation().getPitch();
         final Vector3d position = flying.getLocation().getPosition();
+
+        // It can repeat a landing we cancelled, so its ground status doesn't count
+        flying.setOnGround(player.packetStateData.packetPlayerOnGround);
 
         // Mark that we want this packet to be cancelled from reaching the server
         // Additionally, only yaw and pitch matters: https://github.com/GrimAnticheat/Grim/issues/1275#issuecomment-1872444018
@@ -852,7 +865,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
         player.sneakOffset = player.packetStateData.lastPacketWasTeleport ? 0 : (player.isSneaking ? 0.2f : player.sneakOffset) * 0.4f;
 
         // We can set the new pos after the places
-        if (hasPosition) {
+        // Repeating a cancelled movement doesn't bring them back, the position in it is the one from before now
+        if (hasPosition && !(player.packetStateData.lastPacketWasOnePointSeventeenDuplicate && player.packetStateData.lastClaimedPositionWasCancelled)) {
+            player.packetStateData.lastClaimedPositionWasCancelled = false;
             player.packetStateData.lastClaimedPosition = new Vector3d(x, y, z);
         }
 
@@ -924,6 +939,33 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
 
         player.packetStateData.horseInteractCausedForcedRotation = false;
+    }
+
+    // We don't take the movement, but that's still where they are and look, at least until a setback gets to them. The client only sends
+    // its look again once it changes, so we'd compare what they do next with the one from before
+    private static void handleCancelledFlying(@NotNull GrimPlayer player, @NotNull WrapperPlayClientPlayerFlying flying) {
+        final float yaw = flying.getLocation().getYaw(), pitch = flying.getLocation().getPitch();
+        final boolean hasLook = flying.hasRotationChanged() && Float.isFinite(yaw) && Math.abs(pitch) <= 90;
+
+        player.lastTickYaw = player.yaw;
+        player.lastTickPitch = player.pitch;
+        if (hasLook) {
+            player.lastYaw = player.yaw;
+            player.lastPitch = player.pitch;
+        }
+
+        handleQueuedPlaces(player, hasLook, pitch, yaw, System.currentTimeMillis());
+        handleQueuedBreaks(player, hasLook, pitch, yaw);
+
+        if (flying.hasPositionChanged()) {
+            player.packetStateData.lastClaimedPosition = VectorUtils.clampVector(flying.getLocation().getPosition());
+            player.packetStateData.lastClaimedPositionWasCancelled = true;
+        }
+
+        if (hasLook) {
+            player.yaw = player.vehicleData.playerYaw = yaw;
+            player.pitch = player.vehicleData.playerPitch = pitch;
+        }
     }
 
     // Manual filter on FINISH_DIGGING to prevent clients setting non-breakable blocks to air
