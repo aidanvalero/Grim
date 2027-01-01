@@ -212,4 +212,26 @@ class CheckManagerListenerTest {
         assertFalse(move(false, 0, 91).isCancelled());
         verify(check, never()).flag(any(Verbose.Writer.class));
     }
+
+    // Like Timer does it. The client is there until the setback gets to it, and it won't send that look again
+    @Test
+    void cancelledMovementStillCountsForWhatTheyDoNext() {
+        doAnswer(call -> {
+            call.<PacketReceiveEvent>getArgument(0).setCancelled(true);
+            return null;
+        }).when(manager).onPrePredictionReceivePacket(any());
+        List<Number> dug = new ArrayList<>();
+        doAnswer(call -> {
+            dug.addAll(List.of(player.x, player.yaw, player.lastTickYaw));
+            return null;
+        }).when(manager).onPostFlyingBlockBreak(any());
+
+        player.queuedBreaks.add(mock(BlockBreak.class));
+        assertTrue(move(true, 1, 10).isCancelled());
+        assertEquals(List.of(0d, 60f, 30f), dug); // the client digs before it moves
+        assertEquals(1, player.packetStateData.lastClaimedPosition.getX());
+        assertEquals(List.of(60f, 10f, 30f, 15f), List.of(player.yaw, player.pitch, player.lastYaw, player.lastPitch));
+        assertEquals(0, player.x);
+        verify(manager, never()).onRotationUpdate(any());
+    }
 }
