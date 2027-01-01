@@ -1,6 +1,6 @@
 name: probe-eat188
 # 1.12.2 clients on Paper 1.8.8 that eat, draw a bow and block while the item in their hand gets updated (#3155).
-# now = 2.0, new = the PR with a check for ViaVersion's shield, open = the PR without any check for it
+# now = 2.0 (jar from 53086945828), new = the PR with the exact check for ViaVersion's shield. Also with shield-blocking off in ViaVersion's config
 on:
   push:
     branches: ['probe/eat-188']
@@ -11,7 +11,7 @@ jobs:
   jar:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy: {fail-fast: false, matrix: {include: [{b: now, ref: rec-now23}, {b: new, ref: rec-items-19}, {b: open, ref: rec-items-19-open}]}}
+    strategy: {fail-fast: false, matrix: {include: [{b: new, ref: rec-items-20}]}}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -32,11 +32,11 @@ jobs:
     needs: jar
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    strategy: {fail-fast: false, matrix: {build: [now, new, open], lag: ['', '45 55']}}
+    strategy: {fail-fast: false, matrix: {include: [{build: new, lag: '', via: '', modes: 'apples apple-start bow sword', n: near}, {build: new, lag: '45 55', via: '', modes: 'apples apple-start bow sword', n: ping}, {build: new, lag: '', via: 'shield-blocking: false', modes: sword, n: noshield}, {build: now, lag: '', via: 'shield-blocking: false', modes: sword, n: noshield}]}}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: 'jar-${{ matrix.build }}', path: jars}
+        with: {name: 'jar-${{ matrix.build }}', path: jars, run-id: "${{ matrix.build == 'now' && '53086945828' || github.run_id }}", github-token: '${{ github.token }}'}
       - uses: actions/cache/restore@v4
         with: {path: mc-cache-old, key: mc-1.14.4-1.21.8-1.18.1-portablemc-5.0.6-v1}
       - uses: docker/setup-buildx-action@v3
@@ -45,10 +45,10 @@ jobs:
       - name: eat
         run: |
           mkdir -p mc-cache-old out
-          docker run --rm -e PYTHONUNBUFFERED=1 -e LAG='${{ matrix.lag }}' -v "$PWD/probe:/probe2:ro" -v "$PWD/jars:/jars:ro" -v "$PWD/rig/stage/cobweb:/stage/cobweb:ro" -v "$PWD/rig/stage/fuzz:/stage/fuzz:ro" \
+          docker run --rm -e PYTHONUNBUFFERED=1 -e LAG='${{ matrix.lag }}' -e VIA_CONFIG='${{ matrix.via }}' -e MODES='${{ matrix.modes }}' -v "$PWD/probe:/probe2:ro" -v "$PWD/jars:/jars:ro" -v "$PWD/rig/stage/cobweb:/stage/cobweb:ro" -v "$PWD/rig/stage/fuzz:/stage/fuzz:ro" \
             -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" -v "$PWD/rig/stage/repro263/plugins/GrimAC/punishments.yml:/stage/punishments.yml:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci bash -c \
             'export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null; Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 & sleep 1; mkdir -p /tmp/kd && /opt/jdk/bin/javac -d /tmp/kd /stage/cobweb/KeyDriver.java && python3 -I /probe2/eat188.py /jars/${{ matrix.build }}.jar ${{ matrix.build }} 8' | tee out/said.txt
           cat out/result.md; cat out/result.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "eat-${{ matrix.build }}-${{ matrix.lag == '' && 'near' || 'ping' }}", path: out/}
+        with: {name: 'eat-${{ matrix.build }}-${{ matrix.n }}', path: out/}

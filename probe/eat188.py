@@ -29,6 +29,7 @@ v = next(v for v in json.loads(get('https://api.modrinth.com/v2/project/viaversi
 open(d + '/plugins/ViaVersion.jar', 'wb').write(get(v['files'][0]['url']))
 shutil.copy(JAR, d + '/plugins/grim.jar'); shutil.copy('/stage/punishments.yml', d + '/plugins/GrimAC/punishments.yml')
 open(d + '/eula.txt', 'w').write('eula=true\n')
+if os.environ.get('VIA_CONFIG'): os.makedirs(d + '/plugins/ViaVersion'); open(d + '/plugins/ViaVersion/config.yml', 'w').write(os.environ['VIA_CONFIG'] + '\n')     # e.g. 'shield-blocking: false': the client then blocks with the sword itself
 open(d + '/server.properties', 'w').write('online-mode=false\nserver-port=25600\nlevel-type=FLAT\nspawn-protection=0\nview-distance=5\nuse-native-transport=false\ndifficulty=1\ngamemode=0\npvp=true\n'
     'allow-flight=true\nspawn-monsters=false\nspawn-animals=false\nspawn-npcs=false\ngenerate-structures=false\nmax-tick-time=-1\nenable-rcon=true\nrcon.port=25598\nrcon.password=repro\n')
 log = open(d + '/console.log', 'wb')
@@ -73,6 +74,7 @@ for k in N:                                               # one after the other,
 time.sleep(12)
 for c in ('gamerule doDaylightCycle false', 'gamerule keepInventory true') + tuple(x for n in N.values() for x in (f'gamemode 0 {n}', f'effect {n} minecraft:resistance 1000000 4 true')): cmd(c)
 time.sleep(2); print(con()[-1500:], flush=True)
+if os.environ.get('VIA_CONFIG'): print('ViaVersion config:', [l for l in open(d + '/plugins/ViaVersion/config.yml', encoding='utf-8') if l.startswith(os.environ['VIA_CONFIG'].split(':')[0])], flush=True)
 ITEM = {'apples': 'golden_apple 16', 'apple-start': 'golden_apple 16', 'bow': 'bow 1 0', 'sword': 'iron_sword 1 0'}
 ENCHANTS = {'bow': [48, 49, 50, 51, 34], 'sword': [16, 19, 20, 21, 34]}     # an item only takes each of them once
 
