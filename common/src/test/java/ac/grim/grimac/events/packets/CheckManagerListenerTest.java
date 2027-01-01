@@ -28,6 +28,7 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.world.Location;
+import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -211,5 +212,27 @@ class CheckManagerListenerTest {
         player.pendingRotations.add(new RotationData(60, 0, false, true, 0));
         assertFalse(move(false, 0, 91).isCancelled());
         verify(check, never()).flag(any(Verbose.Writer.class));
+    }
+
+    // Like Timer does it. The client is there until the setback gets to it, and it won't send that look again
+    @Test
+    void cancelledMovementStillCountsForWhatTheyDoNext() {
+        doAnswer(call -> {
+            call.<PacketReceiveEvent>getArgument(0).setCancelled(true);
+            return null;
+        }).when(manager).onPrePredictionReceivePacket(any());
+        List<Number> dug = new ArrayList<>();
+        doAnswer(call -> {
+            dug.addAll(List.of(player.x, player.yaw, player.lastTickYaw));
+            return null;
+        }).when(manager).onPostFlyingBlockBreak(any());
+
+        player.queuedBreaks.add(mock(BlockBreak.class));
+        assertTrue(move(true, 1, 10).isCancelled());
+        assertEquals(List.of(0d, 60f, 30f), dug); // the client digs before it moves
+        assertEquals(new Vector3d(1, 0, 0), player.packetStateData.lastClaimedPosition);
+        assertEquals(List.of(60f, 10f, 30f, 15f), List.of(player.yaw, player.pitch, player.lastYaw, player.lastPitch));
+        assertEquals(0, player.x);
+        verify(manager, never()).onRotationUpdate(any());
     }
 }

@@ -569,6 +569,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         // Only commit movement after the pre-prediction checks accept the packet.
         if (event.isCancelled() && (teleportConfirm != null || isFlying || event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE)) {
+            if (isFlying) handleCancelledFlying(player, new WrapperPlayClientPlayerFlying(event));
             player.packetStateData.cancelDuplicatePacket = false;
             player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = false;
             player.packetStateData.lastPacketWasTeleport = false;
@@ -924,6 +925,32 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
 
         player.packetStateData.horseInteractCausedForcedRotation = false;
+    }
+
+    // We don't take the movement, but that's where they are until the setback gets to them, and it leaves their look alone. The client only
+    // sends its look again once it changes, so we'd compare what they do next with the one from before
+    private static void handleCancelledFlying(@NotNull GrimPlayer player, @NotNull WrapperPlayClientPlayerFlying flying) {
+        final float yaw = flying.getLocation().getYaw(), pitch = flying.getLocation().getPitch();
+        final boolean hasLook = flying.hasRotationChanged() && Float.isFinite(yaw) && Math.abs(pitch) <= 90;
+
+        player.lastTickYaw = player.yaw;
+        player.lastTickPitch = player.pitch;
+        if (hasLook) {
+            player.lastYaw = player.yaw;
+            player.lastPitch = player.pitch;
+        }
+
+        handleQueuedPlaces(player, hasLook, pitch, yaw, System.currentTimeMillis());
+        handleQueuedBreaks(player, hasLook, pitch, yaw);
+
+        if (flying.hasPositionChanged()) {
+            player.packetStateData.lastClaimedPosition = VectorUtils.clampVector(flying.getLocation().getPosition());
+        }
+
+        if (hasLook) {
+            player.yaw = player.vehicleData.playerYaw = yaw;
+            player.pitch = player.vehicleData.playerPitch = pitch;
+        }
     }
 
     // Manual filter on FINISH_DIGGING to prevent clients setting non-breakable blocks to air
