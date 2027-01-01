@@ -1,0 +1,54 @@
+name: probe-eat188
+# 1.12.2 clients on Paper 1.8.8 that eat, draw a bow and block while the item in their hand gets updated (#3155).
+# now = 2.0, new = the PR with a check for ViaVersion's shield, open = the PR without any check for it
+on:
+  push:
+    branches: ['probe/eat-188']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  jar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy: {fail-fast: false, matrix: {include: [{b: now, ref: rec-now23}, {b: new, ref: rec-items-19}, {b: open, ref: rec-items-19-open}]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: aidanvalero/Grim, ref: '${{ matrix.ref }}', path: grim, fetch-depth: 0, persist-credentials: false}
+      - uses: actions/cache/restore@v4
+        with: {path: gradle-home, key: 'gradle-${{ github.run_id }}', restore-keys: gradle-}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha}
+      - run: |
+          mkdir -p jars gradle-home
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
+            bash /build_grim.sh /grim /out "$(git -C grim rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          mv jars/stock.jar jars/${{ matrix.b }}.jar; ls -l jars
+      - uses: actions/upload-artifact@v4
+        with: {name: 'jar-${{ matrix.b }}', path: 'jars/${{ matrix.b }}.jar'}
+  eat:
+    needs: jar
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy: {fail-fast: false, matrix: {build: [now, new, open], lag: ['', '45 55']}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: 'jar-${{ matrix.build }}', path: jars}
+      - uses: actions/cache/restore@v4
+        with: {path: mc-cache-old, key: mc-1.14.4-1.21.8-1.18.1-portablemc-5.0.6-v1}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: {context: rig, tags: grim-ci, load: true, cache-from: type=gha}
+      - name: eat
+        run: |
+          mkdir -p mc-cache-old out
+          docker run --rm -e PYTHONUNBUFFERED=1 -e LAG='${{ matrix.lag }}' -v "$PWD/probe:/probe2:ro" -v "$PWD/jars:/jars:ro" -v "$PWD/rig/stage/cobweb:/stage/cobweb:ro" -v "$PWD/rig/stage/fuzz:/stage/fuzz:ro" \
+            -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" -v "$PWD/rig/stage/repro263/plugins/GrimAC/punishments.yml:/stage/punishments.yml:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci bash -c \
+            'export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null; Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 & sleep 1; mkdir -p /tmp/kd && /opt/jdk/bin/javac -d /tmp/kd /stage/cobweb/KeyDriver.java && python3 -I /probe2/eat188.py /jars/${{ matrix.build }}.jar ${{ matrix.build }} 8' | tee out/said.txt
+          cat out/result.md; cat out/result.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "eat-${{ matrix.build }}-${{ matrix.lag == '' && 'near' || 'ping' }}", path: out/}
