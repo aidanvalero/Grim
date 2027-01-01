@@ -569,6 +569,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         // Only commit movement after the pre-prediction checks accept the packet.
         if (event.isCancelled() && (teleportConfirm != null || isFlying || event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE)) {
+            if (isFlying) keepLook(player, new WrapperPlayClientPlayerFlying(event));
             player.packetStateData.cancelDuplicatePacket = false;
             player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = false;
             player.packetStateData.lastPacketWasTeleport = false;
@@ -924,6 +925,17 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
 
         player.packetStateData.horseInteractCausedForcedRotation = false;
+    }
+
+    // A setback leaves their look alone and the client only sends it again once it changes, so we'd go on with the one from before
+    private static void keepLook(@NotNull GrimPlayer player, @NotNull WrapperPlayClientPlayerFlying flying) {
+        final float yaw = flying.getLocation().getYaw(), pitch = flying.getLocation().getPitch();
+        if (!flying.hasRotationChanged() || !Float.isFinite(yaw) || !(Math.abs(pitch) <= 90)) return;
+
+        player.lastYaw = player.lastTickYaw = player.yaw;
+        player.lastPitch = player.lastTickPitch = player.pitch;
+        player.yaw = player.vehicleData.playerYaw = yaw;
+        player.pitch = player.vehicleData.playerPitch = pitch;
     }
 
     // Manual filter on FINISH_DIGGING to prevent clients setting non-breakable blocks to air
