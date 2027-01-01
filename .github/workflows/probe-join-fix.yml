@@ -3,7 +3,7 @@ name: probe-join-fix
 # packet-loop-platforms (Folia up to 1.20.4, Spigot 1.21.9 to 1.21.11) on it
 on:
   push:
-    branches: ['probe/join-fix-6']
+    branches: ['probe/join-fix-7']
 permissions:
   contents: read
   actions: read
@@ -24,7 +24,7 @@ jobs:
       - run: |
           mkdir -p jars gradle-home
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
-            bash /build_grim.sh /grim /out af8021847cbdf4f366693cf560afde8d3902ce28 "aidanvalero/Grim:fix/joining-old-servers-2" | tee -a "$GITHUB_STEP_SUMMARY"
+            bash /build_grim.sh /grim /out af8021847cbdf4f366693cf560afde8d3902ce28 "aidanvalero/Grim:fix/joining-old-servers-3" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with: {name: jars, path: jars/}
 
@@ -37,11 +37,10 @@ jobs:
       matrix:
         include:
           - {b: stock, name: 'c1.20.4', group: 'paper-1.8.8 paper-1.12.2 paper-1.16.5 paper-1.18.2 paper-1.20.1', client: '1.20.4', from: 'new', script: joinflags}
-          - {b: first, name: 'c1.20.4', group: 'paper-1.8.8 paper-1.12.2 paper-1.16.5 paper-1.18.2 paper-1.20.1', client: '1.20.4', from: 'old', script: joinflags}
           - {b: pr, name: 'c1.20.4', group: 'paper-1.8.8 paper-1.12.2 paper-1.16.5 paper-1.18.2 paper-1.20.1', client: '1.20.4', from: 'new', script: joinflags}
           - {b: stock, name: 'c1.21.1', group: 'paper-1.8.8 paper-1.12.2 paper-1.16.5 paper-1.18.2 paper-1.20.1', client: '1.21.1', from: 'new', script: joinflags}
-          - {b: first, name: 'c1.21.1', group: 'paper-1.8.8 paper-1.12.2 paper-1.16.5 paper-1.18.2 paper-1.20.1', client: '1.21.1', from: 'old', script: joinflags}
           - {b: pr, name: 'c1.21.1', group: 'paper-1.8.8 paper-1.12.2 paper-1.16.5 paper-1.18.2 paper-1.20.1', client: '1.21.1', from: 'new', script: joinflags}
+          - {b: stock, name: 'c26.4.1', group: 'paper-1.8.8 paper-1.12.2 paper-1.16.5 paper-1.18.2 paper-1.20.1', client: '26.4.1', from: 'new', script: joinflags}
           - {b: pr, name: 'c26.4.1', group: 'paper-1.8.8 paper-1.12.2 paper-1.16.5 paper-1.18.2 paper-1.20.1', client: '26.4.1', from: 'new', script: joinflags}
     steps:
       - uses: actions/checkout@v4

@@ -66,7 +66,7 @@ def one(p, k):
         r['starts'] = 'yes'; r['grim'] = 'yes' if re.search(r'(?i)grim', con()) and not re.search(r'(?i)error occurred while enabling grim|could not load.*grim|disabling grimac|\[GrimAC\] Failed to start', con()) else 'no'
         os.makedirs(f'/mc/{p}'); open(f'/mc/{p}/options.txt', 'w').write(open('/stage/options.txt').read())
         hits = []
-        JOINS = ('', 'tp', 'tp', 'tp', 'later', 'later', 'later')      # tp: another teleport right at the login, like a spawn plugin. later: a few ticks after it
+        JOINS = ('', 'tp', 'tp', 'later', 'slow', 'slow', 'slow tp')      # tp: another teleport right at the login, like a spawn plugin. later: a few ticks after it. slow: the client hangs for 7 s right at the login
         for k4, how in enumerate(JOINS):
             n = len(con())
             cl = subprocess.Popen(['/opt/pmc/bin/portablemc', '--main-dir', '/cache/mc', 'start', '--mc-dir', f'/mc/{p}', CLIENT, '-u', name, '--join-server', 'localhost', '--join-server-port', str(port),
@@ -75,9 +75,11 @@ def one(p, k):
             end = time.time() + 200
             while time.time() < end and not re.search(name + r' ?\[.*logged in with entity id', con()[n:]): time.sleep(.01)
             r['in'] = 'yes'
-            if how == 'later': time.sleep(.1 * (k4 - 3))
-            if how: cmd(f'tp {name} 8.5 {y} 8.5')
-            time.sleep(10); f = re.findall(re.escape(name) + r' (?:§.)*failed ([^\n]{1,90})', con()[n:]); hits.append(({'tp': 'join with a teleport: ', 'later': 'join with a later teleport: '}.get(how, 'join: ')) + (', '.join(sorted({x.split()[0] + ' ' + str(sum(1 for q in f if q.split()[0] == x.split()[0])) for x in f})) or 'nothing')); print(p, LABEL, hits[-1], flush=True)
+            if 'slow' in how: os.killpg(cl.pid, signal.SIGSTOP)
+            if how == 'later': time.sleep(.2)
+            if 'tp' in how or how == 'later': cmd(f'tp {name} 8.5 {y} 8.5')
+            if 'slow' in how: time.sleep(7); os.killpg(cl.pid, signal.SIGCONT)
+            time.sleep(10); f = re.findall(re.escape(name) + r' (?:§.)*failed ([^\n]{1,90})', con()[n:]); hits.append(({'tp': 'join with a teleport: ', 'later': 'join with a later teleport: ', 'slow': 'slow join: ', 'slow tp': 'slow join with a teleport: '}.get(how, 'join: ')) + (', '.join(sorted({x.split()[0] + ' ' + str(sum(1 for q in f if q.split()[0] == x.split()[0])) for x in f})) or 'nothing')); print(p, LABEL, hits[-1], flush=True)
             if k4 == len(JOINS) - 1: break
             os.killpg(cl.pid, signal.SIGKILL); cl.wait(); time.sleep(4)
         r['eaten'] = ' ; '.join(hits)
