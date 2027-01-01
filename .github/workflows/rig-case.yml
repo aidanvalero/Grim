@@ -12,6 +12,7 @@ on:
       base: {description: 'Grim commit for now', default: '2.0'}
       lag: {description: 'one-way delay in ms both ways, old clients only', default: ''}
       jars: {description: 'run id that already built the three jars', default: ''}
+      retry: {description: 'how often a run that flags Timer flies again, 0 for builds with forced Timer flags', default: '3'}
 permissions:
   contents: read
   actions: read
@@ -95,12 +96,12 @@ jobs:
         run: |
           mkdir -p mc-cache-old out
           if [ "$C" = 26.3 ] || [ "$C" = 26.4.1 ]; then
-            docker run --rm -e MC -e SERVER_JAVA -e FUZZ_RETRY_TIMER=3 -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            docker run --rm -e MC -e SERVER_JAVA -e FUZZ_RETRY_TIMER=${{ inputs.retry || '3' }} -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out:/out" grim-ci \
               bash /run.sh $B.jar $B "--seeds $CASES --runs $((RUNS * 2)) --clients 1,2"
           else
             SEEDS=$(python3 -c "print(','.join(f'{c}-{v}' for v in '$C'.split() for c in '$CASES'.split(',')))")
             if [ -n "$LAG" ]; then echo "$LAG" > out/lag.txt; export HOLD_LAG_FILE=/out/lag.txt; fi
-            OLD_VERSIONS="$C" docker run --rm -e FUZZ_RETRY_TIMER=3 -e OLD_VERSIONS -e HOLD_LAG_FILE -e SERVER_JAVA -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
+            OLD_VERSIONS="$C" docker run --rm -e FUZZ_RETRY_TIMER=${{ inputs.retry || '3' }} -e OLD_VERSIONS -e HOLD_LAG_FILE -e SERVER_JAVA -v "$PWD/rig/stage:/stage/rig:ro" -v "$PWD/mc-cache-old:/cache/mc" -v "$PWD/out:/out" grim-ci \
               bash /run_old.sh $B.jar $B "--seeds $SEEDS --runs $RUNS"
           fi
           cat out/timing.txt >> "$GITHUB_STEP_SUMMARY"
