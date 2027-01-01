@@ -3970,3 +3970,31 @@ def turn_hits(seed):
 for _v in (None, *KEYS_ON):
     for _s in range(24):
         BY_NAME[f'turn-hit-{_s}' + (f'-{_v}' if _v else '')] = {'make': turn_hits(_s), 'expect': 'an honest client, only forced Timer flags'} | ({'version': _v} if _v else {})
+
+
+# 01-01: #3185. A plugin refreshes their skin while they sit: Paper sends a respawn and a teleport without taking them off, Grim 2.0 throws on that teleport (#2941). Twice per
+# flight, W afterwards. 0 armor stand like GSit, 1 minecart, 2 boat, 3 horse, 4 on foot, 5 armor stand and off it with shift. Needs PushRigTest.jar (pushrefresh)
+SKIN = ('armor_stand', 'minecart', 'oak_boat', 'horse', None, 'armor_stand')
+
+
+def skin(seed):
+    def make(client):
+        ox, oz = fuzz.origin(client)
+        p, y, tag, what = f'AidanFuzz{client}', fuzz.FLOOR_Y, f'sk{client}', SKIN[seed]
+        nbt = {'armor_stand': 'NoGravity:1b,Invulnerable:1b,', 'horse': 'Tame:1b,Silent:1b,Invulnerable:1b,equipment:{saddle:{id:"minecraft:saddle",count:1}},'}.get(what, '')
+        ev = [(1, 'grab', 'on')]
+        for t in (2, 102):
+            ev.append((t, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz - 4.5} 0 0'))
+            if what: ev += [(t + 2, 'rcon', f'summon minecraft:{what} {ox + 0.5} {y + 1} {oz + 0.5} {{{nbt}Tags:["{tag}"]}}'), (t + 10, 'rcon', f'ride {p} mount @e[tag={tag},limit=1]')]
+            ev += [(t + 30, 'rcon', f'pushrefresh {p}'), (t + 50, 'down', 'forward'), (t + 70, 'up', 'forward')]
+            if seed == 5: ev += [(t + 40, 'down', 'sneak'), (t + 44, 'up', 'sneak')]
+            if what: ev += [(t + 80, 'rcon', f'ride {p} dismount'), (t + 85, 'rcon', f'kill @e[tag={tag}]')]
+        ev.append((206, 'grab', 'off'))
+        clean = [f'kill @e[tag={tag}]']
+        return {'build': _PEN, 'effects': [], 'yaw': 0.0, 'ticks': 210, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(len(SKIN)):
+        BY_NAME[f'skin-{_s}' + (f'-{_v}' if _v else '')] = {'make': skin(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
