@@ -30,6 +30,7 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
 
     protected boolean hasGottenMovementAfterTransaction = false;
     private boolean countedMovement = false;
+    private int testTicks;
 
     // Proof for this timer check
     // https://i.imgur.com/Hk2Wb6c.png
@@ -80,6 +81,12 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
         if (!shouldCountPacketForTimer(event.getPacketType())) return;
 
         countedMovement = event.getPacketType() != PacketType.Play.Client.CLIENT_TICK_END;
+        // TEST ONLY: no room left, like after a lag spike
+        if (getClass() == Timer.class && ++testTicks % 40 == 0) {
+            timerBalanceRealTime = System.nanoTime();
+            ac.grim.grimac.utils.anticheat.LogUtil.info("SPIKE " + player.user.getName());
+        }
+
         hasGottenMovementAfterTransaction = true;
         timerBalanceRealTime += 50e6;
 
