@@ -28,6 +28,9 @@ public class NoFall extends Check implements PacketReceiveListener {
 
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
+        // Timer cancelled it. We might not have taken the landing before it either, and the server never gets this ground status
+        if (event.isCancelled()) return;
+
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_FLYING || event.getPacketType() == PacketType.Play.Client.PLAYER_ROTATION) {
             // The player hasn't spawned yet
             if (player.getSetbackTeleportUtil().insideUnloadedChunk()) return;
