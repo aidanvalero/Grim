@@ -12,7 +12,7 @@ import org.jetbrains.annotations.Range;
 public class PacketStateData {
     public boolean packetPlayerOnGround = false;
     public boolean testSeated; // TEST ONLY
-    public int testBlocked, testOnFoot; // TEST ONLY
+    public int testBlocked, testOnFoot, testRide; // TEST ONLY
     public boolean lastPacketWasTeleport = false;
     public boolean cancelDuplicatePacket, lastPacketWasOnePointSeventeenDuplicate = false;
     public boolean lastTransactionPacketWasValid = false;
