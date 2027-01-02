@@ -106,6 +106,27 @@ class SetbackTeleportUtilTest {
     }
 
     @Test
+    void theyStayBlockedUntilTheyAnsweredAllOfThem() throws ReflectiveOperationException {
+        when(player.getClientVersion()).thenReturn(ClientVersion.V_1_21);
+        when(server.getVersion()).thenReturn(ServerVersion.V_1_8_8);
+        teleports = spy(teleports);
+        doReturn(false).when(teleports).insideUnloadedChunk(); // blocks them too until the first one, but not for the second
+        received.set(9);
+        sent.set(12);
+        teleport(1, 5);
+        teleport(2, 7);
+        assertFalse(teleports.checkTeleportQueue(50, 64, 0, 0, 0).isTeleport());
+        assertTrue(teleports.shouldBlockMovement());
+        assertTrue(teleports.checkTeleportQueue(1, 64, 0, 0, 0).isTeleport());
+        assertTrue(teleports.shouldBlockMovement());
+        received.set(12);
+        assertFalse(teleports.checkTeleportQueue(50, 64, 0, 0, 0).isTeleport());
+        assertTrue(teleports.shouldBlockMovement());
+        assertTrue(teleports.checkTeleportQueue(2, 64, 0, 0, 0).isTeleport());
+        assertFalse(teleports.shouldBlockMovement());
+    }
+
+    @Test
     void heldBackTeleportsCantBeIgnoredForever() throws ReflectiveOperationException {
         when(player.getClientVersion()).thenReturn(ClientVersion.V_1_21);
         when(server.getVersion()).thenReturn(ServerVersion.V_1_8_8);
