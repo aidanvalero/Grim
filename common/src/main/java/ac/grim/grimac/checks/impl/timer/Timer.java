@@ -5,10 +5,16 @@ import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
 import ac.grim.grimac.checks.type.PrePredictionPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.math.VectorUtils;
+import ac.grim.grimac.utils.nmsutil.Collisions;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import org.jetbrains.annotations.NotNull;
+
+import static com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying.isFlying;
 
 @CheckData(name = "Timer", stableKey = "grim.timer.timer", configName = "TimerA", description = "The players game is running faster than normal", setback = 10)
 public class Timer extends Check implements PrePredictionPacketReceiveListener {
@@ -78,6 +84,7 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
                 if (shouldModifyPackets()) {
                     event.setCancelled(true);
                     player.onPacketCancel();
+                    if (isFlying(event.getPacketType())) resync(new WrapperPlayClientPlayerFlying(event));
                 }
 
                 if (shouldSetback()) {
@@ -90,6 +97,18 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
         }
 
         limitFallBehind();
+    }
+
+    // Only the client has a movement we cancel, so its next one would look like two. Put it back to where we are
+    private void resync(WrapperPlayClientPlayerFlying flying) {
+        // We don't check flying, and a setback throws riders off. Somebody a plugin seats with only a packet would never answer it
+        if (!flying.hasPositionChanged() || player.isFlying || player.inVehicle() || player.compensatedEntities.serverPlayerVehicle != null) return;
+
+        Vector3d position = VectorUtils.clampVector(flying.getLocation().getPosition());
+        if (!isNoSetbackPermission()) player.getSetbackTeleportUtil().executeResyncAfterCancel(position);
+        // The client keeps its own ground status through the setback
+        player.lastOnGround = flying.isOnGround() && Collisions.couldHaveLanded(player, player.x, player.z, position.getX(), position.getY(), position.getZ());
+        player.packetStateData.packetPlayerOnGround = flying.isOnGround();
     }
 
     protected void limitFallBehind() {

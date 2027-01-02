@@ -75,6 +75,11 @@ public final class Collisions {
         return negXNegZ != -movementThreshold || posXNegZ != -movementThreshold || posXZ != -movementThreshold || posZNegX != -movementThreshold;
     }
 
+    // The client lands before it moves to the side, so it's still on the ground if that step took it over an edge
+    public static boolean couldHaveLanded(GrimPlayer player, double fromX, double fromZ, double x, double y, double z) {
+        return slowCouldPointThreeHitGround(player, x, y, z) || slowCouldPointThreeHitGround(player, fromX, y, fromZ);
+    }
+
     // Call this when there isn't uncertainty on the Y axis
     public static Vector3dm collide(GrimPlayer player, double desiredX, double desiredY, double desiredZ) {
         return collide(player, desiredX, desiredY, desiredZ, desiredY, null);

@@ -63,6 +63,8 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     // Was there a ghost block that forces us to block offsets until the player accepts their teleport?
     public boolean blockOffsets = false;
     public SetbackPosWithVector lastKnownGoodPosition;
+    // Where the last step back began, the next one can go there again
+    private @Nullable Vector3d beforeStepBack;
     // Are we currently sending setback stuff?
     public boolean isSendingSetback = false;
     public int cheatVehicleInterpolationDelay = 0;
@@ -110,6 +112,32 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             return; // We don't care about spectators, they don't flag
         if (lastKnownGoodPosition == null) return; // Player hasn't spawned yet
         blockMovementsUntilResync(false, true);
+    }
+
+    public void executeResyncAfterCancel(Vector3d cancelled) {
+        if (player.gamemode == GameMode.SPECTATOR || player.disableGrim || lastKnownGoodPosition == null) return;
+        if (!isPendingSetback()) stepBack(cancelled);
+        blockMovementsUntilResync(false, true);
+    }
+
+    // Back on the spot where a cancelled step began the client takes it again, and doesn't send it because that's the last position it sent.
+    // So it goes back a hair further, the way it came
+    private void stepBack(Vector3d cancelled) {
+        final Vector3d from = lastKnownGoodPosition.pos;
+        final double enough = player.getMovementThreshold() * 1.5;
+        Vector3d back = new Vector3d(player.lastX - player.x, player.lastOnGround ? 0 : player.lastY - player.y, player.lastZ - player.z);
+        if (back.lengthSquared() == 0) { // Right after a teleport, there's no last movement
+            if (beforeStepBack != null && !beforeStepBack.equals(from) && beforeStepBack.distance(from) < enough * 1.01) {
+                back = beforeStepBack.subtract(from); // it was ours, so several in a row go back and forth between two spots
+            } else if (!player.isPointThree()) { // the others don't send a first step under 0.03 anyway
+                back = new Vector3d(from.getX() - cancelled.getX(), 0, from.getZ() - cancelled.getZ());
+            }
+        }
+
+        if (back.length() > enough) back = back.multiply(enough / back.length());
+        if (!Collisions.isEmpty(player, player.boundingBox.copy().expand(-Collisions.COLLISION_EPSILON).offset(back.getX(), back.getY(), back.getZ()))) return;
+        beforeStepBack = from;
+        lastKnownGoodPosition = new SetbackPosWithVector(from.add(back), lastKnownGoodPosition.vector);
     }
 
     public void executeNonSimulatingSetback() {
