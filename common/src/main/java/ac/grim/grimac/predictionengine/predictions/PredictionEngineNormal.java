@@ -8,6 +8,7 @@ import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import ac.grim.grimac.utils.nmsutil.JumpPower;
+import ac.grim.grimac.utils.nmsutil.StuckSpeed;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
@@ -80,6 +81,11 @@ public class PredictionEngineNormal extends PredictionEngine {
             Vector3dm jump = vector.vector.clone();
 
             if (!player.isFlying) {
+                // 0.03 can only hide a jump in a cobweb, for every other one they have to be on the ground
+                boolean inCobweb = player.stuckSpeedMultiplier == StuckSpeed.COBWEB || (player.uncertaintyHandler.stuckSpeedMultiplierMask & StuckSpeed.COBWEB.getIndex()) != 0;
+                if (!player.lastOnGround && !(player.isPointThree() && inCobweb))
+                    return;
+
                 // Negative jump boost does not allow the player to leave the ground
                 // Negative jump boost doesn't seem to work in water/lava
                 // If the player didn't try to jump
