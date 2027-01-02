@@ -4101,3 +4101,31 @@ for _v in (None, *KEYS_ON):
     for _s in range(12):
         for _n, _f in (('bush-walk', bush_walk), ('web-hit', web_hit)):
             BY_NAME[f'{_n}-{_s}' + (f'-{_v}' if _v else '')] = {'make': _f(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
+# 01-02: standing in a doorway or at the end of a tunnel two blocks high, the head barely under the lower part (.01 to .14), and then forward and jump in the same tick. The roof stops the jump at .2 and that tick already leaves it.
+# seed % 3: 0 both keys at once, 1 forward a tick or two before, 2 stopped just now
+def door_jump(seed):
+    def make(client):
+        r = random.Random(f'door-jump-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+        ev = [(1, 'grab', 'on')]
+        t = 4
+        while t < 300:
+            o = r.uniform(.01, .14); x = r.uniform(-.9, 1.9); k = seed % 3
+            ev.append((t, 'rcon', f'tp {p} {ox + x:.4f} {y} {oz - .3 + o + (.35 if k == 2 else 0):.4f} {180 + r.uniform(-25, 25):.1f} 0'))
+            j = t + 14
+            if k == 2: ev += [(j - 5, 'down', 'forward'), (j - 3, 'up', 'forward')]
+            f = j - (r.choice([1, 2]) if k == 1 else 0)
+            ev += [(f, 'down', 'forward'), (j, 'down', 'jump'), (j + r.randint(1, 3), 'up', 'jump'), (j + r.randint(4, 9), 'up', 'forward')]
+            t = j + r.randint(14, 18)
+        ev += [(t + 2, 'up', q) for q in ('jump', 'forward')] + [(t + 4, 'grab', 'off')]
+        build = [('fill', (-12, 0, -12, 12, 0, 12), 'smooth_stone'), ('fill', (-3, 3, 0, 3, 3, 3), 'stone')]
+        return {'build': build, 'effects': [], 'yaw': 180.0, 'ticks': t + 8, 'events': sorted(ev, key=lambda e: e[0])}, [], []
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(12):
+        BY_NAME[f'door-jump-{_s}' + (f'-{_v}' if _v else '')] = {'make': door_jump(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
