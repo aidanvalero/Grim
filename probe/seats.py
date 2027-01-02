@@ -70,20 +70,20 @@ def one(p, k):
         fails = lambda k: re.findall(re.escape(name) + r' (?:§.|\x1b\[[\d;]*m)*failed (?:§.|\x1b\[[\d;]*m)*(\w+)', con()[k:])
         hits.append(f"join {' '.join(fails(n)) or '-'}")
         for kind in (('GSIT',) if t >= (1, 16, 5) else ()) + ('ARMOR_STAND', 'MINECART', 'BOAT', 'PIG', 'HORSE'):
-            down, up, stuck, frozen = [], [], 0, 0; kd = None
+            down, up, away, stuck, frozen = [], [], [], 0, 0; kd = None
             if os.environ.get('WALK'):
-                cmd(f'tp {name} 8.5 {y} 8.5'); time.sleep(1); open(f'/tmp/{p}.sched', 'w').write('1 grab on\n2 down forward\n' + ''.join(f'{t} look {t * 7 % 360 - 180} 10\n' for t in range(12, 296, 12)) + '300 up forward\n302 grab off\n304 end\n')
+                cmd(f'tp {name} 8.5 {y} 8.5'); time.sleep(1); open(f'/tmp/{p}.sched', 'w').write('1 grab on\n2 down forward\n' + ''.join(f'{t} look {t * 7 % 360 - 180} 10\n' for t in range(12, 396, 12)) + '400 up forward\n402 grab off\n404 end\n')
                 kd = subprocess.Popen(['/opt/jdk/bin/java', '-cp', '/stage/cobweb', 'KeyDriver', f'/tmp/{p}.sched', f'/stage/cobweb/names-{CLIENT}.properties'], env=dict(os.environ, JDWP_PORT=str(jdwp)),
                                       stdout=open(f'{OUT}/keys-{p}-{kind}.log', 'wb'), stderr=subprocess.STDOUT); time.sleep(2.5)
-            for _ in range(3):
+            for i in range(4): # the last time a /tp gets it up
                 n = len(con()); cmd(f'seatprobe sit {name} {kind}'); time.sleep(2.5); down += fails(n); stuck += con()[n:].count('STUCK ' + name)
                 yaws = re.findall(r'PROBE yaw ' + re.escape(name) + r' (-?[\d.]+)', con()[n:]); frozen += len(yaws) > 3 and len(set(yaws)) == 1
-                n = len(con()); cmd(f'seatprobe up {name}'); time.sleep(2.5); up += fails(n); stuck += con()[n:].count('STUCK ' + name)
+                n = len(con()); cmd(f'seatprobe up {name}' if i < 3 else f'tp {name} 8.5 {y} 8.5'); time.sleep(2.5); (up if i < 3 else away).extend(fails(n)); stuck += con()[n:].count('STUCK ' + name)
             if kd:
                 try: kd.wait(25)
                 except subprocess.TimeoutExpired: kd.kill()
             c = lambda x: ' '.join(f'{k} x{x.count(k)}' for k in sorted(set(x))) or '-'
-            hits.append(f'{kind}: down {c(down)}, up {c(up)}' + (f', STUCK {stuck}' if stuck else '') + (f', LOOK FROZEN {frozen} of 3' if frozen else ''))
+            hits.append(f'{kind}: down {c(down)}, up {c(up)}, tp {c(away)}' + (f', STUCK {stuck}' if stuck else '') + (f', LOOK FROZEN {frozen} of 4' if frozen else ''))
         r['eaten'] = ' ; '.join(hits)
     except Exception as e: r['first'] = f'{type(e).__name__}: {e}'[:200]
     c = con(); r['flags'] = len(re.findall(re.escape(name) + r' (?:§.)*failed', c))
@@ -97,7 +97,7 @@ def one(p, k):
     cmd('stop')
     try: srv.wait(30)
     except subprocess.TimeoutExpired: os.killpg(srv.pid, signal.SIGKILL)
-    open(f'{OUT}/{p}.log', 'w', encoding='utf-8').write(c if len(c) < 400000 else c[:150000] + '\n[...]\n' + c[-250000:])
+    open(f'{OUT}/{p}.log', 'w', encoding='utf-8').write(c if len(c) < 4000000 else c[:2000000] + '\n[...]\n' + c[-2000000:])
     subprocess.run(['rm', '-rf', d, f'/mc/{p}'])
     return r
 
