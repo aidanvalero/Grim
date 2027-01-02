@@ -4018,7 +4018,8 @@ def web_drop(seed):
             high = r.choice([1, 2, 2]); low = high - (r.random() < .4)          # blocks above the floor, 2 drops them 3 at most
             ev += [(t, 'rcon', f'fill {ox - 1} {y + low} {oz - 1} {ox + 1} {y + high} {oz + 1} minecraft:cobweb'),
                    (t + 3, 'rcon', f'tp {p} {ox + 0.5} {y + high + r.choice([1, 2, 2])} {oz + 0.5} {r.uniform(-180, 180):.1f} 0')]
-            on = t + 14; off = on + r.randint(4, 45)
+            on = t + 14; off = on + r.randint(4, 45) if seed < 12 else t + 3 + r.randint(6, 18)     # from 12 on it breaks right after they fell in
+            if seed >= 12: on = t + 5
             keys = r.choice([(), (), (), ('forward',), ('forward',), ('back',), ('left',), ('forward', 'sprint')])
             ev += [(on, 'down', k) for k in keys] + [(off + r.randint(0, 8), 'up', k) for k in keys] + [(off, 'rcon', gone)]
             if r.random() < .5:
