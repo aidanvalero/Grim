@@ -3,6 +3,7 @@ package ac.grim.grimac.checks.impl.timer;
 import ac.grim.grimac.checks.GrimProcessor;
 import ac.grim.grimac.manager.SetbackTeleportUtil;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.data.PacketStateData;
 import ac.grim.grimac.utils.latency.CompensatedEntities;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import com.github.retrooper.packetevents.PacketEvents;
@@ -41,6 +42,7 @@ class TimerTest {
 
         set(GrimProcessor.class, timer, "player", player);
         set(GrimPlayer.class, player, "compensatedEntities", mock(CompensatedEntities.class));
+        set(GrimPlayer.class, player, "packetStateData", new PacketStateData());
         when(player.getSetbackTeleportUtil()).thenReturn(setbacks);
         doReturn(true).when(timer).flag();
         doReturn(true).when(timer).shouldModifyPackets();
@@ -69,7 +71,7 @@ class TimerTest {
         player.isFlying = flying;
         player.lastOnGround = true;
         assertTrue(cancel(hasPosition, false).isCancelled());
-        verify(setbacks, times(setbackCount)).executeResyncAfterCancel();
+        verify(setbacks, times(setbackCount)).executeResyncAfterCancel(any());
         assertEquals(setbackCount == 0, player.lastOnGround);
     }
 
@@ -83,6 +85,7 @@ class TimerTest {
             cancel(true, claimed);
         }
         assertEquals(expected, player.lastOnGround);
+        assertEquals(expected, player.packetStateData.packetPlayerOnGround);
     }
 
     private PacketReceiveEvent cancel(boolean hasPosition, boolean onGround) {
