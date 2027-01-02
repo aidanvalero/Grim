@@ -4035,3 +4035,69 @@ def web_drop(seed):
 for _v in (None, *KEYS_ON):
     for _s in range(24):
         BY_NAME[f'web-drop-{_s}' + (f'-{_v}' if _v else '')] = {'make': web_drop(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+
+# 01-02: berry bushes slow so little that 0.03 can hide it. In and out of rows of them (age 0, those don't hurt) on foot, sprinting, jumping and sneaking, and every fourth time one gets put on somebody standing still
+def bush_walk(seed):
+    def make(client):
+        r = random.Random(f'bush-walk-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        bush = 'sweet_berry_bush[age=0]'
+        build = [('fill', (-12, 0, -12, 12, 0, 12), 'grass_block')]
+        for i in range(26):
+            x, z, n = r.randint(-10, 8), r.randint(-10, 8), r.randint(0, 3)
+            if -5 < x < 2 and -5 < z < 2: continue
+            build.append(('fill', (x, 1, z, x + n, 1, z) if i % 2 else (x, 1, z, x, 1, z + n), bush))
+        home = lambda: f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} {r.uniform(-180, 180):.1f} 10'
+        gone = f'fill {ox - 13} {y + 1} {oz - 13} {ox + 13} {y + 1} {oz + 13} minecraft:air replace minecraft:sweet_berry_bush'
+        ev = [(1, 'grab', 'on'), (2, 'rcon', home())]
+        t, n = 14, 0
+        while t < 290:
+            n += 1
+            if n % 4 == 0:
+                ev += [(t, 'rcon', home()), (t + 9, 'rcon', f'execute at {p} run setblock ~ ~ ~ minecraft:{bush} keep'), (t + 13, 'down', r.choice(['jump', 'jump', 'forward']))]
+                ev += [(t + 15, 'up', 'jump'), (t + 15, 'up', 'forward'), (t + 24, 'rcon', f'setblock {ox} {y + 1} {oz} minecraft:air')]
+                t += 28
+                continue
+            d = r.randint(8, 24)
+            ev += [(t, 'flick', f'{r.uniform(-180, 180):.1f} 10.0'), (t + 1, 'down', 'forward'), (t + d, 'up', 'forward')]
+            if r.random() < .5: ev += [(t + 1, 'down', 'sprint'), (t + d, 'up', 'sprint')]
+            if r.random() < .5: j = t + r.randint(1, d - 2); ev += [(j, 'down', 'jump'), (j + r.randint(1, 5), 'up', 'jump')]
+            if r.random() < .25: ev += [(t + 2, 'down', 'sneak'), (t + d - 1, 'up', 'sneak')]
+            t += d + r.randint(1, 6)
+        ev += [(t + 2, 'up', k) for k in ('jump', 'sprint', 'sneak', 'forward')] + [(t + 4, 'grab', 'off')]
+        return {'build': build, 'effects': [], 'yaw': 0.0, 'ticks': t + 8, 'events': sorted(ev, key=lambda e: e[0])}, [gone], [gone]
+    return make
+
+
+# 01-02: hit while they stand, jump or sink in a cobweb, some of those break at the same time
+def web_hit(seed):
+    def make(client):
+        r = random.Random(f'web-hit-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+        gone = f'fill {ox - 6} {y} {oz - 6} {ox + 6} {y + 6} {oz + 6} minecraft:air replace minecraft:cobweb'
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'effect give {p} minecraft:resistance 60 4 true')]
+        t = 6
+        while t < 290:
+            air = r.random() < .6; high = r.choice([1, 2]) if air else 0
+            ev += [(t, 'rcon', f'fill {ox - 1} {y + high} {oz - 1} {ox + 1} {y + high} {oz + 1} minecraft:cobweb'),
+                   (t + 3, 'rcon', f'tp {p} {ox + 0.5} {y + high + (r.choice([1, 2]) if air else 0)} {oz + 0.5} {r.uniform(-180, 180):.1f} 0')]
+            on = t + (12 if air else 8); off = on + r.randint(8, 30)
+            keys = r.choice([(), (), ('forward',), ('back',), ('forward', 'sprint')])
+            ev += [(on, 'down', k) for k in keys] + [(off + r.randint(0, 6), 'up', k) for k in keys]
+            if r.random() < .4: j = on + r.randint(1, 5); ev += [(j, 'down', 'jump'), (j + r.randint(1, 4), 'up', 'jump')]
+            for _ in range(r.choice([1, 1, 2])):
+                a = r.uniform(0, 6.283); ev.append((on + r.randint(2, off - on + 1), 'rcon', f'execute at {p} run damage {p} 1 minecraft:mob_attack at ~{1.5 * math.cos(a):.2f} ~ ~{1.5 * math.sin(a):.2f}'))
+            ev.append((off, 'rcon', gone)); t = off + r.randint(16, 24)
+        ev += [(t + 2, 'up', k) for k in ('jump', 'sprint', 'forward', 'back')] + [(t + 4, 'grab', 'off')]
+        clean = [gone, f'effect clear {p}']
+        return {'build': [('fill', (-12, 0, -12, 12, 0, 12), 'smooth_stone')], 'effects': [], 'yaw': 0.0, 'ticks': t + 8, 'events': sorted(ev, key=lambda e: e[0])}, clean, clean
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(12):
+        for _n, _f in (('bush-walk', bush_walk), ('web-hit', web_hit)):
+            BY_NAME[f'{_n}-{_s}' + (f'-{_v}' if _v else '')] = {'make': _f(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
