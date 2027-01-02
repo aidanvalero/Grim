@@ -329,4 +329,38 @@ class CheckManagerListenerTest {
         assertTrue(event.isCancelled());
         verify(manager, times(hasTickEnd ? 0 : 1)).onPacketReceive(event);
     }
+
+    // Timer cancels a tick and puts them back to where it began. The client takes it again and doesn't send it, it's the last one it sent.
+    // With ping the next one is on its way already, then it does
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void cancelledTickIsTakenAgainAfterItsSetback(boolean sentAnother) {
+        doNothing().doAnswer(call -> {
+            call.<PacketReceiveEvent>getArgument(0).setCancelled(true);
+            return null;
+        }).when(manager).onPrePredictionReceivePacket(any());
+        assertFalse(move(true, 1, 10).isCancelled());
+        var began = player.packetStateData.lastClaimedPosition;
+        assertTrue(move(true, 2, 10).isCancelled());
+        if (sentAnother) assertTrue(move(true, 3, 10).isCancelled());
+
+        player.packetStateData.onTeleported(began);
+        assertEquals(!sentAnother, player.packetStateData.isBackWhereLastSentTickBegan());
+        assertEquals(sentAnother ? 3 : 2, player.packetStateData.lastSentPosition.getX());
+    }
+
+    // A setback doesn't change whether the client thinks it's on the ground. In the air it can't jump again, but it can land again
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void cancelledLandingIsTakenAgainButNotAJump(boolean lands) {
+        PacketStateData state = player.packetStateData;
+        state.onSentPosition(new Location(0, 64, 0, 0, 0).getPosition());
+        state.lastSentOnGround = !lands;
+        var began = state.lastSentPosition;
+        state.onCancelledTick(new WrapperPlayClientPlayerFlying(true, false, lands, new Location(0, lands ? 63 : 64.42, 0, 0, 0)));
+
+        state.onTeleported(began);
+        assertEquals(lands, state.isBackWhereLastSentTickBegan());
+        assertEquals(lands, state.lastSentOnGround);
+    }
 }
