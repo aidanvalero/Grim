@@ -4004,3 +4004,33 @@ def web_trap(seed):
 for _v in (None, *KEYS_ON):
     for _s in range(24):
         BY_NAME[f'web-trap-{_s}' + (f'-{_v}' if _v else '')] = {'make': web_trap(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
+
+# A cobweb in the air: they fall into it, sink (walking and jumping in there) and drop out of it once somebody breaks it
+def web_drop(seed):
+    def make(client):
+        r = random.Random(f'web-drop-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y + 1
+        gone = f'fill {ox - 2} {y} {oz - 2} {ox + 2} {y + 6} {oz + 2} minecraft:air replace minecraft:cobweb'
+        ev = [(1, 'grab', 'on')]
+        t = 6
+        while t < 300:
+            high = r.choice([1, 2, 2]); low = high - (r.random() < .4)          # blocks above the floor, 2 drops them 3 at most
+            ev += [(t, 'rcon', f'fill {ox - 1} {y + low} {oz - 1} {ox + 1} {y + high} {oz + 1} minecraft:cobweb'),
+                   (t + 3, 'rcon', f'tp {p} {ox + 0.5} {y + high + r.choice([1, 2, 2])} {oz + 0.5} {r.uniform(-180, 180):.1f} 0')]
+            on = t + 14; off = on + r.randint(4, 45)
+            keys = r.choice([(), (), (), ('forward',), ('forward',), ('back',), ('left',), ('forward', 'sprint')])
+            ev += [(on, 'down', k) for k in keys] + [(off + r.randint(0, 8), 'up', k) for k in keys] + [(off, 'rcon', gone)]
+            if r.random() < .5:
+                j = on + r.randint(1, 8)
+                while j < off: n = r.choice([1, 2, 3, 9]); ev += [(j, 'down', 'jump'), (j + n, 'up', 'jump')]; j += n + r.randint(4, 14)
+            if r.random() < .3: ev.append((on + r.randint(1, 10), 'flick', f'{r.uniform(-180, 180):.1f} {r.uniform(-20, 40):.1f}'))
+            t = off + r.randint(16, 24)
+        ev += [(t + 2, 'up', k) for k in ('jump', 'sprint', 'forward', 'back', 'left', 'right')] + [(t + 4, 'grab', 'off')]
+        return {'build': [('fill', (-12, 0, -12, 12, 0, 12), 'smooth_stone')], 'effects': [], 'yaw': 0.0, 'ticks': t + 8, 'events': sorted(ev, key=lambda e: e[0])}, [gone], [gone]
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(24):
+        BY_NAME[f'web-drop-{_s}' + (f'-{_v}' if _v else '')] = {'make': web_drop(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
