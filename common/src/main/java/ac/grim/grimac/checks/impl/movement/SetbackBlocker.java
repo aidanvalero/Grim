@@ -40,6 +40,10 @@ public class SetbackBlocker extends GrimProcessor implements PacketReceiveListen
 
         // TEST ONLY: blocked for 12 ticks in a row while they ride, or back on foot while we think they ride
         if (WrapperPlayClientPlayerFlying.isFlying(event.getPacketType()) && player.inVehicle()) {
+            if (++player.packetStateData.testRide == 20) {
+                ac.grim.grimac.utils.anticheat.LogUtil.info("SETRIDER " + player.user.getName());
+                player.getSetbackTeleportUtil().executeViolationSetback();
+            }
             if (!player.getSetbackTeleportUtil().shouldBlockMovement()) player.packetStateData.testBlocked = 0;
             else if (++player.packetStateData.testBlocked == 12) ac.grim.grimac.utils.anticheat.LogUtil.info("STUCK " + player.user.getName());
             if (new WrapperPlayClientPlayerFlying(event).hasPositionChanged() && ++player.packetStateData.testOnFoot == 3) ac.grim.grimac.utils.anticheat.LogUtil.info("THROWN " + player.user.getName());
