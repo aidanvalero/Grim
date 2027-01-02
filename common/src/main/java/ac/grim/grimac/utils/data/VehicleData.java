@@ -23,6 +23,7 @@ public class VehicleData {
     public float vehicleForward = 0f;
     public boolean lastDummy = false;
     public boolean wasVehicleSwitch = false;
+    public int[] serverPassengers = new int[0]; // of the vehicle the server has the player in
     public float playerPitch = 0f;
     public float playerYaw = 0f;
     public final Deque<IntToObjectPair<JumpableEntity>> pendingJumps = new ArrayDeque<>();

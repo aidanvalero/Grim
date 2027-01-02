@@ -13,7 +13,9 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.teleport.RelativeFlag;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAttachEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerPositionAndLook;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerVehicleMove;
 
 public class PacketServerTeleport extends PacketListenerAbstract {
@@ -24,11 +26,35 @@ public class PacketServerTeleport extends PacketListenerAbstract {
         super(PacketListenerPriority.LOW);
     }
 
+    // 1.21.2+ clients ignore a teleport while they ride, and servers before that only take them off after it. So take them off first like newer
+    // servers do, and put them back on if the server wants them to stay (1.8 seats them before it teleports them to the seat, Paper has an API for it)
+    private static void dismountBeforeTeleport(PacketSendEvent event, GrimPlayer player) {
+        final Integer vehicle = player.compensatedEntities.serverPlayerVehicle;
+        if (STUPID_TELEPORT_SYSTEM || vehicle == null || player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2)) return;
+
+        if (event.getServerVersion().isOlderThan(ServerVersion.V_1_9)) {
+            player.user.sendPacket(new WrapperPlayServerAttachEntity(player.entityID, -1, false));
+            event.getTasksAfterSend().add(() -> player.user.sendPacket(new WrapperPlayServerAttachEntity(player.entityID, vehicle, false)));
+            return;
+        }
+
+        final int[] passengers = player.vehicleData.serverPassengers;
+        player.user.sendPacket(new WrapperPlayServerSetPassengers(vehicle, new int[0]));
+        if (player.platformPlayer == null) return;
+        GrimAPI.INSTANCE.getScheduler().getEntityScheduler().execute(player.platformPlayer, GrimAPI.INSTANCE.getGrimPlugin(), () -> {
+            if (player.compensatedEntities.serverPlayerVehicle == null && player.platformPlayer.getVehicle() != null) {
+                player.user.sendPacket(new WrapperPlayServerSetPassengers(vehicle, passengers));
+            }
+        }, null, 1);
+    }
+
     @Override
     public void onPacketSend(PacketSendEvent event) {
         if (event.getPacketType() == PacketType.Play.Server.PLAYER_POSITION_AND_LOOK) {
             GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
             if (player == null) return;
+
+            dismountBeforeTeleport(event, player);
 
             WrapperPlayServerPlayerPositionAndLook teleport = new WrapperPlayServerPlayerPositionAndLook(event);
 

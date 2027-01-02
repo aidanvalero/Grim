@@ -262,7 +262,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
                     if (PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_9)) {
                         player.user.sendPacket(new WrapperPlayServerSetPassengers(vehicleId, new int[2]));
                     } else {
-                        player.user.sendPacket(new WrapperPlayServerAttachEntity(vehicleId, -1, false));
+                        player.user.sendPacket(new WrapperPlayServerAttachEntity(player.entityID, -1, false));
                     }
 
                     // Stop the player from being able to teleport vehicles and simply re-enter them to continue,
