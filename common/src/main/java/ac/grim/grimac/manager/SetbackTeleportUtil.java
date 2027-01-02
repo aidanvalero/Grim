@@ -112,6 +112,20 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         blockMovementsUntilResync(false, true);
     }
 
+    // For a movement we cancelled. Back on the spot where it began the client takes the same step again, and doesn't send it because that's
+    // the last position it sent. So it goes back a hair further, the way it came
+    public void executeResyncAfterCancel() {
+        if (player.gamemode == GameMode.SPECTATOR || player.disableGrim || lastKnownGoodPosition == null) return;
+
+        Vector3dm back = new Vector3dm(player.lastX - player.x, player.lastOnGround ? 0 : player.lastY - player.y, player.lastZ - player.z);
+        double enough = player.getMovementThreshold() * 1.5;
+        if (back.length() > enough) back.normalize().multiply(enough);
+        if (Collisions.isEmpty(player, player.boundingBox.copy().expand(-Collisions.COLLISION_EPSILON).offset(back.getX(), back.getY(), back.getZ()))) {
+            lastKnownGoodPosition = new SetbackPosWithVector(lastKnownGoodPosition.pos.add(back.getX(), back.getY(), back.getZ()), lastKnownGoodPosition.vector);
+        }
+        blockMovementsUntilResync(false, true);
+    }
+
     public void executeNonSimulatingSetback() {
         if (player.gamemode == GameMode.SPECTATOR || player.disableGrim)
             return; // We don't care about spectators, they don't flag

@@ -69,7 +69,7 @@ class TimerTest {
         player.isFlying = flying;
         player.lastOnGround = true;
         assertTrue(cancel(hasPosition, false).isCancelled());
-        verify(setbacks, times(setbackCount)).executeNonSimulatingForceResync();
+        verify(setbacks, times(setbackCount)).executeResyncAfterCancel();
         assertEquals(setbackCount == 0, player.lastOnGround);
     }
 

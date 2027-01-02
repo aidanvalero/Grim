@@ -104,7 +104,7 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
         // We don't check flying, and a setback throws riders off. If the server just seated them they'd never answer it
         if (!flying.hasPositionChanged() || player.isFlying || player.inVehicle() || player.compensatedEntities.serverPlayerVehicle != null) return;
 
-        if (!isNoSetbackPermission()) player.getSetbackTeleportUtil().executeNonSimulatingForceResync();
+        if (!isNoSetbackPermission()) player.getSetbackTeleportUtil().executeResyncAfterCancel();
         // The client keeps its own ground status through the setback
         Vector3d position = VectorUtils.clampVector(flying.getLocation().getPosition());
         player.lastOnGround = flying.isOnGround() && Collisions.couldHaveLanded(player, player.x, player.z, position.getX(), position.getY(), position.getZ());
