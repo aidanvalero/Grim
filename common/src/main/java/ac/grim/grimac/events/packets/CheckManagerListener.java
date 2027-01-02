@@ -566,10 +566,11 @@ public class CheckManagerListener extends PacketListenerAbstract {
             boolean unsentPosition = !flying.hasPositionChanged() && !player.isPointThree()
                     && !player.packetStateData.lastPacketWasTeleport && !player.packetStateData.lastPacketWasOnePointSeventeenDuplicate
                     && endsOnLastSentPositionAfterTeleport(player);
-            Vector3d position = unsentPosition ? player.packetStateData.lastSentPosition : pos.getPosition();
-            handleFlying(player, position.getX(), position.getY(), position.getZ(), ignoreRotation ? 0 : pos.getYaw(), ignoreRotation ? 0 : pos.getPitch(), flying.hasPositionChanged() || unsentPosition, flying.hasRotationChanged() && !ignoreRotation, flying.isOnGround(), teleportData);
-            // It still didn't send one, so it can be anywhere within the movement threshold of that position
-            if (unsentPosition) player.packetStateData.didLastMovementIncludePosition = false;
+            if (unsentPosition) {
+                handleUnsentPosition(player, ignoreRotation ? 0 : pos.getYaw(), ignoreRotation ? 0 : pos.getPitch(), flying.hasRotationChanged() && !ignoreRotation, flying.isOnGround());
+            } else {
+                handleFlying(player, pos.getX(), pos.getY(), pos.getZ(), ignoreRotation ? 0 : pos.getYaw(), ignoreRotation ? 0 : pos.getPitch(), flying.hasPositionChanged(), flying.hasRotationChanged() && !ignoreRotation, flying.isOnGround(), teleportData);
+            }
         }
 
         if (event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE && player.inVehicle()) {
@@ -828,12 +829,27 @@ public class CheckManagerListener extends PacketListenerAbstract {
     private static void handleUnsentTickAfterTeleport(GrimPlayer player) {
         if (!endsOnLastSentPositionAfterTeleport(player)) return;
 
-        Vector3d sent = player.packetStateData.lastSentPosition;
         updateKnockbackAndExplosions(player);
         // No ground status packet either, so it is the one it sent last
-        handleFlying(player, sent.getX(), sent.getY(), sent.getZ(), player.yaw, player.pitch, true, false, player.packetStateData.packetPlayerOnGround, new TeleportAcceptData());
+        handleUnsentPosition(player, player.yaw, player.pitch, false, player.packetStateData.packetPlayerOnGround);
+    }
+
+    private static void handleUnsentPosition(GrimPlayer player, float yaw, float pitch, boolean hasLook, boolean onGround) {
+        // The speed of our setback gets rounded in its packet. The position is from the first time, with the exact one, so that one
+        // would fit better and it would look like the client ignored the packet
+        if (player.likelyKB != null && player.likelyKB.isSetback) player.clientVelocity = player.likelyKB.vector.clone();
+
+        Vector3d sent = player.packetStateData.lastSentPosition;
+        handleFlying(player, sent.getX(), sent.getY(), sent.getZ(), yaw, pitch, true, hasLook, onGround, new TeleportAcceptData());
         // It still didn't send one, so it can be anywhere within the movement threshold of that position
         player.packetStateData.didLastMovementIncludePosition = false;
+        if (!player.packetStateData.predictedLastSentPosition) return;
+
+        // The step we predicted ends exactly where it is
+        player.x = player.lastX + player.predictedVelocity.vector.getX();
+        player.y = player.lastY + player.predictedVelocity.vector.getY();
+        player.z = player.lastZ + player.predictedVelocity.vector.getZ();
+        player.boundingBox = GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z);
     }
 
     private static void handleFlying(GrimPlayer player, double x, double y, double z, float yaw, float pitch, boolean hasPosition, boolean hasLook, boolean onGround, @NotNull TeleportAcceptData teleportData) {

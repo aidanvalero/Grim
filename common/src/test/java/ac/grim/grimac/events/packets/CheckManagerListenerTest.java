@@ -17,6 +17,7 @@ import ac.grim.grimac.utils.anticheat.update.RotationUpdate;
 import ac.grim.grimac.utils.data.PacketStateData;
 import ac.grim.grimac.utils.data.RotationData;
 import ac.grim.grimac.utils.data.VehicleData;
+import ac.grim.grimac.utils.data.VelocityData;
 import ac.grim.grimac.utils.math.Vector3dm;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.PacketEventsAPI;
@@ -212,5 +213,24 @@ class CheckManagerListenerTest {
         player.packetStateData.onTeleported(began);
         assertEquals(again, player.packetStateData.isBackWhereLastSentTickBegan());
         assertEquals(sentAnother ? 3 : 2, player.packetStateData.lastSentPosition.getX());
+    }
+
+    // The client got the speed of our setback the way its packet rounds it, so that's the one it took that step with
+    @Test
+    void unsentTickTakesTheSpeedOfOurSetback() {
+        move(true, 1, 10);
+        var began = player.packetStateData.lastSentPosition;
+        move(true, 2, 10);
+        player.packetStateData.predictedLastSentPosition = true;
+        player.packetStateData.onTeleported(began);
+        player.x = 1;
+        Vector3dm rounded = new Vector3dm(0.25, 0, 0);
+        when(manager.getKnockbackHandler().calculateRequiredKB(anyInt(), anyInt(), anyBoolean())).thenReturn(new VelocityData(0, 0, true, rounded));
+        clearInvocations(manager);
+
+        move(false, 0, 12);
+        verify(manager).onPositionUpdate(any());
+        assertEquals(2, player.x);
+        assertEquals(rounded, player.clientVelocity);
     }
 }
