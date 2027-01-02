@@ -258,6 +258,13 @@ public class PredictionEngine {
 
         pointThreePossibilities.add(new VectorData(pointThreeVector, VectorData.VectorType.ZeroPointZeroThree));
 
+        // The tick after one that ended in a cobweb is always slowed and resets their velocity, they could have skipped that one
+        if (player.stuckSpeedMultiplier != StuckSpeed.NONE) {
+            Vector3dm reset = new Vector3dm();
+            PredictionEngineNormal.staticVectorEndOfTick(player, reset);
+            pointThreePossibilities.add(new VectorData(reset, VectorData.VectorType.ZeroPointZeroThree));
+        }
+
         // Swim hop
         if (player.pointThreeEstimator.isNearFluid && !Collisions.isEmpty(player, player.boundingBox.copy().expand(0.4, 0, 0.4)) && !player.onGround) { // onGround can still be used here, else generic 0.03
             pointThreePossibilities.add(new VectorData(new Vector3dm(0, 0.3, 0), VectorData.VectorType.ZeroPointZeroThree));
@@ -850,6 +857,13 @@ public class PredictionEngine {
                     // Only do this when there is tick skipping (unless we want to allow cheating)
                     if (loopSlowed == 1 && !possibleLastTickOutput.isZeroPointZeroThree() && player.isForceSlowMovement())
                         continue;
+
+                    // If somebody puts a cobweb on them while they stand still, they're already stuck in the ticks we never hear of.
+                    // A berry bush slows a step by less than 0.03 though, so that could also be their first one into it
+                    boolean couldBeFirstStep = player.isPointThree() && !possibleLastTickOutput.isJump()
+                            && player.uncertaintyHandler.stuckSpeedMultiplierMask == StuckSpeed.SWEET_BERRY_BUSH.getIndex();
+                    boolean simulateStuckSpeed = player.uncertaintyHandler.shouldSimulateStuckSpeed || (possibleLastTickOutput.isZeroPointZeroThree()
+                            && player.uncertaintyHandler.stuckSpeedMultiplierMask != StuckSpeed.NONE.getIndex() && !couldBeFirstStep);
                     for (int strafe = strafeMin; strafe <= strafeMax; strafe++) {
                         for (int forward = forwardMin; forward <= forwardMax; forward++) {
                             Input input = inputTransformer.transformInputsToVector(player, strafe, 0, forward);
@@ -863,7 +877,7 @@ public class PredictionEngine {
                                 continue;
                             }
 
-                            if (player.uncertaintyHandler.shouldSimulateStuckSpeed) {
+                            if (simulateStuckSpeed) {
                                 // only simulate no stuck speed if player is leaving
                                 if (player.uncertaintyHandler.minimumStuckSpeedMultiplierMask == 0 || !player.isForceStuckSpeed())
                                     addStuckSpeedResult(player, returnVectors, result, null, loopUsingItem == 1);
@@ -898,7 +912,7 @@ public class PredictionEngine {
         }
     }
 
-    private void addStuckSpeedResult(GrimPlayer player, List<VectorData> returnVectors, VectorData result, IndexedVector3d stuckSpeedMultiplier, boolean flipUsingItem) {
+    protected void addStuckSpeedResult(GrimPlayer player, List<VectorData> returnVectors, VectorData result, IndexedVector3d stuckSpeedMultiplier, boolean flipUsingItem) {
         if (stuckSpeedMultiplier != null) {
             result = result.returnNewModified(result.vector.clone().multiply(stuckSpeedMultiplier), VectorData.VectorType.StuckMultiplier);
         }
