@@ -511,6 +511,8 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             if (inThisVehicle) break;
         }
 
+        if (inThisVehicle) player.vehicleData.serverPassengers = passengers;
+
         if (inThisVehicle && !wasInVehicle) {
             player.handleMountVehicle(vehicleID);
         }
