@@ -697,6 +697,10 @@ public class MovementCheckRunner extends GrimProcessor {
         }
 
         player.lastOnGround = player.onGround;
+        // It began somewhere else for the client, so the ground status we got for it is wrong. The client keeps its own one through the setback
+        if (player.getSetbackTeleportUtil().blockOffsets && !player.exemptOnGround()) {
+            player.lastOnGround = update.isOnGround() && Collisions.slowCouldPointThreeHitGround(player, player.x, player.y, player.z);
+        }
         player.lastSprinting = player.isSprinting;
         player.lastSprintingForSpeed = player.isSprinting;
         player.wasFlying = player.isFlying;
