@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Does Grim lose track of new clients that sit on old servers? 01-01, for GrimAnticheat/Grim #2611 (BadPacketsN with GSit, 1.16.5 server, 1.21.4 client).
-# A server with Grim, ViaVersion, GSit (from 1.16.5 on) and SeatProbe, one real client that stands still. SeatProbe sits it down and gets it up again, three
+# A server with Grim, ViaVersion, GSit (from 1.16.5 on) and SeatProbe, one real client that holds W (WALK=1) or stands still. SeatProbe sits it down and gets it up again, three
 # times on each seat. Nothing here expects a flag.
 #   seats.py <grim jar> <label> <platform>...
 import json, os, queue, re, signal, subprocess, sys, threading, time, urllib.parse, urllib.request
@@ -63,18 +63,27 @@ def one(p, k):
         os.makedirs(f'/mc/{p}'); open(f'/mc/{p}/options.txt', 'w').write(open('/stage/options.txt').read())
         hits = []; n = len(con())
         cl = subprocess.Popen(['/opt/pmc/bin/portablemc', '--main-dir', '/cache/mc', 'start', '--mc-dir', f'/mc/{p}', CLIENT, '-u', name, '--join-server', 'localhost', '--join-server-port', str(port),
-                               '--jvm', CJAVA, '--resolution', '320x240'], stdout=open(f'{OUT}/client-{p}.log', 'wb'), stderr=subprocess.STDOUT, start_new_session=True)
+                               '--jvm', CJAVA, '--resolution', '320x240'], stdout=open(f'{OUT}/client-{p}.log', 'wb'), stderr=subprocess.STDOUT, start_new_session=True,
+                              env=dict(os.environ, JAVA_TOOL_OPTIONS=f'-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:{jdwp}'))
         if not until(name + r' ?\[.*logged in with entity id', 200): raise RuntimeError('client never got in')
         r['in'] = 'yes'; cmd(f'gamemode survival {name}'); time.sleep(12)
         fails = lambda k: re.findall(re.escape(name) + r' (?:§.|\x1b\[[\d;]*m)*failed (?:§.|\x1b\[[\d;]*m)*(\w+)', con()[k:])
         hits.append(f"join {' '.join(fails(n)) or '-'}")
         for kind in (('GSIT',) if t >= (1, 16, 5) else ()) + ('ARMOR_STAND', 'MINECART', 'BOAT', 'PIG', 'HORSE'):
-            down, up, stuck = [], [], 0
+            down, up, stuck, frozen = [], [], 0, 0; kd = None
+            if os.environ.get('WALK'):
+                cmd(f'tp {name} 8.5 {y} 8.5'); time.sleep(1); open(f'/tmp/{p}.sched', 'w').write('1 grab on\n2 down forward\n' + ''.join(f'{t} look {t * 7 % 360 - 180} 10\n' for t in range(12, 296, 12)) + '300 up forward\n302 grab off\n304 end\n')
+                kd = subprocess.Popen(['/opt/jdk/bin/java', '-cp', '/stage/cobweb', 'KeyDriver', f'/tmp/{p}.sched', f'/stage/cobweb/names-{CLIENT}.properties'], env=dict(os.environ, JDWP_PORT=str(jdwp)),
+                                      stdout=open(f'{OUT}/keys-{p}-{kind}.log', 'wb'), stderr=subprocess.STDOUT); time.sleep(2.5)
             for _ in range(3):
                 n = len(con()); cmd(f'seatprobe sit {name} {kind}'); time.sleep(2.5); down += fails(n); stuck += con()[n:].count('STUCK ' + name)
+                yaws = re.findall(r'PROBE yaw ' + re.escape(name) + r' (-?[\d.]+)', con()[n:]); frozen += len(yaws) > 3 and len(set(yaws)) == 1
                 n = len(con()); cmd(f'seatprobe up {name}'); time.sleep(2.5); up += fails(n); stuck += con()[n:].count('STUCK ' + name)
+            if kd:
+                try: kd.wait(25)
+                except subprocess.TimeoutExpired: kd.kill()
             c = lambda x: ' '.join(f'{k} x{x.count(k)}' for k in sorted(set(x))) or '-'
-            hits.append(f'{kind}: down {c(down)}, up {c(up)}' + (f', STUCK {stuck}' if stuck else ''))
+            hits.append(f'{kind}: down {c(down)}, up {c(up)}' + (f', STUCK {stuck}' if stuck else '') + (f', LOOK FROZEN {frozen} of 3' if frozen else ''))
         r['eaten'] = ' ; '.join(hits)
     except Exception as e: r['first'] = f'{type(e).__name__}: {e}'[:200]
     c = con(); r['flags'] = len(re.findall(re.escape(name) + r' (?:§.)*failed', c))

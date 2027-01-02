@@ -16,6 +16,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 /** Rig only: /seatprobe sit|up <player> [GSIT or an entity type]. Sits a player down and gets them up again like a plugin does. */
 public final class SeatProbe extends JavaPlugin {
     private Entity seat;
+    private org.bukkit.scheduler.BukkitTask looks;
 
     @Override
     @SuppressWarnings("deprecation")
@@ -24,6 +25,8 @@ public final class SeatProbe extends JavaPlugin {
         if (player == null) return true;
         if (args[0].equals("up")) {
             final Entity old = seat;
+            if (looks != null) looks.cancel();
+            looks = null;
             player.leaveVehicle(); // GSit listens to the dismount event, the same way as when they sneak
             Bukkit.getScheduler().runTaskLater(this, () -> { if (old != null) old.remove(); }, 20);
             seat = null;
@@ -50,6 +53,8 @@ public final class SeatProbe extends JavaPlugin {
             seat.setPassenger(player);
         }
         say("sit " + args[2], player);
+        // where the server thinks they look while they ride
+        looks = Bukkit.getScheduler().runTaskTimer(this, () -> getLogger().info("PROBE yaw " + player.getName() + " " + player.getLocation().getYaw() + " riding " + player.isInsideVehicle()), 5, 8);
         return true;
     }
 
