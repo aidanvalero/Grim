@@ -140,6 +140,8 @@ public class PacketServerTeleport extends PacketListenerAbstract {
                 posZ = pos.getZ();
             }
 
+            ac.grim.grimac.utils.anticheat.LogUtil.info("SENT " + player.user.getName() + " " + teleport.getX() + " " + teleport.getY() + " " + teleport.getZ() + " flags " + teleport.getRelativeFlags().getFullMask() + " expects " + posX + " " + posY + " " + posZ
+                    + " riding " + player.inVehicle() + " seated " + (player.compensatedEntities.serverPlayerVehicle != null)); // TEST ONLY
             player.sendTransaction();
             final int lastTransactionSent = player.lastTransactionSent.get();
             event.getTasksAfterSend().add(player::sendTransaction);
