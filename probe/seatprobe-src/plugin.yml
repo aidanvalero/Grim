@@ -1,0 +1,8 @@
+name: SeatProbe
+main: seatprobe.SeatProbe
+version: 1
+api-version: "1.13"
+softdepend: [GSit]
+commands:
+  seatprobe:
+    description: rig only
