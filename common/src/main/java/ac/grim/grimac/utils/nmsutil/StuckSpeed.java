@@ -28,7 +28,11 @@ public class StuckSpeed {
     // 0.03 hack
     public static int checkStuckSpeed(GrimPlayer player, double expand) {
         // Use the bounding box for after the player's movement is applied
-        SimpleCollisionBox box = GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z).expand(expand);
+        return checkStuckSpeed(player, player.x, player.y, player.z, expand);
+    }
+
+    public static int checkStuckSpeed(GrimPlayer player, double posX, double posY, double posZ, double expand) {
+        SimpleCollisionBox box = GetBoundingBox.getCollisionBoxForPlayer(player, posX, posY, posZ).expand(expand);
 
         int minX = GrimMath.mojangFloor(box.minX);
         int minY = GrimMath.mojangFloor(box.minY);
@@ -62,7 +66,7 @@ public class StuckSpeed {
                     }
 
                     if (blockType == StateTypes.POWDER_SNOW && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17)
-                            && (!stuckEntityIsLiving || x == Math.floor(player.x) && y == Math.floor(player.y) && z == Math.floor(player.z))) {
+                            && (!stuckEntityIsLiving || x == Math.floor(posX) && y == Math.floor(posY) && z == Math.floor(posZ))) {
                         stuckSpeedMask |= StuckSpeed.POWDER_SNOW.getIndex();
                     }
                 }

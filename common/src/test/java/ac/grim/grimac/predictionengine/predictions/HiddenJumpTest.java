@@ -5,6 +5,7 @@ import ac.grim.grimac.predictionengine.UncertaintyHandler;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.latency.CompensatedEntities;
 import ac.grim.grimac.utils.latency.CompensatedWorld;
+import ac.grim.grimac.utils.math.TrigHandler;
 import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
 import com.github.retrooper.packetevents.PacketEvents;
@@ -30,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.Mockito.*;
 
 class HiddenJumpTest {
@@ -93,6 +95,26 @@ class HiddenJumpTest {
         for (ClientVersion version : List.of(ClientVersion.V_1_8, ClientVersion.V_1_12_2, ClientVersion.V_1_18)) {
             assertEquals(0.42F, highestStart(version), version.name());
         }
+    }
+
+    @Test
+    void theyCanStartToSprintAfterAHiddenJump() throws ReflectiveOperationException {
+        when(player.getClientVersion()).thenReturn(ClientVersion.V_1_12_2);
+        TrigHandler trig = mock(TrigHandler.class);
+        when(trig.cos(anyFloat())).thenReturn(1F);
+        set(GrimPlayer.class, player, "trigHandler", trig);
+        player.uncertaintyHandler.stuckSpeedMultiplierMask = StuckSpeed.COBWEB.getIndex();
+        player.isSprinting = true;
+        Set<VectorData> starts = new HashSet<>(List.of(new VectorData(new Vector3dm(0, -0.0784, 0), VectorData.VectorType.Normal)));
+        new PredictionEngineNormal().addJumpsToPossibilities(player, starts);
+        assertEquals(List.of(0.0, (double) 0.2F), starts.stream().filter(VectorData::isJump).map(start -> start.vector.getZ()).sorted().toList());
+    }
+
+    @Test
+    void nobodyJumpsWhileGliding() {
+        player.uncertaintyHandler.stuckSpeedMultiplierMask = StuckSpeed.COBWEB.getIndex();
+        player.isGliding = true;
+        assertEquals(-0.0784, highestStart(ClientVersion.V_1_12_2));
     }
 
     @Test
