@@ -1,8 +1,10 @@
 package ac.grim.grimac.utils.data;
 
+import ac.grim.grimac.utils.math.VectorUtils;
 import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Range;
@@ -39,6 +41,15 @@ public class PacketStateData {
     public boolean didSendMovementBeforeTickEnd = false;
     public KnownInput knownInput = KnownInput.DEFAULT;
     public Vector3d lastClaimedPosition = Vector3d.zero();
+    // The client sends its position when it differs from the last one it sent (LocalPlayer.xLast), and being teleported
+    // doesn't change what it remembers sending
+    public Vector3d lastSentPosition = Vector3d.zero();
+    // Where the last teleport put the client, until it sends a position
+    private Vector3d teleportedTo = null;
+    // Where the tick that ended on lastSentPosition began
+    private Vector3d sentOneTickFrom = null;
+    // Whether the tick that ended on lastSentPosition moved the way we predicted
+    public boolean predictedLastSentPosition = false;
     public boolean lastHealthUpdateWasDead;
     public byte lastFood;
     public boolean lastServerTransWasValid = false;
@@ -50,6 +61,40 @@ public class PacketStateData {
 
     // If true, the player's rotation was forced to the horse's rotation only on 1.13-
     public boolean horseInteractCausedForcedRotation = false;
+
+    public void onTeleported(Vector3d position) {
+        teleportedTo = position;
+    }
+
+    public void onSentPosition(Vector3d position) {
+        sentOneTickFrom = teleportedTo == null ? lastSentPosition : teleportedTo;
+        teleportedTo = null;
+        lastSentPosition = position;
+        predictedLastSentPosition = false;
+    }
+
+    // Timer cancels a tick without looking at it and puts them back to where it began, the client still remembers sending it
+    public void onCancelledTick(WrapperPlayClientPlayerFlying flying) {
+        if (!flying.hasPositionChanged()) return;
+        onSentPosition(VectorUtils.clampVector(flying.getLocation().getPosition()));
+        // A setback doesn't change whether it thinks it's on the ground, so after a jump or a landing it won't take the same tick again
+        predictedLastSentPosition = flying.isOnGround() == packetPlayerOnGround;
+    }
+
+    public void onNewClientPlayer() {
+        lastSentPosition = Vector3d.zero();
+        teleportedTo = null;
+        sentOneTickFrom = null;
+        predictedLastSentPosition = false;
+    }
+
+    // The client is back on a spot it has already taken one tick from, and that tick is the last position it sent. The
+    // same tick again ends on that position, so the client sends nothing for it. Only a tick we predicted the first
+    // time: one we got wrong would be wrong again, and that would flag a tick the client never sent
+    public boolean isBackWhereLastSentTickBegan() {
+        return predictedLastSentPosition && teleportedTo != null && sentOneTickFrom != null
+                && teleportedTo.distanceSquared(sentOneTickFrom) < 0.0002 * 0.0002; // our setbacks simulate a step, that one can be a bit off
+    }
 
     public void setSlowedByUsingItem(boolean slowedByUsingItem) {
         slowedByUsingItemSlot = slowedByUsingItem ? lastSlotSelected : -1;
