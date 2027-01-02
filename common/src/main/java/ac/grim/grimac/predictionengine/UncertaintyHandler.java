@@ -259,6 +259,10 @@ public class UncertaintyHandler {
                 return pointThree * 2;
         }
 
+        // They could have sunk up to 0.03 in a cobweb before it was gone
+        if (player.isPointThree() && player.stuckSpeedMultiplier == StuckSpeed.COBWEB && data.stuckSpeedMultiplier == StuckSpeed.NONE)
+            return pointThree;
+
         // Handle the player landing on this tick or the next tick
         if (wasZeroPointThreeVertically || player.uncertaintyHandler.onGroundUncertain || player.uncertaintyHandler.lastPacketWasGroundPacket)
             return pointThree;
