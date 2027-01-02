@@ -3970,3 +3970,37 @@ def turn_hits(seed):
 for _v in (None, *KEYS_ON):
     for _s in range(24):
         BY_NAME[f'turn-hit-{_s}' + (f'-{_v}' if _v else '')] = {'make': turn_hits(_s), 'expect': 'an honest client, only forced Timer flags'} | ({'version': _v} if _v else {})
+
+
+# 01-02, issue 3187 and the simulator: somebody gets a cobweb put on them and it is broken again a moment later, while they stand, walk, sprint or jump, like in a fight.
+# A jump in one is .021 high, clients before 1.18.2 don't send that. An honest client, nothing may flag
+def web_trap(seed):
+    def make(client):
+        r = random.Random(f'web-trap-{seed}')
+        ox, oz = fuzz.origin(client)
+        p, y = f'AidanFuzz{client}', fuzz.FLOOR_Y
+        gone = f'fill {ox - 12} {y + 1} {oz - 12} {ox + 12} {y + 5} {oz + 12} minecraft:air replace minecraft:cobweb'
+        ev = [(1, 'grab', 'on'), (2, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} {r.uniform(-180, 180):.1f} 0')]
+        t = 18
+        while t < 300:
+            keys = r.choice([(), (), ('forward',), ('forward',), ('back',), ('left',), ('right',), ('forward', 'sprint'), ('forward', 'left')])
+            stay = r.randint(6, 40)                                            # how long the cobweb is there
+            on = t + r.randint(3, 8); off = on + stay
+            ev += [(t, 'down', k) for k in keys] + [(off + r.randint(0, 6), 'up', k) for k in keys]
+            at = [(0, 0)] if r.random() < .6 else [(0, 0), (0, 1)] if r.random() < .7 else [(0, 1)]
+            ev += [(on, 'rcon', f'execute at {p} run setblock ~{dx} ~{dy} ~ minecraft:cobweb keep') for dx, dy in at] + [(off, 'rcon', gone)]
+            if r.random() < .25: ev.append((on - r.randint(1, 3), 'down', 'jump')); ev.append((on + r.randint(4, 20), 'up', 'jump'))   # held from before
+            else:
+                j = on + r.randint(3, 8)
+                while j < off: n = r.choice([1, 2, 3, 3, 9]); ev += [(j, 'down', 'jump'), (j + n, 'up', 'jump')]; j += n + r.randint(5, 16)
+            if r.random() < .3: ev.append((on + r.randint(2, 12), 'flick', f'{r.uniform(-180, 180):.1f} {r.uniform(-20, 40):.1f}'))
+            t = off + r.randint(10, 18)
+            ev.append((t - 4, 'rcon', f'tp {p} {ox + 0.5} {y + 1} {oz + 0.5} {r.uniform(-180, 180):.1f} 0'))
+        ev += [(t + 2, 'up', k) for k in ('jump', 'sprint', 'forward', 'back', 'left', 'right')] + [(t + 4, 'grab', 'off')]
+        return {'build': [('fill', (-12, 0, -12, 12, 0, 12), 'smooth_stone')], 'effects': [], 'yaw': 0.0, 'ticks': t + 8, 'events': sorted(ev, key=lambda e: e[0])}, [gone], [gone]
+    return make
+
+
+for _v in (None, *KEYS_ON):
+    for _s in range(24):
+        BY_NAME[f'web-trap-{_s}' + (f'-{_v}' if _v else '')] = {'make': web_trap(_s), 'expect': 'an honest client, nothing may flag'} | ({'version': _v} if _v else {})
