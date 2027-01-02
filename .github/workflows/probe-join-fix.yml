@@ -2,7 +2,7 @@ name: probe-seats
 # 1.21.4 and 1.21.11 clients that get seated and up again on servers from 1.8.8 to 1.20.1 (#2611), 2.0 and 2.0 that says when somebody stays blocked
 on:
   push:
-    branches: ['probe/seat-old-2']
+    branches: ['probe/seat-old-3']
 permissions:
   contents: read
   actions: read
@@ -23,10 +23,10 @@ jobs:
       - run: |
           mkdir -p jars gradle-home
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
-            bash /build_grim.sh /grim /out 1f3a31f06a16d3354b2d03f5f0d4871f6c950f48 "aidanvalero/Grim:seat-log2-open" | tee -a "$GITHUB_STEP_SUMMARY"
+            bash /build_grim.sh /grim /out 1f3a31f06a16d3354b2d03f5f0d4871f6c950f48 "aidanvalero/Grim:riders-set-base" | tee -a "$GITHUB_STEP_SUMMARY"
           mv jars/pr.jar jars/base.jar
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
-            bash /build_grim.sh /grim /out 1f3a31f06a16d3354b2d03f5f0d4871f6c950f48 "aidanvalero/Grim:riders-fix-open" | tee -a "$GITHUB_STEP_SUMMARY"
+            bash /build_grim.sh /grim /out 1f3a31f06a16d3354b2d03f5f0d4871f6c950f48 "aidanvalero/Grim:riders-set-fix" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with: {name: jars, path: jars/}
 
@@ -38,10 +38,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {b: base, name: 'c1.21.4', group: 'paper-1.8.8 paper-1.12.2 paper-1.16.5 paper-1.20.1', client: '1.21.4', from: 'new', script: seats}
-          - {b: pr, name: 'c1.21.4', group: 'paper-1.8.8 paper-1.12.2 paper-1.16.5 paper-1.20.1', client: '1.21.4', from: 'new', script: seats}
-          - {b: base, name: 'c1.21.11', group: 'paper-1.8.8 paper-1.12.2 paper-1.16.5 paper-1.20.1', client: '1.21.11', from: 'new', script: seats}
-          - {b: pr, name: 'c1.21.11', group: 'paper-1.8.8 paper-1.12.2 paper-1.16.5 paper-1.20.1', client: '1.21.11', from: 'new', script: seats}
+          - {b: base, name: 'c1.8.9', group: 'paper-1.8.8', client: '1.8.9', from: 'new', script: seats}
+          - {b: pr, name: 'c1.8.9', group: 'paper-1.8.8', client: '1.8.9', from: 'new', script: seats}
+          - {b: base, name: 'c1.21.11', group: 'paper-1.8.8', client: '1.21.11', from: 'new', script: seats}
+          - {b: pr, name: 'c1.21.11', group: 'paper-1.8.8', client: '1.21.11', from: 'new', script: seats}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -76,7 +76,7 @@ jobs:
           mkdir -p mc-cache
           for b in $BUILDS; do
             mkdir -p "out/$b"
-            docker run --rm -e PYTHONUNBUFFERED=1 -e WALK=1 -e CLIENT='${{ matrix.client }}' -v "$PWD/probe:/probe2:ro" -v "$PWD/jars:/jars:ro" -v "$PWD/rig/stage/cobweb:/stage/cobweb:ro" -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" -v "$PWD/rig/stage/repro263/plugins/GrimAC/punishments.yml:/stage/punishments.yml:ro" \
+            docker run --rm -e PYTHONUNBUFFERED=1 -e WALK=1 -e FORCED=1 -e CLIENT='${{ matrix.client }}' -v "$PWD/probe:/probe2:ro" -v "$PWD/jars:/jars:ro" -v "$PWD/rig/stage/cobweb:/stage/cobweb:ro" -v "$PWD/rig/stage/options.txt:/stage/options.txt:ro" -v "$PWD/rig/stage/repro263/plugins/GrimAC/punishments.yml:/stage/punishments.yml:ro" \
               -v "$PWD/mc-cache:/cache/mc" -v "$PWD/out/$b:/out" -e B="$b" -e GROUP grim-ci bash -c \
               'export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null SDL_VIDEO_FORCE_EGL=1; Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > /out/xvfb.log 2>&1 & sleep 1; python3 -I /probe2/${{ matrix.script }}.py /jars/$B.jar $B $GROUP'
             { echo "## $b"; echo; cat "out/$b/result.md"; echo; } >> "$GITHUB_STEP_SUMMARY"

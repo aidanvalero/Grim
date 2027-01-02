@@ -6,7 +6,7 @@
 import json, os, queue, re, signal, subprocess, sys, threading, time, urllib.parse, urllib.request
 JAR, LABEL, TODO = sys.argv[1], sys.argv[2], sys.argv[3:]
 CLIENT, VIA = os.environ.get('CLIENT', '26.4.1'), '5.13.2'
-CJAVA = '/opt/jre17/bin/java' if CLIENT.startswith('1.20') and CLIENT not in ('1.20.5', '1.20.6') else '/opt/jdk21/bin/java' if CLIENT.startswith('1.') else '/opt/jdk/bin/java'
+CJAVA = '/opt/jre8/bin/java' if CLIENT in ('1.8.9', '1.12.2', '1.14.4') else '/opt/jre17/bin/java' if CLIENT.startswith('1.20') and CLIENT not in ('1.20.5', '1.20.6') else '/opt/jdk21/bin/java' if CLIENT.startswith('1.') else '/opt/jdk/bin/java'
 OUT, HAD = '/out', 20
 UA = {'User-Agent': 'grim-rig'}
 lock, rows = threading.Lock(), []
@@ -69,7 +69,7 @@ def one(p, k):
         r['in'] = 'yes'; cmd(f'gamemode survival {name}'); time.sleep(12)
         fails = lambda k: re.findall(re.escape(name) + r' (?:§.|\x1b\[[\d;]*m)*failed (?:§.|\x1b\[[\d;]*m)*(\w+)', con()[k:])
         hits.append(f"join {' '.join(fails(n)) or '-'}")
-        for kind in (('GSIT',) if t >= (1, 16, 5) else ()) + ('ARMOR_STAND', 'MINECART', 'BOAT', 'PIG', 'HORSE'):
+        for kind in ('ARMOR_STAND', 'MINECART', 'BOAT', 'HORSE') if os.environ.get('FORCED') else (('GSIT',) if t >= (1, 16, 5) else ()) + ('ARMOR_STAND', 'MINECART', 'BOAT', 'PIG', 'HORSE'):
             down, up, stuck, frozen = [], [], 0, 0; kd = None
             if os.environ.get('WALK'):
                 cmd(f'tp {name} 8.5 {y} 8.5'); time.sleep(1); open(f'/tmp/{p}.sched', 'w').write('1 grab on\n2 down forward\n' + ''.join(f'{t} look {t * 7 % 360 - 180} 10\n' for t in range(12, 296, 12)) + '300 up forward\n302 grab off\n304 end\n')
