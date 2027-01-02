@@ -1,8 +1,10 @@
 package ac.grim.grimac.utils.data;
 
+import ac.grim.grimac.utils.math.VectorUtils;
 import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Range;
@@ -44,6 +46,8 @@ public class PacketStateData {
     private Vector3d sentOneTickFrom = null;
     // Whether the tick that ended on lastSentPosition moved the way we predicted
     public boolean predictedLastSentPosition = false;
+    // The ground status it sent last, even if that tick got cancelled
+    public boolean lastSentOnGround = false;
     public boolean lastHealthUpdateWasDead;
     public byte lastFood;
     public boolean lastServerTransWasValid = false;
@@ -66,7 +70,18 @@ public class PacketStateData {
         predictedLastSentPosition = false;
     }
 
+    // Timer cancels a tick without looking at it and puts them back to where it began, the client still remembers sending it
+    public void onCancelledTick(WrapperPlayClientPlayerFlying flying) {
+        if (flying.hasPositionChanged()) {
+            onSentPosition(VectorUtils.clampVector(flying.getLocation().getPosition()));
+            // It won't jump again, it thinks it's in the air already
+            predictedLastSentPosition = flying.isOnGround() || !lastSentOnGround;
+        }
+        lastSentOnGround = flying.isOnGround();
+    }
+
     public void onNewClientPlayer() {
+        lastSentOnGround = false;
         lastSentPosition = Vector3d.zero();
         teleportedTo = null;
         sentOneTickFrom = null;

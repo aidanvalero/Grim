@@ -540,6 +540,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         // Only commit movement after the pre-prediction checks accept the packet.
         if (event.isCancelled() && (teleportConfirm != null || isFlying || event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE)) {
+            if (isFlying && !player.packetStateData.lastPacketWasOnePointSeventeenDuplicate) {
+                player.packetStateData.onCancelledTick(new WrapperPlayClientPlayerFlying(event));
+            }
             player.packetStateData.cancelDuplicatePacket = false;
             player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = false;
             player.packetStateData.lastPacketWasTeleport = false;
@@ -828,7 +831,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         Vector3d sent = player.packetStateData.lastSentPosition;
         updateKnockbackAndExplosions(player);
         // No ground status packet either, so it is the one it sent last
-        handleFlying(player, sent.getX(), sent.getY(), sent.getZ(), player.yaw, player.pitch, true, false, player.packetStateData.packetPlayerOnGround, new TeleportAcceptData());
+        handleFlying(player, sent.getX(), sent.getY(), sent.getZ(), player.yaw, player.pitch, true, false, player.packetStateData.lastSentOnGround, new TeleportAcceptData());
         // It still didn't send one, so it can be anywhere within the movement threshold of that position
         player.packetStateData.didLastMovementIncludePosition = false;
     }
@@ -894,6 +897,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         if (!player.packetStateData.lastPacketWasTeleport) {
             player.packetStateData.packetPlayerOnGround = onGround;
+            if (!player.packetStateData.lastPacketWasOnePointSeventeenDuplicate) player.packetStateData.lastSentOnGround = onGround;
         }
 
         if (hasLook) {
