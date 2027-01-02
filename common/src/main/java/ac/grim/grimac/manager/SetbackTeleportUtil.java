@@ -164,6 +164,9 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             return; // The player has permission to cheat
         requiredSetBack.setPlugin(false); // The player has illegal movement, block from vanilla ac override
         if (isPendingSetback()) return; // Don't spam setbacks
+        // The server just seated them, so it ignores where they are. They hear about the seat first, and since 1.21.2 they'd ignore the setback
+        // then and stay blocked for the whole ride
+        if (!player.inVehicle() && player.compensatedEntities.serverPlayerVehicle != null) return;
 
         // Only let us full resync once every five seconds to prevent unneeded bukkit load
         if (System.currentTimeMillis() - lastWorldResync > 5 * 1000) {
