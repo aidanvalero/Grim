@@ -1,8 +1,10 @@
 package ac.grim.grimac.utils.data;
 
+import ac.grim.grimac.utils.math.VectorUtils;
 import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Range;
@@ -64,6 +66,14 @@ public class PacketStateData {
         teleportedTo = null;
         lastSentPosition = position;
         predictedLastSentPosition = false;
+    }
+
+    // Timer cancels a tick without looking at it and puts them back to where it began, the client still remembers sending it
+    public void onCancelledTick(WrapperPlayClientPlayerFlying flying) {
+        if (!flying.hasPositionChanged()) return;
+        onSentPosition(VectorUtils.clampVector(flying.getLocation().getPosition()));
+        // A setback doesn't change whether it thinks it's on the ground, so after a jump or a landing it won't take the same tick again
+        predictedLastSentPosition = flying.isOnGround() == packetPlayerOnGround;
     }
 
     public void onNewClientPlayer() {

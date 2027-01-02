@@ -193,4 +193,24 @@ class CheckManagerListenerTest {
         assertFalse(move(false, 0, 91).isCancelled());
         verify(check, never()).flag(any(Verbose.Writer.class));
     }
+
+    // Timer cancels a tick and puts them back to where it began. The client takes it again and doesn't send it, it's the last one it sent.
+    // Not if the next one is on its way already, then that's the last one. And not after a jump, it still thinks it's in the air then
+    @ParameterizedTest
+    @CsvSource({"false,false,true", "true,false,false", "false,true,false"})
+    void cancelledTickIsTakenAgainAfterItsSetback(boolean sentAnother, boolean jumped, boolean again) {
+        doNothing().doAnswer(call -> {
+            call.<PacketReceiveEvent>getArgument(0).setCancelled(true);
+            return null;
+        }).when(manager).onPrePredictionReceivePacket(any());
+        assertFalse(move(true, 1, 10).isCancelled());
+        var began = player.packetStateData.lastClaimedPosition;
+        player.packetStateData.packetPlayerOnGround = jumped;
+        assertTrue(move(true, 2, 10).isCancelled());
+        if (sentAnother) assertTrue(move(true, 3, 10).isCancelled());
+
+        player.packetStateData.onTeleported(began);
+        assertEquals(again, player.packetStateData.isBackWhereLastSentTickBegan());
+        assertEquals(sentAnother ? 3 : 2, player.packetStateData.lastSentPosition.getX());
+    }
 }
