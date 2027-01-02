@@ -506,6 +506,9 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         boolean wasInVehicle = player.compensatedEntities.serverPlayerVehicle != null && player.compensatedEntities.serverPlayerVehicle == vehicleID;
         boolean inThisVehicle = false;
 
+        player.packetStateData.testMoves = 14; // TEST ONLY
+        ac.grim.grimac.utils.anticheat.LogUtil.info("PASSENGERS " + player.user.getName() + " " + vehicleID + " " + java.util.Arrays.toString(passengers) + " me " + player.entityID + " was in " + player.compensatedEntities.serverPlayerVehicle); // TEST ONLY
+
         for (int passenger : passengers) {
             inThisVehicle = passenger == player.entityID;
             if (inThisVehicle) break;

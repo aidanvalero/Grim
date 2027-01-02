@@ -25,6 +25,16 @@ public class SetbackBlocker extends GrimProcessor implements PacketReceiveListen
             }
         }
 
+        // TEST ONLY
+        if (WrapperPlayClientPlayerFlying.isFlying(event.getPacketType()) && player.packetStateData.testMoves > 0) {
+            WrapperPlayClientPlayerFlying move = new WrapperPlayClientPlayerFlying(event);
+            if (move.hasPositionChanged() || player.packetStateData.testMoves == 14) {
+                player.packetStateData.testMoves--;
+                ac.grim.grimac.utils.anticheat.LogUtil.info("MOVE " + player.user.getName() + " " + (move.hasPositionChanged() ? move.getLocation().getPosition() : "no position") + " look " + move.hasRotationChanged() + " ground " + move.isOnGround()
+                        + " teleport " + player.packetStateData.lastPacketWasTeleport + " blocked " + player.getSetbackTeleportUtil().shouldBlockMovement() + " riding " + player.inVehicle() + " seated " + (player.compensatedEntities.serverPlayerVehicle != null));
+            }
+        }
+
         // Don't block teleport packets
         if (player.packetStateData.lastPacketWasTeleport) return;
 

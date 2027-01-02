@@ -142,6 +142,7 @@ public class PacketServerTeleport extends PacketListenerAbstract {
                 posZ = pos.getZ();
             }
 
+            player.packetStateData.testMoves = 14; // TEST ONLY
             ac.grim.grimac.utils.anticheat.LogUtil.info("SENT " + player.user.getName() + " " + teleport.getX() + " " + teleport.getY() + " " + teleport.getZ() + " flags " + teleport.getRelativeFlags().getFullMask() + " expects " + posX + " " + posY + " " + posZ
                     + " riding " + player.inVehicle() + " seated " + (player.compensatedEntities.serverPlayerVehicle != null)); // TEST ONLY
             player.sendTransaction();
