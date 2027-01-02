@@ -193,6 +193,9 @@ public class PredictionEngine {
         Objects.requireNonNull(realBeforeCollisionMovement, "realBeforeCollisionMovement");
 
         player.clientVelocity = realBeforeCollisionMovement.clone();
+        // The 0.03 box is too low to see a roof, but a jump that ends lower than that hit one and they have no speed left
+        if (bestCollisionVel.isZeroPointZeroThree() && bestCollisionVel.isJump() && player.actualMovement.getY() < bestCollisionVel.preUncertainty.vector.getY() - player.getMovementThreshold())
+            player.clientVelocity.setY(0);
         player.predictedVelocity = bestCollisionVel; // Set predicted vel to get the vector types later in the move method
         player.stuckSpeedMultiplier = bestCollisionVel.stuckSpeedMultiplier;
         player.boundingBox = originalBB;
