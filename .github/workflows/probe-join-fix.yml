@@ -26,7 +26,7 @@ jobs:
             bash /build_grim.sh /grim /out 1f3a31f06a16d3354b2d03f5f0d4871f6c950f48 "aidanvalero/Grim:riders-set2-base" | tee -a "$GITHUB_STEP_SUMMARY"
           mv jars/pr.jar jars/base.jar
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle-home -v "$PWD/grim:/grim" -v "$PWD/gradle-home:/gradle-home" -v "$PWD/jars:/out" grim-ci \
-            bash /build_grim.sh /grim /out 1f3a31f06a16d3354b2d03f5f0d4871f6c950f48 "aidanvalero/Grim:riders-set2-fix" | tee -a "$GITHUB_STEP_SUMMARY"
+            bash /build_grim.sh /grim /out 1f3a31f06a16d3354b2d03f5f0d4871f6c950f48 "aidanvalero/Grim:riders-set3-fix" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with: {name: jars, path: jars/}
 
