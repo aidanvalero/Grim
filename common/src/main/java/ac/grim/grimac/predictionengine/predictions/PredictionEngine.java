@@ -258,6 +258,13 @@ public class PredictionEngine {
 
         pointThreePossibilities.add(new VectorData(pointThreeVector, VectorData.VectorType.ZeroPointZeroThree));
 
+        // The tick after one that ended in a cobweb is always slowed and resets their velocity, they could have skipped that one
+        if (player.stuckSpeedMultiplier != StuckSpeed.NONE) {
+            Vector3dm reset = new Vector3dm();
+            PredictionEngineNormal.staticVectorEndOfTick(player, reset);
+            pointThreePossibilities.add(new VectorData(reset, VectorData.VectorType.ZeroPointZeroThree));
+        }
+
         // Swim hop
         if (player.pointThreeEstimator.isNearFluid && !Collisions.isEmpty(player, player.boundingBox.copy().expand(0.4, 0, 0.4)) && !player.onGround) { // onGround can still be used here, else generic 0.03
             pointThreePossibilities.add(new VectorData(new Vector3dm(0, 0.3, 0), VectorData.VectorType.ZeroPointZeroThree));
@@ -863,7 +870,11 @@ public class PredictionEngine {
                                 continue;
                             }
 
-                            if (player.uncertaintyHandler.shouldSimulateStuckSpeed) {
+                            // If somebody puts a cobweb on them while they stand still, they're already stuck in the ticks we never hear of
+                            boolean couldHaveSkippedGettingStuck = possibleLastTickOutput.isZeroPointZeroThree()
+                                    && player.uncertaintyHandler.stuckSpeedMultiplierMask != StuckSpeed.NONE.getIndex();
+
+                            if (player.uncertaintyHandler.shouldSimulateStuckSpeed || couldHaveSkippedGettingStuck) {
                                 // only simulate no stuck speed if player is leaving
                                 if (player.uncertaintyHandler.minimumStuckSpeedMultiplierMask == 0 || !player.isForceStuckSpeed())
                                     addStuckSpeedResult(player, returnVectors, result, null, loopUsingItem == 1);

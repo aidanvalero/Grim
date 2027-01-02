@@ -174,7 +174,9 @@ public class UncertaintyHandler {
     }
 
     public boolean isCertainlyStuck(VectorData data) {
-        return player.isForceStuckSpeed() && !player.inVehicle() && minimumStuckSpeedMultiplierMask != StuckSpeed.NONE.getIndex() && data.stuckSpeedMultiplier != StuckSpeed.NONE;
+        return player.isForceStuckSpeed() && !player.inVehicle() && data.stuckSpeedMultiplier != StuckSpeed.NONE
+                // If the last movement ended in there and this one is still slowed, all the ticks in between were too
+                && (minimumStuckSpeedMultiplierMask != StuckSpeed.NONE.getIndex() || data.stuckSpeedMultiplier == player.stuckSpeedMultiplier);
     }
 
     public boolean isCertainlyStuckVertically(VectorData data) {
@@ -258,6 +260,10 @@ public class UncertaintyHandler {
             if (data.isZeroPointZeroThree() || lastMovementWasZeroPointZeroThree)
                 return pointThree * 2;
         }
+
+        // They could have moved up to 0.03 in a cobweb before this movement took them out of it
+        if (data.isZeroPointZeroThree() && player.stuckSpeedMultiplier != StuckSpeed.NONE && data.stuckSpeedMultiplier == StuckSpeed.NONE)
+            return pointThree;
 
         // Handle the player landing on this tick or the next tick
         if (wasZeroPointThreeVertically || player.uncertaintyHandler.onGroundUncertain || player.uncertaintyHandler.lastPacketWasGroundPacket)
