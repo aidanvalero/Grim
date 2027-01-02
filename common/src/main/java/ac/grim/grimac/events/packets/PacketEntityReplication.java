@@ -515,6 +515,9 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
         if (inThisVehicle && !wasInVehicle) {
             player.handleMountVehicle(vehicleID);
+            player.packetStateData.testSeated = true; // TEST ONLY
+            player.packetStateData.testBlocked = player.packetStateData.testOnFoot = 0; // TEST ONLY
+            ac.grim.grimac.utils.anticheat.LogUtil.info("SEATED " + player.user.getName()); // TEST ONLY
         }
 
         if (!inThisVehicle && wasInVehicle) {
