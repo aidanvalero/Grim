@@ -2,6 +2,7 @@ package ac.grim.grimac.predictionengine.predictions;
 
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
+import ac.grim.grimac.utils.data.IndexedVector3d;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.math.Vector3dm;
@@ -83,7 +84,7 @@ public class PredictionEngineNormal extends PredictionEngine {
             if (!player.isFlying) {
                 // 0.03 can only hide a jump in a cobweb, for every other one they have to be on the ground
                 boolean inCobweb = player.stuckSpeedMultiplier == StuckSpeed.COBWEB || (player.uncertaintyHandler.stuckSpeedMultiplierMask & StuckSpeed.COBWEB.getIndex()) != 0;
-                if (!player.lastOnGround && !(player.isPointThree() && inCobweb))
+                if (!player.lastOnGround && !(player.isPointThree() && inCobweb && !player.isGliding))
                     return;
 
                 // Negative jump boost does not allow the player to leave the ground
@@ -109,6 +110,13 @@ public class PredictionEngineNormal extends PredictionEngine {
 
             existingVelocities.add(vector.returnNewModified(jump, VectorData.VectorType.Jump));
         }
+    }
+
+    @Override
+    protected void addStuckSpeedResult(GrimPlayer player, List<VectorData> returnVectors, VectorData result, IndexedVector3d stuckSpeedMultiplier, boolean flipUsingItem) {
+        // Without the ground it can only be a jump 0.03 hid, and only a cobweb slows one enough for that
+        if (result.isJump() && !player.isFlying && !player.lastOnGround && stuckSpeedMultiplier != StuckSpeed.COBWEB) return;
+        super.addStuckSpeedResult(player, returnVectors, result, stuckSpeedMultiplier, flipUsingItem);
     }
 
     @Override

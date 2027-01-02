@@ -96,6 +96,13 @@ class HiddenJumpTest {
     }
 
     @Test
+    void nobodyJumpsWhileGliding() {
+        player.uncertaintyHandler.stuckSpeedMultiplierMask = StuckSpeed.COBWEB.getIndex();
+        player.isGliding = true;
+        assertEquals(-0.0784, highestStart(ClientVersion.V_1_12_2));
+    }
+
+    @Test
     void theyCanComeOutOfTheCobwebWithTheNextMovement() {
         player.stuckSpeedMultiplier = StuckSpeed.COBWEB;
         assertEquals(0.42F, highestStart(ClientVersion.V_1_12_2));
