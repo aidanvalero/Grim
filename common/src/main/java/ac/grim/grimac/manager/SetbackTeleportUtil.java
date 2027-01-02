@@ -348,6 +348,8 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             double yRoundingTolerance = player.getClientVersion().isOlderThan(ClientVersion.V_1_8) ? 1e-7 : 0; // 1.7 rounding
             boolean closeEnoughY = Math.abs(clamped.getY() - y) <= yRoundingTolerance + threshold;
             boolean correctRotations = teleportPos.isValidRotation(player.getClientVersion(), yaw, pitch);
+            ac.grim.grimac.utils.anticheat.LogUtil.info("ANSWER " + player.user.getName() + " wanted " + clamped.getX() + " " + clamped.getY() + " " + clamped.getZ() + " got " + x + " " + y + " " + z + " rotation " + correctRotations
+                    + " transaction " + (player.lastTransactionReceived.get() - teleportPos.getTransaction()) + " riding " + player.inVehicle() + " seated " + (player.compensatedEntities.serverPlayerVehicle != null)); // TEST ONLY
 
             if (player.lastTransactionReceived.get() == teleportPos.getTransaction() && Math.abs(clamped.getX() - x) <= threshold && closeEnoughY && Math.abs(clamped.getZ() - z) <= threshold && correctRotations) {
                 pendingTeleports.poll();
@@ -366,6 +368,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
                 break;
             } else if (player.lastTransactionReceived.get() > teleportPos.getTransaction()) {
                 // The player ignored the teleport (and this teleport matters), resynchronize
+                ac.grim.grimac.utils.anticheat.LogUtil.info("IGNORED " + player.user.getName() + " wanted " + clamped.getX() + " " + clamped.getY() + " " + clamped.getZ() + " riding " + player.inVehicle() + " seated " + (player.compensatedEntities.serverPlayerVehicle != null)); // TEST ONLY
                 player.checkManager.get(BadPacketsN.class).flag();
                 pendingTeleports.poll();
                 requiredSetBack.setPlugin(false);
