@@ -158,10 +158,8 @@ class SetbackTeleportUtilTest {
 
     // Via holds back pings too, so the first one they answer skips all of those. With a slow client that can take longer than the 5 s
     @Test
-    void skippedPingsCountOnceTheyAnsweredTheFirstTeleport() throws ReflectiveOperationException {
-        when(player.getClientVersion()).thenReturn(ClientVersion.V_26_3);
+    void skippedPingsCountAfterTheFirstAnswer() throws ReflectiveOperationException {
         when(server.getVersion()).thenReturn(ServerVersion.V_26_3);
-        when(player.getSetbackTeleportUtil()).thenReturn(teleports);
         when(player.addTransactionResponse(anyShort())).thenCallRealMethod();
         set(GrimPlayer.class, player, "placeUseItemPackets", new ArrayDeque<>());
         set(GrimPlayer.class, player, "queuedBreaks", new ArrayDeque<>());
@@ -170,8 +168,6 @@ class SetbackTeleportUtilTest {
 
         assertTrue(player.addTransactionResponse((short) -2));
         verify(skipped, never()).flag(anyString());
-        teleport(1, 2);
-        assertTrue(teleports.checkTeleportQueue(1, 64, 0, 0, 0).isTeleport());
         assertTrue(player.addTransactionResponse((short) -4));
         verify(skipped).flag("skipped=1");
     }

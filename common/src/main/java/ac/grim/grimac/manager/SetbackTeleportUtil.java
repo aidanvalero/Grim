@@ -330,11 +330,6 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         }
     }
 
-    // Until then Via can still hold back pings from before the ones they answer
-    public boolean hasAnsweredFirstTeleport() {
-        return answeredBeforeFirstTeleport != -1;
-    }
-
     /**
      * @param x - Player X position
      * @param y - Player Y position
