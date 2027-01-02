@@ -43,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 // A cobweb that gets put on somebody or broken while they move too little to send it
@@ -194,10 +195,18 @@ class HiddenCobwebTest {
         assertEquals(0, uncertainty.getVerticalOffset(goingUp));
         assertEquals(0, uncertainty.getVerticalOffset(movement(VectorData.VectorType.Normal, StuckSpeed.NONE)));
         assertEquals(0, uncertainty.getVerticalOffset(movement(VectorData.VectorType.ZeroPointZeroThree, StuckSpeed.COBWEB)));
-        when(player.compensatedWorld.getBlock(anyInt(), anyInt(), anyInt())).thenReturn(cobweb); // Still in it
-        assertEquals(0, uncertainty.getVerticalOffset(movement(VectorData.VectorType.ZeroPointZeroThree, StuckSpeed.NONE)));
-        when(player.compensatedWorld.getBlock(anyInt(), anyInt(), anyInt())).thenReturn(air);
         player.stuckSpeedMultiplier = StuckSpeed.NONE;
+        assertEquals(0, uncertainty.getVerticalOffset(movement(VectorData.VectorType.ZeroPointZeroThree, StuckSpeed.NONE)));
+    }
+
+    @Test
+    void theyHaveToEndOutsideOfIt() {
+        when(player.compensatedWorld.getBlock(eq(-1), anyInt(), anyInt())).thenReturn(cobweb);
+        uncertainty.stuckSpeedMultiplierMask = StuckSpeed.COBWEB.getIndex(); // It's within 0.03 both times
+        player.stuckSpeedMultiplier = StuckSpeed.COBWEB;
+        player.x = 0.32;
+        assertEquals(0.03, uncertainty.getVerticalOffset(movement(VectorData.VectorType.ZeroPointZeroThree, StuckSpeed.NONE)));
+        player.x = 0.28;
         assertEquals(0, uncertainty.getVerticalOffset(movement(VectorData.VectorType.ZeroPointZeroThree, StuckSpeed.NONE)));
     }
 
