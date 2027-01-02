@@ -65,6 +65,13 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
 
         if (!shouldCountPacketForTimer(event.getPacketType())) return;
 
+        // TEST ONLY: a lag spike right when the server seats them
+        if (getClass() == Timer.class && player.packetStateData.testSeated) {
+            player.packetStateData.testSeated = false;
+            timerBalanceRealTime = System.nanoTime();
+            ac.grim.grimac.utils.anticheat.LogUtil.info("SPIKE " + player.user.getName());
+        }
+
         hasGottenMovementAfterTransaction = true;
         timerBalanceRealTime += 50e6;
 
