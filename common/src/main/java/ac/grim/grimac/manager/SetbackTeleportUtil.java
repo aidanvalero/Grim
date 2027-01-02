@@ -279,6 +279,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
 
     private void sendSetback(SetBackData data) {
         isSendingSetback = true;
+        ac.grim.grimac.utils.anticheat.LogUtil.info("SETBACK " + player.user.getName() + (player.inVehicle() ? " riding" : "")); // TEST ONLY
         Vector3d position = data.getTeleportData().getLocation();
 
         try {
