@@ -28,7 +28,8 @@ public class BadPacketsV extends Check implements PacketReceiveListener {
             if (event.getPacketType() == PacketType.Play.Client.PLAYER_POSITION || event.getPacketType() == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION) {
                 int positionAtLeastEveryNTicks = player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8) ? 20 : 19;
 
-                if (noReminderTicks < positionAtLeastEveryNTicks && !player.uncertaintyHandler.lastTeleportTicks.hasOccurredSince(1)) {
+                // lastX is one movement too old for one we cancelled
+                if (!event.isCancelled() && noReminderTicks < positionAtLeastEveryNTicks && !player.uncertaintyHandler.lastTeleportTicks.hasOccurredSince(1)) {
                     final Vector3d position = new WrapperPlayClientPlayerFlying(event).getLocation().getPosition();
                     final double deltaSq = GrimMath.square(player.lastX - position.x)
                             + GrimMath.square(player.lastY - position.y)
